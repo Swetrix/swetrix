@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { ProjectService } from './project.service'
 import { SessionReplayS3Service } from '../analytics/session-replay-s3.service'
 import { ProjectController } from './project.controller'
+import { IdempotentCreateService } from './idempotent-create.service'
 import { GSCController } from './gsc.controller'
 import { GSCService } from './gsc.service'
 import { UserModule } from '../user/user.module'
@@ -54,6 +55,7 @@ import { PendingInvitationModule } from '../pending-invitation/pending-invitatio
   providers: [
     SessionReplayS3Service,
     ProjectService,
+    IdempotentCreateService,
     ProjectsViewsRepository,
     GSCService,
     ProxyDomainService,

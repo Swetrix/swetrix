@@ -20,7 +20,26 @@ The following environment variables are available for configuration:
 <Callout type="info">
 The `BASE_URL` must be publicly reachable from your users' browsers. Do not set it to a Docker network hostname like `http://swetrix-api:8080` or `http://swetrix-api:5005`. Use a public domain or IP that resolves from the internet, for example `https://statistics.example.com`.
 
+The frontend reads `BASE_URL` at startup to allow form submissions behind reverse proxies. Set it in the frontend container's environment, including the public port if it is non-standard (for example, `https://statistics.example.com:8443`), then restart the frontend after changing it. No image rebuild is needed.
+
 </Callout>
+
+### File import uploads
+
+File imports support uploads up to 100 MiB. In the bundled `nginx/config`, add the following directive inside the existing `location /` block that forwards requests to the frontend:
+
+```nginx
+client_max_body_size 101m;
+```
+
+The extra space allows for multipart form metadata. Apply the same limit to any outer reverse proxy. Nginx's [default request-body limit](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size) is 1 MiB, so larger imports otherwise fail with HTTP `413` before reaching Swetrix.
+
+Validate and reload the proxy after changing its configuration:
+
+```bash
+docker compose exec nginx-proxy nginx -t
+docker compose exec nginx-proxy nginx -s reload
+```
 
 ## Backend (swetrix-api image)
 
@@ -59,7 +78,7 @@ If you don't have an SMTP provider, some regular email providers offer this func
 
 ### API key encryption
 
-`SECRET_KEY_BASE` variable is required for encrypting API keys at rest. Set it before creating keys and keep it stable across all API instances and backups. Changing the effective encryption secret prevents revealing previously stored keys; authentication still works because it uses a separate SHA-256 digest. Rotate affected keys to create secrets encrypted with the new configuration.
+`SECRET_KEY_BASE` encrypts API keys and the responses stored for retry-safe Admin API creates. Set it before creating keys and keep it stable across all API instances and backups. Changing the secret prevents replaying existing create receipts or revealing previously stored API keys. API key authentication uses a separate SHA-256 digest. Rotate affected keys to create secrets encrypted with the new configuration.
 
 Existing UUID keys remain valid. The self-hosted database initializer creates the `api_key` table automatically. If you manage schema upgrades manually, apply `backend/migrations/clickhouse/selfhosted_2026_10_01_api_keys.js` before starting the updated API. Cloud installations use `backend/migrations/mysql/2026_10_01_api_keys.sql`.
 
@@ -91,14 +110,14 @@ If any of these are unset, Google Analytics import requests fail with a "not con
 
 Swetrix Community Edition also supports OIDC authentication. To enable it, you need to set the following variables:
 
-| Variable             | Default          | Description                                                                                                                       |
-| -------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `OIDC_ENABLED`       | `false`          | Must be set to `true` to enable OIDC authentication.                                                                              |
-| `OIDC_ONLY_AUTH`     | `false`          | If set to `true` - Swetrix will only allow users to authenticate via OIDC (i.e. regular login / registration form will not work). |
-| `OIDC_DISCOVERY_URL` |                  | URL of the OIDC discovery endpoint, for example `https://example.com/.well-known/openid-configuration`                            |
-| `OIDC_CLIENT_ID`     |                  | OIDC client ID                                                                                                                    |
-| `OIDC_CLIENT_SECRET` |                  | OIDC client secret                                                                                                                |
-| `OIDC_PROMPT`        | `select_account` | OIDC prompt                                                                                                                       |
+| Variable             | Default          | Description                                                                                                      |
+| -------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `OIDC_ENABLED`       | `false`          | Must be set to `true` to enable OIDC authentication.                                                             |
+| `OIDC_ONLY_AUTH`     | `false`          | Set to `true` with `OIDC_ENABLED=true` to hide the password forms and require OIDC for sign-in and registration. |
+| `OIDC_DISCOVERY_URL` |                  | URL of the OIDC discovery endpoint, for example `https://example.com/.well-known/openid-configuration`           |
+| `OIDC_CLIENT_ID`     |                  | OIDC client ID                                                                                                   |
+| `OIDC_CLIENT_SECRET` |                  | OIDC client secret                                                                                               |
+| `OIDC_PROMPT`        | `select_account` | OIDC prompt                                                                                                      |
 
 When configuring your OIDC provider, use `BASE_URL/socialised` (e.g. `https://analytics.example.com/socialised`) as the redirect URI.
 
