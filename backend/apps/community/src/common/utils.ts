@@ -1,3 +1,4 @@
+import type { TrackingSettings } from '../project/tracking-settings'
 import { NotFoundException, HttpException } from '@nestjs/common'
 import path from 'path'
 import fs from 'fs'
@@ -318,6 +319,7 @@ const getProjectClickhouse = async (id: string): Promise<Project> => {
       query_params: {
         id,
       },
+      clickhouse_settings: { use_query_cache: 0 },
     })
     .then((resultSet) => resultSet.json<Project>())
 
@@ -397,9 +399,31 @@ const getProjectsClickhouse = async (
   return data
 }
 
+const trackingMutationMarker = (id: string) => `swetrix-tracking/${id}`
+
+const isTrackingUpdateUnconfirmed = (error: unknown) => {
+  if (!(error instanceof Error)) return false
+  if ('code' in error) {
+    return [
+      '159',
+      '209',
+      '210',
+      '341',
+      'ETIMEDOUT',
+      'ECONNRESET',
+      'ECONNABORTED',
+      'EPIPE',
+    ].includes(String(error.code))
+  }
+  return /timeout|timed out|socket hang up|unfinished/i.test(error.message)
+}
+
 const updateProjectClickhouse = async (
   project: any,
-  options: { ignoreAllowedKeys?: boolean } = {},
+  options: {
+    ignoreAllowedKeys?: boolean
+    trackingPatch?: Partial<TrackingSettings>
+  } = {},
 ) => {
   const updatableKeys = options.ignoreAllowedKeys
     ? CLICKHOUSE_PROJECT_UPDATABLE_KEYS
@@ -415,7 +439,7 @@ const updateProjectClickhouse = async (
   )
 
   const columns = _keys(filtered)
-  if (_isEmpty(columns)) {
+  if (_isEmpty(columns) && options.trackingPatch === undefined) {
     return
   }
 
@@ -447,14 +471,49 @@ const updateProjectClickhouse = async (
       type = 'Nullable(String)'
     }
     return `${col}={${col}:${type}}`
-  }).join(', ')
-
-  const query = `ALTER TABLE project UPDATE ${assignments} WHERE id={id:FixedString(12)}`
-
-  await clickhouse.command({
-    query,
-    query_params: params,
   })
+
+  let predicate = 'id={id:FixedString(12)}'
+  if (options.trackingPatch !== undefined) {
+    params.trackingMutation = trackingMutationMarker(project.id)
+    // system.mutations retains this predicate so readers can find the project's pending update.
+    predicate += ' AND notEmpty({trackingMutation:String})'
+    params.trackingPatch = JSON.stringify(options.trackingPatch)
+    assignments.push(
+      'trackingSettings = jsonMergePatch(trackingSettings, {trackingPatch:String})',
+    )
+  }
+
+  try {
+    await clickhouse.command({
+      query: `ALTER TABLE project UPDATE ${assignments.join(', ')} WHERE ${predicate}`,
+      query_params: params,
+      clickhouse_settings:
+        options.trackingPatch !== undefined
+          ? { mutations_sync: '2', wait_end_of_query: 1 }
+          : undefined,
+    })
+  } catch (error) {
+    if (
+      options.trackingPatch === undefined ||
+      !isTrackingUpdateUnconfirmed(error)
+    ) {
+      throw error
+    }
+    return 'unconfirmed' as const
+  }
+}
+
+export async function canCacheTrackingSettings(id: string) {
+  const result = await clickhouse.query({
+    query: `SELECT 1 FROM system.mutations
+      WHERE database = currentDatabase() AND table = 'project' AND is_done = 0
+        AND position(command, {marker:String}) > 0 LIMIT 1`,
+    query_params: { marker: `notEmpty('${trackingMutationMarker(id)}')` },
+    clickhouse_settings: { use_query_cache: 0 },
+  })
+  const { data } = await result.json()
+  return data.length === 0
 }
 
 const assignUnassignedProjectsToUserClickhouse = async (userId: string) => {

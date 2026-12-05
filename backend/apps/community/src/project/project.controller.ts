@@ -1,4 +1,4 @@
-import { Req } from '@nestjs/common'
+import type { Response } from 'express'
 import { ApiKeyAccess } from '../api-key/api-key-access.decorator'
 import { ApiKeyPrincipal } from '../api-key/api-key.types'
 import { getIdempotencyRequest } from '../common/idempotency'
@@ -13,14 +13,19 @@ import {
   Put,
   Delete,
   BadRequestException,
+  ForbiddenException,
   HttpCode,
   NotFoundException,
+  Header,
   Headers,
   UnauthorizedException,
   Patch,
   HttpStatus,
   ParseIntPipe,
   ConflictException,
+  Req,
+  Res,
+  ServiceUnavailableException,
 } from '@nestjs/common'
 import { randomUUID } from 'crypto'
 import {
@@ -48,15 +53,21 @@ import _includes from 'lodash/includes'
 import dayjs from 'dayjs'
 import { hash } from 'bcrypt'
 
-import { Auth } from '../auth/decorators'
+import { Auth, Public } from '../auth/decorators'
 import { AnalyticsService, isValidDate } from '../analytics/analytics.service'
 import {
   LEGAL_PID_CHARACTERS,
   PID_LENGTH,
   ProjectService,
   deleteProjectRedis,
+  markProjectTrackingMutationUnconfirmed,
 } from './project.service'
 import { Pagination } from '../common/pagination/pagination'
+import { SessionReplayS3Service } from '../analytics/session-replay-s3.service'
+import {
+  readTrackingSettings,
+  isValidTrackingSettings,
+} from './tracking-settings'
 import { Project } from './entity/project.entity'
 import { getProjectDirectory } from './project-directory'
 import { CurrentUserId } from '../auth/decorators/current-user-id.decorator'
@@ -77,6 +88,7 @@ import {
   getProjectsClickhouse,
   createProjectClickhouse,
   updateProjectClickhouse,
+  canCacheTrackingSettings,
   deleteProjectClickhouse,
   getFunnelsClickhouse,
   deleteFunnelClickhouse,
@@ -124,6 +136,7 @@ import { LetterTemplate } from '../mailer/letter'
 export class ProjectController {
   constructor(
     private readonly projectService: ProjectService,
+    private readonly replayStorage: SessionReplayS3Service,
     private readonly analyticsService: AnalyticsService,
     private readonly logger: AppLoggerService,
     private readonly userService: UserService,
@@ -1161,10 +1174,15 @@ export class ProjectController {
   @Auth(true)
   @ApiKeyAccess('projects:write', 'params', 'id')
   @ApiResponse({ status: 200, type: Project })
+  @ApiResponse({
+    status: 202,
+    description: 'Tracking update awaiting confirmation',
+  })
   async update(
     @Param('id') id: string,
     @Body() projectDTO: UpdateProjectDto,
     @CurrentUserId() userId: string,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<any> {
     this.logger.log({ projectDTO, userId, id }, 'PUT /project/:id')
     this.projectService.validateProject(projectDTO)
@@ -1176,6 +1194,21 @@ export class ProjectController {
     }
 
     this.projectService.allowedToManage(project, userId)
+
+    const { trackingSettings } = projectDTO
+    if (trackingSettings !== undefined) {
+      if (!isValidTrackingSettings(trackingSettings)) {
+        throw new BadRequestException('Invalid tracking settings')
+      }
+      if (
+        trackingSettings.sessionReplay &&
+        !this.replayStorage.isConfigured()
+      ) {
+        throw new ForbiddenException(
+          'Session replay is unavailable for this project',
+        )
+      }
+    }
 
     if (_isBoolean(projectDTO.public)) {
       project.public = projectDTO.public
@@ -1297,9 +1330,24 @@ export class ProjectController {
       project.brandKeywords = projectDTO.brandKeywords
     }
 
-    await updateProjectClickhouse(
-      this.projectService.formatToClickhouse(project),
-    )
+    const hasProjectChanges =
+      trackingSettings === undefined || Object.keys(projectDTO).length > 1
+    const changes = hasProjectChanges
+      ? this.projectService.formatToClickhouse(project)
+      : { id }
+
+    const outcome = await updateProjectClickhouse(changes, {
+      trackingPatch: trackingSettings,
+    })
+    if (outcome === 'unconfirmed') {
+      if (hasProjectChanges) await markProjectTrackingMutationUnconfirmed(id)
+      response.status(HttpStatus.ACCEPTED)
+      return { status: 'unconfirmed' }
+    }
+    project.trackingSettings = {
+      ...readTrackingSettings(project.trackingSettings),
+      ...trackingSettings,
+    }
 
     await deleteProjectRedis(id)
 
@@ -1403,11 +1451,17 @@ export class ProjectController {
     return this.projectService.formatFromClickhouse({
       ..._omit(project, [
         'passwordHash',
+        'trackingSettings',
         !isManagerRole && 'share',
         !isManagerRole && 'captchaSecretKey',
       ]),
       share: isManagerRole ? share : undefined,
       funnels: this.projectService.formatFunnelsFromClickhouse(funnels),
+      ...(isManagerRole &&
+        isAccessConfirmed && {
+          trackingSettings: readTrackingSettings(project.trackingSettings),
+          canTrackSessionReplay: this.replayStorage.isConfigured(),
+        }),
       isDataExists,
       isErrorDataExists,
       isCaptchaDataExists,
@@ -1416,6 +1470,36 @@ export class ProjectController {
       isLocked: false,
       isAccessConfirmed,
     })
+  }
+
+  @Public()
+  @Get(':id/tracker-config')
+  @Header('Cache-Control', 'no-store')
+  async getTrackerConfig(@Param('id') id: string) {
+    if (!isValidPID(id)) {
+      throw new NotFoundException()
+    }
+    if (!(await canCacheTrackingSettings(id))) {
+      throw new ServiceUnavailableException('Tracking update in progress')
+    }
+
+    const result = await clickhouse.query({
+      query:
+        'SELECT trackingSettings FROM project WHERE id = {id:FixedString(12)} AND active = 1 LIMIT 1',
+      query_params: { id },
+      clickhouse_settings: { use_query_cache: 0 },
+    })
+    const {
+      data: [project],
+    } = await result.json<{ trackingSettings: string }>()
+    if (!project) {
+      throw new NotFoundException()
+    }
+
+    return readTrackingSettings(
+      project.trackingSettings,
+      this.replayStorage.isConfigured(),
+    )
   }
 
   @ApiOperation({ summary: 'Get project view' })

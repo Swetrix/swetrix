@@ -40,9 +40,14 @@ const encodeQueryValue = (value: string) =>
   )
 
 const normalizeEndpoint = (endpoint: string) => {
-  const value = endpoint.trim().replace(/\/+$/, '')
-
-  return /^https?:\/\//.test(value) ? value : `https://${value}`
+  const value = endpoint.trim()
+  try {
+    const url = new URL(value.includes('://') ? value : `https://${value}`)
+    if (!['http:', 'https:'].includes(url.protocol)) return null
+    return url.href.replace(/\/+$/, '')
+  } catch {
+    return null
+  }
 }
 
 const inferHetznerRegion = (endpoint: string) => {

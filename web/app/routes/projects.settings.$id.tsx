@@ -9,9 +9,18 @@ import { data, redirect } from 'react-router'
 import { serverFetch } from '~/api/api.server'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
 import type { DataWarehouseConnection } from '~/lib/models/DataExport'
-import { Project, DataImport, ProxyDomain } from '~/lib/models/Project'
+import {
+  DEFAULT_TRACKING_SETTINGS,
+  type Project,
+  type DataImport,
+  type ProxyDomain,
+} from '~/lib/models/Project'
 import { Subscriber } from '~/lib/models/Subscriber'
 import ProjectSettings from '~/pages/Project/Settings'
+import {
+  discardPendingManagedScriptLoad,
+  invalidateManagedScript,
+} from '~/utils/managed-script-cache.server'
 import { getDescription, getPreviewImage, getTitle } from '~/utils/seo'
 import {
   redirectIfNotAuthenticated,
@@ -76,6 +85,7 @@ export interface GscProperty {
 export interface ProjectSettingsActionData {
   success?: boolean
   intent?: string
+  trackingSaveUnconfirmed?: boolean
   error?: string
   fieldErrors?: {
     name?: string
@@ -117,6 +127,58 @@ export async function action({ request, params }: ActionFunctionArgs) {
   const intent = formData.get('intent')?.toString()
 
   switch (intent) {
+    case 'update-tracking-setting': {
+      const field = formData.get('field')
+      const value = formData.get('value')
+      if (
+        !id ||
+        typeof field !== 'string' ||
+        !Object.hasOwn(DEFAULT_TRACKING_SETTINGS, field) ||
+        (value !== 'true' && value !== 'false')
+      ) {
+        return data<ProjectSettingsActionData>(
+          { intent, error: 'Invalid tracking setting' },
+          { status: 400 },
+        )
+      }
+
+      const result = await serverFetch(
+        request,
+        `project/${encodeURIComponent(id)}`,
+        {
+          method: 'PUT',
+          body: { trackingSettings: { [field]: value === 'true' } },
+        },
+      )
+      if (
+        isSelfhosted &&
+        (result.status === 202 ||
+          result.transportError ||
+          [408, 502, 503, 504].includes(result.status))
+      ) {
+        discardPendingManagedScriptLoad(id)
+        return data<ProjectSettingsActionData>(
+          { intent, trackingSaveUnconfirmed: true },
+          { status: 202, headers: createHeadersWithCookies(result.cookies) },
+        )
+      }
+      if (!result.error) invalidateManagedScript(id)
+      return data<ProjectSettingsActionData>(
+        result.error
+          ? {
+              intent,
+              error: Array.isArray(result.error)
+                ? result.error.join('. ')
+                : result.error,
+            }
+          : { intent, success: true },
+        {
+          status: result.error ? result.status || 400 : 200,
+          headers: createHeadersWithCookies(result.cookies),
+        },
+      )
+    }
+
     case 'get-data-warehouse':
     case 'save-data-warehouse':
     case 'test-data-warehouse':
