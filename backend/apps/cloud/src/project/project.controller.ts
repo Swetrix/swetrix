@@ -2048,7 +2048,10 @@ export class ProjectController {
     const result = _omit(project, ['admin', 'passwordHash', 'share']) as any
     result.brandKeywords = parseBrandKeywords(result.brandKeywords)
     result.trackingSettings = {
-      ...readTrackingSettings(project.trackingSettings),
+      ...readTrackingSettings(
+        project.trackingSettings,
+        this.canTrackSessionReplay(project),
+      ),
       ...trackingSettings,
     }
 
@@ -2180,6 +2183,9 @@ export class ProjectController {
 
     const isManagerRole = role === 'owner' || role === 'admin'
     const isViewerRole = role === 'viewer'
+    const canViewTrackingSettings = isManagerRole && isAccessConfirmed
+    const canTrackSessionReplay =
+      canViewTrackingSettings && this.canTrackSessionReplay(project)
 
     return {
       ..._omit(project, [
@@ -2196,11 +2202,13 @@ export class ProjectController {
         !isManagerRole && 'captchaSecretKey',
       ]),
       brandKeywords: parseBrandKeywords(project.brandKeywords),
-      ...(isManagerRole &&
-        isAccessConfirmed && {
-          trackingSettings: readTrackingSettings(project.trackingSettings),
-          canTrackSessionReplay: this.canTrackSessionReplay(project),
-        }),
+      ...(canViewTrackingSettings && {
+        trackingSettings: readTrackingSettings(
+          project.trackingSettings,
+          canTrackSessionReplay,
+        ),
+        canTrackSessionReplay,
+      }),
       isAccessConfirmed,
       isLocked: !!project.admin?.dashboardBlockReason,
       featureAccess: this.projectService.getProjectFeatureAccess(project),

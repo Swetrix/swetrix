@@ -126,6 +126,10 @@ const TrackingScript = ({ project }: { project: Project }) => {
           <Text size='sm' colour='muted'>
             {t('project.settings.tracking.saving')}
           </Text>
+        ) : fetcher.data?.trackingSaveUnconfirmed ? (
+          <Text size='sm' colour='secondary'>
+            {t('project.settings.tracking.unconfirmed')}
+          </Text>
         ) : fetcher.data?.error ? (
           <Text size='sm' colour='error'>
             {fetcher.data.error}

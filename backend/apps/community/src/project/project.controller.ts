@@ -1,4 +1,4 @@
-import { Req } from '@nestjs/common'
+import type { Response } from 'express'
 import { ApiKeyAccess } from '../api-key/api-key-access.decorator'
 import { ApiKeyPrincipal } from '../api-key/api-key.types'
 import { getIdempotencyRequest } from '../common/idempotency'
@@ -23,6 +23,9 @@ import {
   HttpStatus,
   ParseIntPipe,
   ConflictException,
+  Req,
+  Res,
+  ServiceUnavailableException,
 } from '@nestjs/common'
 import { randomUUID } from 'crypto'
 import {
@@ -57,6 +60,7 @@ import {
   PID_LENGTH,
   ProjectService,
   deleteProjectRedis,
+  markProjectTrackingMutationUnconfirmed,
 } from './project.service'
 import { Pagination } from '../common/pagination/pagination'
 import { SessionReplayS3Service } from '../analytics/session-replay-s3.service'
@@ -84,6 +88,7 @@ import {
   getProjectsClickhouse,
   createProjectClickhouse,
   updateProjectClickhouse,
+  canCacheTrackingSettings,
   deleteProjectClickhouse,
   getFunnelsClickhouse,
   deleteFunnelClickhouse,
@@ -1169,10 +1174,15 @@ export class ProjectController {
   @Auth(true)
   @ApiKeyAccess('projects:write', 'params', 'id')
   @ApiResponse({ status: 200, type: Project })
+  @ApiResponse({
+    status: 202,
+    description: 'Tracking update awaiting confirmation',
+  })
   async update(
     @Param('id') id: string,
     @Body() projectDTO: UpdateProjectDto,
     @CurrentUserId() userId: string,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<any> {
     this.logger.log({ projectDTO, userId, id }, 'PUT /project/:id')
     this.projectService.validateProject(projectDTO)
@@ -1326,7 +1336,14 @@ export class ProjectController {
       ? this.projectService.formatToClickhouse(project)
       : { id }
 
-    await updateProjectClickhouse(changes, { trackingPatch: trackingSettings })
+    const outcome = await updateProjectClickhouse(changes, {
+      trackingPatch: trackingSettings,
+    })
+    if (outcome === 'unconfirmed') {
+      if (hasProjectChanges) await markProjectTrackingMutationUnconfirmed(id)
+      response.status(HttpStatus.ACCEPTED)
+      return { status: 'unconfirmed' }
+    }
     project.trackingSettings = {
       ...readTrackingSettings(project.trackingSettings),
       ...trackingSettings,
@@ -1462,11 +1479,15 @@ export class ProjectController {
     if (!isValidPID(id)) {
       throw new NotFoundException()
     }
+    if (!(await canCacheTrackingSettings(id))) {
+      throw new ServiceUnavailableException('Tracking update in progress')
+    }
 
     const result = await clickhouse.query({
       query:
         'SELECT trackingSettings FROM project WHERE id = {id:FixedString(12)} AND active = 1 LIMIT 1',
       query_params: { id },
+      clickhouse_settings: { use_query_cache: 0 },
     })
     const {
       data: [project],

@@ -17,6 +17,10 @@ export function invalidateManagedScript(pid: string) {
   }
 }
 
+export function discardPendingManagedScriptLoad(pid: string) {
+  if (cache.get(pid)?.expiresAt === Infinity) invalidateManagedScript(pid)
+}
+
 function loadEntry(
   pid: string,
   load: () => Promise<string | null>,
@@ -71,6 +75,7 @@ export async function getCachedManagedScript(
     )
     return { ...script, maxAge }
   } catch (error) {
+    if (entry.invalidated) return getCachedManagedScript(pid, load)
     if (cache.get(pid) === entry) cache.delete(pid)
     throw error
   }

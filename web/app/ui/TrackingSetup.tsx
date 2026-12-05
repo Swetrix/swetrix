@@ -56,14 +56,11 @@ import {
   type SimpleIcon,
 } from 'simple-icons'
 
-import {
-  DOCS_URL,
-  MAIN_URL,
-  INTEGRATIONS_URL,
-  isSelfhosted,
-} from '~/lib/constants'
+import { DOCS_URL, INTEGRATIONS_URL, isSelfhosted } from '~/lib/constants'
 import CodeBlock from '~/ui/CodeBlock'
-import ManagedTrackingSnippet from '~/ui/ManagedTrackingSnippet'
+import ManagedTrackingSnippet, {
+  TrackerOriginWarning,
+} from '~/ui/ManagedTrackingSnippet'
 import CopyButton from '~/ui/CopyButton'
 import { Text } from '~/ui/Text'
 import { Switch } from '~/ui/Switch'
@@ -74,11 +71,11 @@ import {
   PUBLIC_TRACKER_LOG_URL,
 } from '~/utils/managed-tracker'
 
-const getManualSnippet = (pid: string) =>
+const getManualSnippet = (pid: string, outboundLinks: boolean) =>
   `<script src="https://swetrix.org/swetrix.js" defer></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-  swetrix.init('${pid}'${getInitOptions(false)})
+  swetrix.init('${pid}'${getInitOptions(outboundLinks)})
   swetrix.trackViews()
 })
 </script>
@@ -393,16 +390,16 @@ Swetrix.init('${pid}'${getInitOptions(outboundLinks)})
 Swetrix.trackViews()`
 
 const getAiInstallPrompt = (
-  pid: string,
+  snippet: string,
 ) => `Install the Swetrix managed tracking script once in the shared layout of this website.
 
-${getManagedTrackingSnippet(pid)}
+${snippet}
 
 Use this exact tag or the framework’s equivalent external script component. Keep the project ID and anonymous cross-origin setting. The script initializes itself and reads the project’s tracking settings. Pageviews, browser errors, outbound clicks and session replay can be configured in Project settings → Tracking script.
 
 Check for an existing Swetrix installation first. Replace its automatic initialization and listeners when migrating to the managed tag. Preserve any custom event calls and the site’s consent flow. Load the tag after consent when required.
 
-If the site uses a Content Security Policy, allow ${TRACKER_SCRIPT_ORIGIN} in script-src and ${new URL(PUBLIC_TRACKER_LOG_URL, TRACKER_SCRIPT_ORIGIN || MAIN_URL).origin} in connect-src.
+If the site uses a Content Security Policy, allow ${TRACKER_SCRIPT_ORIGIN} in script-src and ${new URL(PUBLIC_TRACKER_LOG_URL, TRACKER_SCRIPT_ORIGIN).origin} in connect-src.
 
 Install guide: https://swetrix.com/docs/install-script
 After installing, report where the tag was added and how to verify the first pageview in Swetrix.`
@@ -421,7 +418,10 @@ const getPromptPreview = (prompt: string) => {
 
 const AiInstallTab = ({ projectId }: { projectId: string }) => {
   const { t } = useTranslation('common')
-  const prompt = getAiInstallPrompt(projectId)
+  const snippet = getManagedTrackingSnippet(projectId)
+  if (!snippet) return <TrackerOriginWarning />
+
+  const prompt = getAiInstallPrompt(snippet)
   const preview = getPromptPreview(prompt)
   const isTruncated = preview !== prompt
 
@@ -462,6 +462,19 @@ const TrackingSetup = ({ projectId }: TrackingSetupProps) => {
   const { t } = useTranslation('common')
   const [activeTab, setActiveTab] = useState<TrackingTab>('script')
   const [outboundLinks, setOutboundLinks] = useState(false)
+  const canUseManualSnippet = !isSelfhosted || Boolean(TRACKER_SCRIPT_ORIGIN)
+  const outboundLinksControl = (
+    <div className='mb-4'>
+      <Switch
+        checked={outboundLinks}
+        onChange={setOutboundLinks}
+        label={t('project.outboundLinksSetup')}
+      />
+      <Text as='p' size='xs' colour='secondary' className='mt-1'>
+        {t('project.outboundLinksSetupHint')}
+      </Text>
+    </div>
+  )
 
   return (
     <div>
@@ -493,18 +506,7 @@ const TrackingSetup = ({ projectId }: TrackingSetupProps) => {
         })}
       </div>
 
-      {activeTab === 'npm' ? (
-        <div className='mb-4'>
-          <Switch
-            checked={outboundLinks}
-            onChange={setOutboundLinks}
-            label={t('project.outboundLinksSetup')}
-          />
-          <Text as='p' size='xs' colour='secondary' className='mt-1'>
-            {t('project.outboundLinksSetupHint')}
-          </Text>
-        </div>
-      ) : null}
+      {activeTab === 'npm' && canUseManualSnippet && outboundLinksControl}
       <div className='rounded-lg border border-gray-200 bg-gray-50 p-5 dark:border-slate-700 dark:bg-slate-950'>
         {activeTab === 'script' && (
           <div>
@@ -523,14 +525,19 @@ const TrackingSetup = ({ projectId }: TrackingSetupProps) => {
             </div>
 
             <ManagedTrackingSnippet projectId={projectId} />
-            <details className='mt-4'>
-              <summary className='cursor-pointer text-xs font-medium text-gray-600 hover:text-gray-900 dark:text-slate-400 dark:hover:text-slate-200'>
-                {t('onboarding.installTracking.manualSnippet')}
-              </summary>
-              <div className='mt-3'>
-                <CodeBlock code={getManualSnippet(projectId)} />
-              </div>
-            </details>
+            {canUseManualSnippet && (
+              <details className='mt-4'>
+                <summary className='cursor-pointer text-xs font-medium text-gray-600 hover:text-gray-900 dark:text-slate-400 dark:hover:text-slate-200'>
+                  {t('onboarding.installTracking.manualSnippet')}
+                </summary>
+                <div className='mt-3'>
+                  {outboundLinksControl}
+                  <CodeBlock
+                    code={getManualSnippet(projectId, outboundLinks)}
+                  />
+                </div>
+              </details>
+            )}
           </div>
         )}
 
@@ -561,7 +568,11 @@ const TrackingSetup = ({ projectId }: TrackingSetupProps) => {
                 <Text as='p' size='xs' weight='semibold' className='mb-2'>
                   {t('onboarding.installTracking.npm.step2')}
                 </Text>
-                <CodeBlock code={getNpmSnippet(projectId, outboundLinks)} />
+                {canUseManualSnippet ? (
+                  <CodeBlock code={getNpmSnippet(projectId, outboundLinks)} />
+                ) : (
+                  <TrackerOriginWarning />
+                )}
               </div>
             </div>
 

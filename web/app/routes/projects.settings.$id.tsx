@@ -17,7 +17,10 @@ import {
 } from '~/lib/models/Project'
 import { Subscriber } from '~/lib/models/Subscriber'
 import ProjectSettings from '~/pages/Project/Settings'
-import { invalidateManagedScript } from '~/utils/managed-script-cache.server'
+import {
+  discardPendingManagedScriptLoad,
+  invalidateManagedScript,
+} from '~/utils/managed-script-cache.server'
 import { getDescription, getPreviewImage, getTitle } from '~/utils/seo'
 import {
   redirectIfNotAuthenticated,
@@ -82,6 +85,7 @@ export interface GscProperty {
 export interface ProjectSettingsActionData {
   success?: boolean
   intent?: string
+  trackingSaveUnconfirmed?: boolean
   error?: string
   fieldErrors?: {
     name?: string
@@ -146,6 +150,18 @@ export async function action({ request, params }: ActionFunctionArgs) {
           body: { trackingSettings: { [field]: value === 'true' } },
         },
       )
+      if (
+        isSelfhosted &&
+        (result.status === 202 ||
+          result.transportError ||
+          [408, 502, 503, 504].includes(result.status))
+      ) {
+        discardPendingManagedScriptLoad(id)
+        return data<ProjectSettingsActionData>(
+          { intent, trackingSaveUnconfirmed: true },
+          { status: 202, headers: createHeadersWithCookies(result.cookies) },
+        )
+      }
       if (!result.error) invalidateManagedScript(id)
       return data<ProjectSettingsActionData>(
         result.error

@@ -1885,8 +1885,12 @@ export class ProjectService {
         isAccessConfirmed = organisationMembership.confirmed
       }
 
+      const { trackingSettings, ...fields } = project
       return {
-        ...project,
+        ...fields,
+        ...(userId &&
+          isAccessConfirmed &&
+          (role === 'owner' || role === 'admin') && { trackingSettings }),
         isAccessConfirmed,
         isLocked: !!project.admin?.dashboardBlockReason,
         featureAccess: this.getProjectFeatureAccess(project),

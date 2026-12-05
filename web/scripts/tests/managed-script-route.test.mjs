@@ -65,10 +65,23 @@ test('serves the project script with public CE URLs, caches it, and revalidates 
   assert.ok(!body.includes('untrusted-host'))
   const etag = response.headers.get('ETag')
   assert.ok(etag)
-  const validated = await load(file, { 'If-None-Match': etag })
-  assert.equal(validated.status, 304)
-  assert.equal(validated.headers.get('ETag'), etag)
-  assert.equal(await validated.text(), '')
+  const strongTag = etag.replace(/^W\//, '')
+  for (const validator of [
+    etag,
+    strongTag,
+    `"other,tag", ${strongTag}`,
+    '*',
+    '"other", *',
+  ]) {
+    const validated = await load(file, { 'If-None-Match': validator })
+    assert.equal(validated.status, 304)
+    assert.equal(validated.headers.get('ETag'), etag)
+    assert.equal(await validated.text(), '')
+  }
+  assert.equal(
+    (await load(file, { 'If-None-Match': '"other,*,tag"' })).status,
+    200,
+  )
   assert.equal(upstream.mock.callCount(), 1)
   const [url, options] = upstream.mock.calls[0].arguments
   assert.equal(

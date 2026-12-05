@@ -2415,6 +2415,7 @@
         "replayStorage": "Configure replay storage on your Swetrix instance to enable recording.",
         "replayUnavailable": "Session recording is unavailable for this project.",
         "saving": "Saving tracking settings…",
+        "unconfirmed": "Swetrix could not confirm this change yet. Refresh the page to see the saved settings.",
         "saved": "Tracking settings saved"
       },
       "sessionReplays": {
@@ -3684,6 +3685,7 @@
       "desc": "Add the Swetrix script to your site, or send events from web, mobile, or desktop apps through the API. For advanced setup options, see our <url>documentation</url>.",
       "websiteInstallation": "Website setup",
       "managedHint": "Add this tag to your site’s <head>. Manage what it tracks in Project settings → Tracking script.",
+      "missingBaseUrl": "To generate the tracking snippet, set BASE_URL to the public URL of your Swetrix instance in the frontend environment, then restart the frontend.",
       "manualSnippet": "Configure the tracker in code instead",
       "optional": "This step is optional. You can set up tracking later from project settings.",
       "skipForNow": "Skip for now",

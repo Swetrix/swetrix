@@ -35,6 +35,7 @@ import {
 import { clickhouse } from '../common/integrations/clickhouse'
 import { isValidIpRange } from '../common/ip-range'
 import {
+  canCacheTrackingSettings,
   createProjectShareClickhouse,
   findProjectSharesByProjectClickhouse,
   getProjectClickhouse,
@@ -56,6 +57,21 @@ export const LEGAL_PID_CHARACTERS =
   '1234567890QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjklzxcvbnm'
 export const PID_LENGTH = 12
 
+const unconfirmedProjectUpdate = 'unconfirmed-project-update'
+
+export const markProjectTrackingMutationUnconfirmed = async (id: string) => {
+  try {
+    await redis.set(
+      getRedisProjectKey(id),
+      unconfirmedProjectUpdate,
+      'EX',
+      redisProjectCacheTimeout,
+    )
+  } catch (reason) {
+    console.error(`Error marking project ${id} unconfirmed in redis: ${reason}`)
+  }
+}
+
 export const deleteProjectRedis = async (id: string) => {
   const key = getRedisProjectKey(id)
 
@@ -72,7 +88,10 @@ export class ProjectService {
     const pidKey = getRedisProjectKey(pid)
     let project: string | Project = await redis.get(pidKey)
 
-    if (_isEmpty(project)) {
+    if (_isEmpty(project) || project === unconfirmedProjectUpdate) {
+      const cacheable =
+        project !== unconfirmedProjectUpdate &&
+        (await canCacheTrackingSettings(pid))
       project = this.formatFromClickhouse(await this.getFullProject(pid))
 
       if (_isEmpty(project))
@@ -80,12 +99,15 @@ export class ProjectService {
           'The provided Project ID (pid) is incorrect',
         )
 
-      await redis.set(
-        pidKey,
-        JSON.stringify(project),
-        'EX',
-        redisProjectCacheTimeout,
-      )
+      if (cacheable) {
+        await redis.set(
+          pidKey,
+          JSON.stringify(project),
+          'EX',
+          redisProjectCacheTimeout,
+          'NX',
+        )
+      }
     } else {
       try {
         project = JSON.parse(project)

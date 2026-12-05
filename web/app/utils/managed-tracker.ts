@@ -10,7 +10,9 @@ const instanceURL = isBrowser
   ? window.REMIX_ENV?.BASE_URL
   : process.env.BASE_URL
 export const TRACKER_SCRIPT_ORIGIN: string =
-  isSelfhosted || isStaging ? (instanceURL || '').replace(/\/$/, '') : MAIN_URL
+  isSelfhosted || isStaging
+    ? (instanceURL?.trim() || '').replace(/\/$/, '')
+    : MAIN_URL
 
 export const PUBLIC_TRACKER_LOG_URL = isSelfhosted
   ? `${TRACKER_SCRIPT_ORIGIN}/backend/v1/log`
@@ -19,4 +21,6 @@ export const PUBLIC_TRACKER_LOG_URL = isSelfhosted
     : 'https://api.swetrix.com/log'
 
 export const getManagedTrackingSnippet = (pid: string) =>
-  `<script defer crossorigin="anonymous" src="${TRACKER_SCRIPT_ORIGIN}/p/${encodeURIComponent(pid)}.js"></script>`
+  TRACKER_SCRIPT_ORIGIN
+    ? `<script defer crossorigin="anonymous" src="${TRACKER_SCRIPT_ORIGIN}/p/${encodeURIComponent(pid)}.js"></script>`
+    : null

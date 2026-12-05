@@ -1,8 +1,21 @@
+import { useTranslation } from 'react-i18next'
+
+import Alert from '~/ui/Alert'
 import CopyButton from '~/ui/CopyButton'
 import { getManagedTrackingSnippet } from '~/utils/managed-tracker'
 
+export const TrackerOriginWarning = () => {
+  const { t } = useTranslation('common')
+  return (
+    <Alert variant='warning'>
+      {t('onboarding.installTracking.missingBaseUrl')}
+    </Alert>
+  )
+}
+
 const ManagedTrackingSnippet = ({ projectId }: { projectId: string }) => {
   const snippet = getManagedTrackingSnippet(projectId)
+  if (!snippet) return <TrackerOriginWarning />
 
   return (
     <div className='flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950'>

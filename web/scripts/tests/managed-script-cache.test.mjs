@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  discardPendingManagedScriptLoad,
   getCachedManagedScript,
   invalidateManagedScript,
 } from '../../app/utils/managed-script-cache.server.ts'
@@ -32,6 +33,26 @@ test('cache hits forward only the remaining lifetime, including for missing proj
   assert.equal((await getCachedManagedScript('missing', load)).body, null)
   now += 1_000
   assert.equal((await getCachedManagedScript('missing', load)).body, 'script')
+})
+
+test('an unconfirmed save discards only an in-flight load', async () => {
+  const old = Promise.withResolvers()
+  let loads = 0
+  const script = getCachedManagedScript('uncertain', async () =>
+    ++loads === 1 ? old.promise : 'current',
+  )
+  discardPendingManagedScriptLoad('uncertain')
+  old.resolve('outdated')
+  assert.equal((await script).body, 'current')
+  discardPendingManagedScriptLoad('uncertain')
+  assert.equal(
+    (
+      await getCachedManagedScript('uncertain', () =>
+        assert.fail('discarded a completed load'),
+      )
+    ).body,
+    'current',
+  )
 })
 
 test('concurrent readers share one load and an invalidated load yields the replacement', async () => {
@@ -70,7 +91,7 @@ test('failed loads can be retried and an older rejection leaves its replacement 
   invalidateManagedScript('race')
   await getCachedManagedScript('race', async () => 'replacement')
   delayed.reject(unavailable)
-  await assert.rejects(old, unavailable)
+  assert.equal((await old).body, 'replacement')
   assert.equal(
     (
       await getCachedManagedScript('race', () =>

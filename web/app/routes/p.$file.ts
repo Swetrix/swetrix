@@ -75,8 +75,15 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     if (body === null || !etag)
       return new Response(null, { status: 404, headers })
     headers.set('ETag', etag)
-    const validators = request.headers.get('If-None-Match')?.split(/,\s*/)
-    if (validators?.includes(etag) || validators?.includes('*')) {
+    const validators = request.headers
+      .get('If-None-Match')
+      ?.match(/(?:W\/)?"[^"]*"|[^,\s]+/g)
+    const opaqueTag = etag.replace(/^W\//, '')
+    if (
+      validators?.some(
+        (tag) => tag === '*' || tag.replace(/^W\//, '') === opaqueTag,
+      )
+    ) {
       return new Response(null, { status: 304, headers })
     }
     return new Response(body, { headers })
