@@ -11,6 +11,8 @@ The timeline counts accepted bot events and tracking requests blocked by Shields
 
 Select a provider to see which of its agents requested your pages and where those requests came from. Select a purpose to narrow the timeline and rankings further. Older Shields records contribute to the totals, reasons, and countries. Provider and page rankings begin when those fields are first collected. Blocked records expire after 90 days.
 
+Select a path in **Requested pages** to see activity for that exact page. For example, `/pricing` includes requests to `/pricing?plan=team` and excludes `/pricing/compare`. Select a country in **Countries** to see requests originating there. You can combine country, page, provider, and purpose filters and remove them individually above the chart.
+
 ## AI traffic
 
 The purpose describes how the operator identifies its agent. For example, OpenAI uses ChatGPT-User to retrieve pages in response to user actions, OAI-SearchBot for search, and GPTBot for potential model training. Amazonbot has multiple documented uses, so it appears under **Other AI activity**. A crawler request alone cannot establish whether an answer cited the page or a model used its content. [OpenAI crawler documentation](https://developers.openai.com/api/docs/bots) · [Amazon crawler documentation](https://developer.amazon.com/docs/amazonbot/amazonbot)

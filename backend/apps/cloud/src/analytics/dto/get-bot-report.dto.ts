@@ -4,6 +4,7 @@ import {
   IsISO8601,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
 } from 'class-validator'
 import { GetDataDto } from './getData.dto'
@@ -46,4 +47,22 @@ export class GetBotReportDto extends PickType(GetDataDto, [
   @IsString()
   @MaxLength(32)
   purpose?: string
+
+  @ApiProperty({
+    required: false,
+    description: 'Exact requested page path as shown in the report.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  page?: string
+
+  @ApiProperty({
+    required: false,
+    description: 'Two-letter country code as shown in the report.',
+    example: 'US',
+  })
+  @IsOptional()
+  @Matches(/^[A-Za-z]{2}$/)
+  country?: string
 }

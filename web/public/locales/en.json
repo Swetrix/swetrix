@@ -1751,7 +1751,28 @@
       "docs": "Bot analytics guide",
       "coverage": "These are requests to Swetrix. The browser tracker sees bots that run JavaScript. To include crawlers that only fetch HTML, report pageviews from your server using the original user agent. Provider and purpose are inferred from the reported bot identity.",
       "retention": "Allowed requests count recorded pageviews, custom events, outbound clicks and errors. Shields also counts blocks on supporting requests such as heartbeats and replay uploads. Blocked records are kept for 90 days. Older records include only time, country and reason.",
-      "empty": "No bot requests matched this selection.",
+      "emptyState": {
+        "all": {
+          "title": "No bot traffic in this period",
+          "description": "When Swetrix detects a bot, you’ll see who operates it and which pages it requested."
+        },
+        "ai": {
+          "title": "No AI requests in this period",
+          "description": "Many AI crawlers only fetch HTML. You can track their visits by sending pageviews from your server with the crawler’s original user agent."
+        },
+        "blocked": {
+          "title": "No requests blocked by Shields",
+          "description": "When Shields filters a request, its detection reason appears here. You can explore allowed traffic in All bots."
+        },
+        "filtered": {
+          "title": "No matching bot requests",
+          "description": "Clear the bot filters to see activity across providers and purposes for this period."
+        },
+        "clearFilters": "Clear bot filters",
+        "showAll": "View all bots",
+        "changeDates": "Change date range",
+        "guide": "Crawler tracking guide"
+      },
       "emptyPanels": {
         "providers": "No provider was identified for these requests.",
         "bots": "No bot name was identified for these requests.",

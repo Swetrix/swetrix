@@ -964,7 +964,15 @@ export class AnalyticsService {
   }
 
   async getBotReport(data: GetBotReportDto) {
-    const { pid, period, scope = 'all', provider = '', purpose = '' } = data
+    const {
+      pid,
+      period,
+      scope = 'all',
+      provider = '',
+      purpose = '',
+      page = '',
+      country = '',
+    } = data
     const timezone = this.getSafeTimezone(data.timezone)
     let { timeBucket, from, to } = data
 
@@ -974,6 +982,7 @@ export class AnalyticsService {
       )
     }
 
+    const filters = { pid, scope, provider, purpose, page, country }
     const includeReferrals = scope === 'ai' && !purpose
     const allTime = period === 'all' && !from
     if (allTime) {
@@ -981,8 +990,7 @@ export class AnalyticsService {
         .query({
           query: firstBotObservationQuery,
           query_params: {
-            pid,
-            provider,
+            ...filters,
             includeReferrals: Number(includeReferrals),
           },
         })
@@ -1015,15 +1023,13 @@ export class AnalyticsService {
       undefined,
       !allTime,
     )
-    const params = { pid, from: groupFromUTC, to: groupToUTC, provider }
+    const params = { ...filters, from: groupFromUTC, to: groupToUTC }
     const [report, referrals] = await Promise.all([
       clickhouse
         .query({
           query: botReportQuery,
           query_params: {
             ...params,
-            scope,
-            purpose,
             timezone,
             bucketFormat: botBucketFormats[timeBucket],
           },

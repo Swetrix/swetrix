@@ -115,6 +115,7 @@ interface ProxyRequest {
     scope?: BotScope
     provider?: string
     purpose?: string
+    country?: string
     period?: string
     from?: string
     to?: string
@@ -565,6 +566,8 @@ export async function action({ request }: ActionFunctionArgs) {
             scope: params.scope || 'all',
             provider: params.provider,
             purpose: params.purpose,
+            page: params.page,
+            country: params.country,
             period: params.period,
             from: analyticsParams.from,
             to: analyticsParams.to,

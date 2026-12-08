@@ -75,7 +75,7 @@ const ICON_COLORS: Record<string, string> = {
   goals: 'text-purple-500',
   experiments: 'text-pink-500',
   featureFlags: 'text-orange-500',
-  bots: 'text-teal-500',
+  bots: 'text-rose-600 dark:text-rose-400',
   captcha: 'text-emerald-500',
   // Settings
   misc: 'text-gray-900 dark:text-gray-50',

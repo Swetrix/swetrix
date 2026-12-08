@@ -16,7 +16,7 @@ import {
   KeyboardIcon,
   TargetIcon,
   ShieldCheckIcon,
-  RobotIcon,
+  HeadCircuitIcon,
   SparkleIcon,
   FlaskIcon,
   IdentificationCardIcon,
@@ -805,7 +805,7 @@ const ViewProjectContent = () => {
       {
         id: PROJECT_TABS.bots,
         label: t('project.bots.title'),
-        icon: RobotIcon,
+        icon: HeadCircuitIcon,
       },
       {
         id: PROJECT_TABS.captcha,

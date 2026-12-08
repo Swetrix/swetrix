@@ -1595,6 +1595,8 @@ export interface BotTrafficParams {
   to?: string
   provider?: string
   purpose?: string
+  page?: string
+  country?: string
 }
 
 interface BotRanking {

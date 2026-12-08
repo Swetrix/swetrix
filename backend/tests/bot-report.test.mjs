@@ -24,19 +24,24 @@ const fixture = `
   INSERT INTO bot_blocks (pid, created, reason, cc) VALUES
     ('aaaaaaaaaaaa', '2026-12-07 08:00:00', 'headless_browser', 'GB');
   INSERT INTO bot_blocks VALUES
-    ('aaaaaaaaaaaa', '2026-12-08 12:00:00', 'user_agent', 'US', '/docs', 'GPTBot', 'OpenAI', 'ai_training'),
-    ('bbbbbbbbbbbb', '2026-12-08 12:00:00', 'user_agent', 'US', '/', 'GPTBot', 'OpenAI', 'ai_training');
+    ('aaaaaaaaaaaa', '2026-12-08 12:00:00', 'user_agent', 'US', 'https://example.org/docs?q=x#section', 'GPTBot', 'OpenAI', 'ai_training'),
+    ('bbbbbbbbbbbb', '2026-12-07 01:00:00', 'user_agent', 'US', '/docs', 'GPTBot', 'OpenAI', 'ai_training'),
+    ('bbbbbbbbbbbb', '2026-12-08 12:00:00', 'user_agent', 'US', 'https://example.org?q=x', 'GPTBot', 'OpenAI', 'ai_training'),
+    ('bbbbbbbbbbbb', '2026-12-08 12:00:00', 'user_agent', 'US', concat('/', repeat('é', 2048)), 'GPTBot', 'OpenAI', 'ai_training');
   INSERT INTO events (pid, created, type, cc, pg, botName, botProvider, botPurpose, botReason, ref, sid) VALUES
     ('aaaaaaaaaaaa', '2026-12-08 03:00:00', 'pageview', 'US', 'docs?private=1#start', 'GPTBot', 'OpenAI', 'ai_training', 'user_agent', 'https://claude.ai', 25),
     ('aaaaaaaaaaaa', '2026-12-08 03:00:00', 'performance', 'US', '/docs', 'GPTBot', 'OpenAI', 'ai_training', 'user_agent', 'https://claude.ai', 25),
     ('aaaaaaaaaaaa', '2026-12-08 14:00:00', 'custom_event', NULL, 'products/widgets#private?q=x', 'Googlebot', 'Google', 'search_index', 'user_agent', NULL, NULL),
     ('aaaaaaaaaaaa', '2026-12-08 13:00:00', 'pageview', NULL, '/', '', '', '', '', NULL, NULL),
     ('aaaaaaaaaaaa', '2025-01-01 01:00:00', 'pageview', NULL, '/', '', '', '', '', NULL, NULL);
+  INSERT INTO events (pid, created, type, sid, psid, ref, pg, cc) VALUES
+    ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', 10, 5, 'https://chatgpt.com', 'docs?src=chat', 'CA'),
+    ('aaaaaaaaaaaa', '2026-12-07 01:03:00', 'pageview', 10, 5, 'https://chat.openai.com', 'https://example.org/docs#start', 'CA'),
+    ('aaaaaaaaaaaa', '2026-12-07 01:04:00', 'pageview', 10, 5, NULL, '/docs', 'GB'),
+    ('aaaaaaaaaaaa', '2026-12-07 01:03:00', 'pageview', 11, 5, 'https://preview.CHATGPT.COM', '/docs/api', 'GB'),
+    ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', NULL, 12, 'https://www.perplexity.ai/', '/docs', NULL),
+    ('bbbbbbbbbbbb', '2026-12-06 01:00:00', 'pageview', 30, 5, 'https://chatgpt.com', '/docs', 'CA');
   INSERT INTO events (pid, created, type, sid, psid, ref, botReason) VALUES
-    ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', 10, 5, 'https://chatgpt.com', ''),
-    ('aaaaaaaaaaaa', '2026-12-07 01:03:00', 'pageview', 10, 5, 'https://chat.openai.com', ''),
-    ('aaaaaaaaaaaa', '2026-12-07 01:03:00', 'pageview', 11, 5, 'https://preview.CHATGPT.COM', ''),
-    ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', NULL, 12, 'https://www.perplexity.ai/', ''),
     ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', 20, 5, NULL, ''),
     ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', 21, 5, 'https://claude.ai.unrelated.net', ''),
     ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', 21, 5, 'https://unrelated-claude.ai', ''),
@@ -54,6 +59,8 @@ function query(sql, overrides = {}) {
     includeReferrals: 0,
     provider: '',
     purpose: '',
+    page: '',
+    country: '',
     timezone: 'America/New_York',
     bucketFormat: '%F',
     ...overrides,
@@ -126,6 +133,139 @@ for (const edition of ['cloud', 'community']) {
       assert.deepEqual(rows({ provider: 'Perplexity' }), [
         { provider: 'Perplexity', sessions: 1 },
       ])
+      assert.deepEqual(rows({ page: '/docs' }), [
+        { provider: 'OpenAI', sessions: 1 },
+        { provider: 'Perplexity', sessions: 1 },
+      ])
+      assert.deepEqual(rows({ page: '/docs/api', provider: 'Perplexity' }), [])
+      assert.deepEqual(rows({ page: '/docs', country: 'CA' }), [
+        { provider: 'OpenAI', sessions: 1 },
+      ])
+      assert.deepEqual(rows({ page: '/docs', country: 'GB' }), [])
+      assert.equal(
+        query(firstBotObservationQuery, {
+          includeReferrals: 1,
+          page: '/docs',
+        })[0].firstCreated,
+        '2026-12-07 01:00:00',
+      )
+      assert.equal(
+        query(firstBotObservationQuery, {
+          country: 'CA',
+          includeReferrals: 1,
+        })[0].firstCreated,
+        '2026-12-07 01:00:00',
+      )
+    },
+  )
+
+  test(
+    `${edition} filters the bot report by observation country`,
+    { skip: !available },
+    () => {
+      const report = (params) =>
+        formatBotReport(
+          query(botReportQuery, params),
+          ['2026-12-07', '2026-12-08'],
+          'day',
+        )
+      const filters = {
+        page: '/docs',
+        provider: 'OpenAI',
+        purpose: 'ai_training',
+        scope: 'ai',
+      }
+      const us = report({ country: 'US', ...filters })
+      assert.deepEqual(us.summary, { total: 2, allowed: 1, blocked: 1, ai: 2 })
+      assert.deepEqual(us.countries, [{ name: 'US', count: 2, blocked: 1 }])
+      assert.deepEqual(us.chart.allowed, [1, 0])
+      assert.deepEqual(us.chart.blocked, [0, 1])
+      assert.equal(report({ country: 'GB', ...filters }).summary.total, 0)
+
+      const legacy = report({ country: 'GB', scope: 'blocked' })
+      assert.deepEqual(legacy.summary, {
+        total: 1,
+        allowed: 0,
+        blocked: 1,
+        ai: 0,
+      })
+      assert.deepEqual(legacy.reasons, [
+        { name: 'headless_browser', count: 1, blocked: 1 },
+      ])
+      assert.deepEqual(legacy.pages, [])
+      assert.equal(report({ country: 'CA' }).summary.total, 0)
+      assert.equal(
+        query(firstBotObservationQuery, { country: 'CA' })[0].firstCreated,
+        null,
+      )
+      assert.equal(
+        query(firstBotObservationQuery, { country: 'US' })[0].firstCreated,
+        '2026-12-08 03:00:00',
+      )
+      assert.equal(
+        query(firstBotObservationQuery, {
+          ...filters,
+          country: 'US',
+          scope: 'blocked',
+        })[0].firstCreated,
+        '2026-12-08 12:00:00',
+      )
+      assert.equal(
+        query(firstBotObservationQuery, { ...filters, country: 'GB' })[0]
+          .firstCreated,
+        null,
+      )
+    },
+  )
+
+  test(
+    `${edition} filters requests by the page path displayed in the breakdown`,
+    { skip: !available },
+    () => {
+      const report = (params) =>
+        formatBotReport(
+          query(botReportQuery, params),
+          ['2026-12-07', '2026-12-08'],
+          'day',
+        )
+      const docs = report({ page: '/docs' })
+      assert.deepEqual(docs.summary, {
+        total: 2,
+        ai: 2,
+        allowed: 1,
+        blocked: 1,
+      })
+      assert.deepEqual(docs.chart.allowed, [1, 0])
+      assert.deepEqual(docs.chart.blocked, [0, 1])
+      assert.deepEqual(docs.pages, [{ name: '/docs', count: 2, blocked: 1 }])
+      assert.deepEqual(docs.providers, [
+        { name: 'OpenAI', count: 2, blocked: 1 },
+      ])
+      assert.deepEqual(docs.reasons, [
+        { name: 'user_agent', count: 1, blocked: 1 },
+      ])
+      assert.equal(report({ page: '/docs', scope: 'blocked' }).summary.total, 1)
+      assert.equal(
+        report({ page: '/docs', provider: 'Google' }).summary.total,
+        0,
+      )
+      assert.equal(
+        report({ page: '/docs', purpose: 'search_index' }).summary.total,
+        0,
+      )
+      assert.equal(report({ page: '/products' }).summary.total, 0)
+      assert.equal(report({ page: '/' }).summary.total, 0)
+      assert.equal(
+        query(firstBotObservationQuery, { page: '/docs' })[0].firstCreated,
+        '2026-12-08 03:00:00',
+      )
+
+      const otherProject = { pid: 'bbbbbbbbbbbb' }
+      for (const page of ['/', '/' + 'é'.repeat(2047)]) {
+        assert.deepEqual(report({ ...otherProject, page }).pages, [
+          { name: page, count: 1, blocked: 1 },
+        ])
+      }
     },
   )
 

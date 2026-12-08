@@ -1372,7 +1372,7 @@ Returns the [Bots dashboard](/analytics-dashboard/bots) report for a project. Su
 GET /v1/log/bots?pid=DEMODEMODEMO&period=7d&timeBucket=day&timezone=UTC&scope=ai&provider=OpenAI
 ```
 
-`scope` accepts `all` (default), `ai`, or `blocked`. Use an exact `provider` or `purpose` value from the report to narrow the results. The response includes totals, bucketed activity, and up to 20 entries per ranking for providers, bot names, purposes, countries, pages, and block reasons. In AI scope without a purpose filter, `referrals` also gives the distinct sessions referred by each recognised AI service.
+`scope` accepts `all` (default), `ai`, or `blocked`. Combine exact `provider`, `purpose`, `page`, and `country` values from the report to narrow the results. For `page`, use the path shown in the pages ranking, such as `/pricing`. For `country`, use the two-character code from the countries ranking, such as `GB`. The response includes totals, bucketed activity, and up to 20 entries per ranking for providers, bot names, purposes, countries, pages, and block reasons. In AI scope without a purpose filter, `referrals` also gives the distinct sessions referred by each recognised AI service. Country and page filters apply to the referred pageview in each counted session.
 
 ### GET /v1/log/keywords
 

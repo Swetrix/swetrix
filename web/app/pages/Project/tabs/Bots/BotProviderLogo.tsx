@@ -1,8 +1,4 @@
-import {
-  AmazonLogoIcon,
-  OpenAiLogoIcon,
-  RobotIcon,
-} from '@phosphor-icons/react'
+import { OpenAiLogoIcon, HeadCircuitIcon } from '@phosphor-icons/react'
 import { siAnthropic, siPerplexity } from 'simple-icons'
 
 import { getFaviconUrl } from '~/utils/referrers'
@@ -11,6 +7,7 @@ const domains: Record<string, string> = {
   Ahrefs: 'ahrefs.com',
   Ai2: 'allenai.org',
   Algolia: 'algolia.com',
+  Amazon: 'amazon.com',
   Apple: 'apple.com',
   'Internet Archive': 'archive.org',
   Atlassian: 'atlassian.com',
@@ -54,8 +51,6 @@ const BotProviderLogo = ({ name }: { name: string }) => {
   const classes = 'size-4 shrink-0'
   if (name === 'OpenAI')
     return <OpenAiLogoIcon aria-hidden weight='bold' className={classes} />
-  if (name === 'Amazon')
-    return <AmazonLogoIcon aria-hidden weight='bold' className={classes} />
   if (name === 'Anthropic' || name === 'Perplexity') {
     const icon = name === 'Anthropic' ? siAnthropic : siPerplexity
     return (
@@ -78,7 +73,7 @@ const BotProviderLogo = ({ name }: { name: string }) => {
       className='size-4 shrink-0 rounded-xs bg-white'
     />
   ) : (
-    <RobotIcon aria-hidden className='size-4 shrink-0 text-gray-500' />
+    <HeadCircuitIcon aria-hidden className='size-4 shrink-0 text-gray-500' />
   )
 }
 

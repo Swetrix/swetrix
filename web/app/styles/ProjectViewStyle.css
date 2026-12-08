@@ -7,6 +7,32 @@
   .bb-ygrid - grid lines
 */
 
+.bot-empty-radar {
+  --radar-line: color-mix(in srgb, currentColor 19%, transparent);
+  background:
+    linear-gradient(var(--radar-line), var(--radar-line)) center / 1px 100%
+      no-repeat,
+    linear-gradient(var(--radar-line), var(--radar-line)) center / 100% 1px
+      no-repeat,
+    repeating-radial-gradient(
+      closest-side,
+      transparent 0 calc(33.333% - 1px),
+      var(--radar-line) calc(33.333% - 1px) 33.333%
+    ),
+    conic-gradient(
+      from -24deg,
+      transparent 0deg,
+      color-mix(in srgb, currentColor 15%, transparent) 66deg,
+      color-mix(in srgb, currentColor 45%, transparent) 67deg,
+      transparent 68deg
+    ),
+    radial-gradient(
+      closest-side,
+      color-mix(in srgb, currentColor 7%, transparent),
+      transparent
+    );
+}
+
 /* dark theme config */
 body.dark .bb-legend-item text {
   fill: var(--color-gray-300);

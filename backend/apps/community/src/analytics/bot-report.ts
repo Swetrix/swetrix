@@ -11,6 +11,31 @@ export const botBucketFormats: Record<TimeBucketType, string> = {
 
 const allowedBotEvents = `type IN ('pageview', 'custom_event', 'error', 'outbound') AND botReason != ''`
 
+const pagePathColumns = `
+  trimBoth(ifNull(pg, '')) AS recordedPage,
+  splitByRegexp('[?#]', recordedPage, 2)[1] AS rawPath,
+  substringUTF8(multiIf(
+    rawPath = '' OR startsWith(rawPath, '//') OR position(recordedPage, char(92)) > 0, '',
+    match(rawPath, '(?i)^https?://[^/[:space:]]+'), if(path(rawPath) = '', '/', path(rawPath)),
+    startsWith(rawPath, '/'), rawPath,
+    match(rawPath, '^[A-Za-z][A-Za-z0-9+.-]*:'), '',
+    concat('/', rawPath)
+  ), 1, 2048) AS pagePath
+`
+
+const countryCode = `ifNull(toStringCutToZero(cc), '')`
+
+const matchesPageAndCountry = `
+  ({page:String} = '' OR pagePath = {page:String})
+  AND ({country:String} = '' OR ${countryCode} = {country:String})
+`
+
+const matchesBot = `
+  ({scope:String} != 'ai' OR startsWith(botPurpose, 'ai_'))
+  AND ({purpose:String} = '' OR botPurpose = {purpose:String})
+  AND ({provider:String} = '' OR botProvider = {provider:String})
+`
+
 const referralColumns = `
   lower(domainRFC(ifNull(ref, ''))) AS refHost,
     arrayFirst(source -> refHost = source.1 OR endsWith(refHost, concat('.', source.1)), [
@@ -27,27 +52,29 @@ const referredPageview = `
 
 export const firstBotObservationQuery = `
   SELECT minOrNull(firstSeen) AS firstCreated FROM (
-    SELECT minOrNull(created) AS firstSeen FROM bot_blocks WHERE pid = {pid:FixedString(12)}
+    WITH ${pagePathColumns}
+    SELECT minOrNull(created) AS firstSeen FROM bot_blocks
+    WHERE pid = {pid:FixedString(12)} AND ${matchesPageAndCountry} AND ${matchesBot}
     UNION ALL
-    WITH ${referralColumns}
+    WITH ${pagePathColumns}, ${referralColumns}
     SELECT minOrNull(created) AS firstSeen FROM events
-    WHERE pid = {pid:FixedString(12)} AND ((${allowedBotEvents}) OR ({includeReferrals:UInt8} AND ${referredPageview}))
+    WHERE pid = {pid:FixedString(12)} AND ${matchesPageAndCountry}
+      AND (({scope:String} != 'blocked' AND ${allowedBotEvents} AND ${matchesBot})
+        OR ({includeReferrals:UInt8} AND ${referredPageview}))
   )
 `
 
 const conditions = `
   pid = {pid:FixedString(12)}
   AND created BETWEEN toDateTime({from:String}, 'UTC') AND toDateTime({to:String}, 'UTC')
-  AND ({scope:String} != 'ai' OR startsWith(botPurpose, 'ai_'))
-  AND ({purpose:String} = '' OR botPurpose = {purpose:String})
-  AND ({provider:String} = '' OR botProvider = {provider:String})
+  AND ${matchesBot}
 `
 
 export const aiReferralsQuery = `
-  WITH ${referralColumns}
+  WITH ${pagePathColumns}, ${referralColumns}
   SELECT assistantProvider AS provider, uniqExact(sessionId) AS sessions
   FROM events
-  WHERE pid = {pid:FixedString(12)} AND ${referredPageview}
+  WHERE pid = {pid:FixedString(12)} AND ${referredPageview} AND ${matchesPageAndCountry}
     AND created BETWEEN toDateTime({from:String}, 'UTC') AND toDateTime({to:String}, 'UTC')
   GROUP BY assistantProvider
   ORDER BY sessions DESC, provider
@@ -66,15 +93,7 @@ export const botReportQuery = `
     SELECT created, botName, botProvider, botPurpose, pg, cc, '' AS reason, 0 AS wasBlocked
     FROM events WHERE ${conditions} AND {scope:String} != 'blocked' AND ${allowedBotEvents}
   ),
-  trimBoth(ifNull(pg, '')) AS page,
-  splitByRegexp('[?#]', page, 2)[1] AS rawPath,
-  multiIf(
-    rawPath = '' OR startsWith(rawPath, '//') OR position(page, char(92)) > 0, '',
-    match(rawPath, '(?i)^https?://[^/[:space:]]+'), if(path(rawPath) = '', '/', path(rawPath)),
-    startsWith(rawPath, '/'), rawPath,
-    match(rawPath, '^[A-Za-z][A-Za-z0-9+.-]*:'), '',
-    concat('/', rawPath)
-  ) AS pagePath
+  ${pagePathColumns}
   SELECT
     dimension.1 AS kind, dimension.2 AS name,
     count() AS requests, sum(wasBlocked) AS blocked, countIf(startsWith(botPurpose, 'ai_')) AS ai,
@@ -85,10 +104,10 @@ export const botReportQuery = `
     ('summary', 'total'),
     ('chart', formatDateTime(created, {bucketFormat:String}, {timezone:String})),
     ('providers', botProvider), ('purposes', botPurpose), ('bots', botName),
-    ('countries', ifNull(toStringCutToZero(cc), '')), ('pages', substringUTF8(pagePath, 1, 2048)),
+    ('countries', ${countryCode}), ('pages', pagePath),
     ('reasons', reason)
   ] AS dimension
-  WHERE dimension.2 != ''
+  WHERE dimension.2 != '' AND ${matchesPageAndCountry}
   GROUP BY kind, name
   QUALIFY kind = 'chart' OR row_number() OVER (PARTITION BY kind ORDER BY requests DESC, name) <= 20
   ORDER BY kind, requests DESC, name
