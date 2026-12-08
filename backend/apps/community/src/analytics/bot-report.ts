@@ -94,12 +94,6 @@ export const botReportQuery = `
   ORDER BY kind, requests DESC, name
 `
 
-interface BotRanking {
-  name: string
-  count: number
-  blocked: number
-}
-
 type RankingKind =
   | 'providers'
   | 'purposes'
@@ -160,7 +154,10 @@ export function formatBotReport(
     aiOther: zeros(),
   }
   const positions = new Map(x.map((date, index) => [date, index]))
-  const rankings: Record<RankingKind, BotRanking[]> = {
+  const rankings: Record<
+    RankingKind,
+    { name: string; count: number; blocked: number }[]
+  > = {
     providers: [],
     purposes: [],
     bots: [],
