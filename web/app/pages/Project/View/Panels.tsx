@@ -127,6 +127,13 @@ const getDocsEmptyStateVariant = (
   return null
 }
 
+const RowFilterIcon = () => (
+  <FunnelIcon
+    aria-hidden
+    className='ml-2 size-4 shrink-0 text-gray-500 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 dark:text-gray-300'
+  />
+)
+
 interface PanelEmptyStateProps {
   message?: React.ReactNode
   children?: React.ReactNode
@@ -203,6 +210,7 @@ interface PanelContainerProps extends PanelHeaderProps {
   icon?: React.ReactNode
   type: string
   hideHeader?: boolean
+  wide?: boolean
   contentClassName?: string
   headerContent?: React.ReactNode
   isRefetching?: boolean
@@ -214,6 +222,7 @@ const PanelContainer = ({
   children,
   type,
   hideHeader,
+  wide,
   tooltip,
   actions,
   contentClassName,
@@ -231,6 +240,7 @@ const PanelContainer = ({
     className={cx(
       'relative isolate min-w-0 overflow-hidden rounded-lg border border-gray-200 bg-white px-3 py-3 sm:px-4 dark:border-slate-800/60 dark:bg-slate-900/25',
       {
+        'col-span-full': wide,
         'col-span-full sm:col-span-2':
           type === 'metadata' || type === 'customEvents',
       },
@@ -434,7 +444,7 @@ const KVTable = ({ listId, data, onClick }: KVTableProps) => {
                 <td className='py-1 pl-2 text-left'>
                   <div className='flex items-center'>
                     <span className='min-w-0 wrap-anywhere'>{event}</span>
-                    <FunnelIcon className='ml-2 size-4 shrink-0 text-gray-500 opacity-0 group-hover:opacity-100 dark:text-gray-300' />
+                    <RowFilterIcon />
                   </div>
                 </td>
                 <td className='px-2 py-1 text-right tabular-nums'>
@@ -986,8 +996,7 @@ const CustomEvents = ({
                       <Text size='sm' truncate>
                         {ev}
                       </Text>
-                      <FunnelIcon className='ml-2 hidden h-4 w-4 shrink-0 text-gray-500 group-hover:block dark:text-gray-300' />
-                      <div className='ml-2 h-4 w-4 group-hover:hidden' />
+                      <RowFilterIcon />
                     </Link>
                     <div className='relative z-10 flex min-w-fit items-center justify-end pl-4 text-right'>
                       <Text size='sm' weight='medium'>
@@ -1442,8 +1451,7 @@ const MetadataKeyBody = ({
                       <Text size='sm' truncate>
                         {value}
                       </Text>
-                      <FunnelIcon className='ml-2 hidden h-4 w-4 shrink-0 text-gray-500 group-hover:block dark:text-gray-300' />
-                      <div className='ml-2 h-4 w-4 group-hover:hidden' />
+                      <RowFilterIcon />
                     </div>
                     <div className='relative z-10 w-1/6 pr-2 text-right'>
                       <Text size='sm' weight='medium'>
@@ -1525,8 +1533,7 @@ const MetadataKeyBody = ({
                     <Text size='sm' truncate>
                       {value}
                     </Text>
-                    <FunnelIcon className='ml-2 hidden h-4 w-4 shrink-0 text-gray-500 group-hover:block dark:text-gray-300' />
-                    <div className='ml-2 h-4 w-4 group-hover:hidden' />
+                    <RowFilterIcon />
                   </div>
                   <div className='relative z-10 w-1/6 pr-2 text-right'>
                     <Text size='sm' weight='medium'>
@@ -1673,14 +1680,17 @@ const FilterWrapper = ({ children, as, to, ...props }: FilterWrapperProps) => {
 
 export interface PanelProps {
   name: string
+  wide?: boolean
   data: Entry[]
   rowMapper?: (row: any) => React.ReactNode
   valueMapper?: (value: number) => number
   capitalize?: boolean
   linkContent?: boolean
-  icon: any
+  icon?: React.ReactNode
+  tooltip?: React.ReactNode
   id: string
   hideFilters?: boolean
+  getFilterLabel?: (entry: Entry) => string
   getFilterLink?: (column: string, value: string | null) => LinkProps['to']
   tabs?: Array<
     | {
@@ -1701,11 +1711,14 @@ export interface PanelProps {
     version: string | null,
   ) => LinkProps['to']
   valuesHeaderName?: string
+  labelHeaderName?: string
+  totalCount?: number
   highlightColour?: 'blue' | 'red' | 'orange'
   disableRowClick?: boolean
   hidePercentageInDetails?: boolean
   detailsExtraColumns?: Array<{
     header: string
+    renderInPanel?: (entry: Entry) => React.ReactNode
     render: (entry: Entry) => React.ReactNode
     sortLabel: string
     getSortValue: (entry: Entry) => number
@@ -1730,6 +1743,8 @@ interface DetailsTableProps extends Pick<
   | 'data'
   | 'id'
   | 'valuesHeaderName'
+  | 'labelHeaderName'
+  | 'detailsExtraColumns'
   | 'activeTabId'
   | 'capitalize'
   | 'linkContent'
@@ -1744,12 +1759,6 @@ interface DetailsTableProps extends Pick<
   closeDetails: () => void
   disableRowClick?: boolean
   hidePercentageInDetails?: boolean
-  detailsExtraColumns?: Array<{
-    header: string
-    render: (entry: Entry) => React.ReactNode
-    sortLabel: string
-    getSortValue: (entry: Entry) => number
-  }>
 }
 
 const DetailsTable = ({
@@ -1762,6 +1771,7 @@ const DetailsTable = ({
   id,
   total,
   valuesHeaderName,
+  labelHeaderName,
   activeTabId,
   closeDetails,
   disableRowClick,
@@ -1787,6 +1797,7 @@ const DetailsTable = ({
 
   const getNameLabel = useCallback(
     (entry: Entry): string => {
+      if (entry.label !== undefined) return entry.label
       if (activeTabId === 'country') {
         const code = entry.cc || entry.name
         try {
@@ -1934,7 +1945,8 @@ const DetailsTable = ({
               onClick={() => onSortBy('name')}
             >
               <span className='truncate'>
-                {tnMapping[activeTabId as keyof typeof tnMapping]}
+                {labelHeaderName ??
+                  tnMapping[activeTabId as keyof typeof tnMapping]}
               </span>
               <Sort
                 className='ml-1 shrink-0'
@@ -2013,21 +2025,18 @@ const DetailsTable = ({
                 height: `${virtualRow.size}px`,
                 gridTemplateColumns,
               }
+              const filterLink =
+                !disableRowClick && !linkContent
+                  ? getFilterLink(id, entryName)
+                  : undefined
               const rowClassName = cx(
-                'group grid cursor-pointer items-center text-sm text-gray-900 hover:bg-gray-100 sm:text-base dark:text-gray-50 hover:dark:bg-slate-800',
+                'grid items-center text-sm text-gray-900 sm:text-base dark:text-gray-50',
                 {
                   'bg-gray-50 dark:bg-slate-900': isOddRow,
-                  'cursor-default': disableRowClick,
+                  'group cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-800':
+                    filterLink,
                 },
               )
-              const openDetailsRow = () => {
-                if (disableRowClick) return
-                const link = getFilterLink(id, entryName)
-                if (link) {
-                  navigate(link)
-                  closeDetails()
-                }
-              }
               const rowContent = (
                 <>
                   <div className='flex min-w-0 items-center py-1 pl-2 text-left'>
@@ -2052,12 +2061,7 @@ const DetailsTable = ({
                         rowData
                       )}
                     </span>
-                    {!disableRowClick ? (
-                      <>
-                        <FunnelIcon className='ml-2 hidden h-4 w-4 shrink-0 text-gray-500 group-hover:block dark:text-gray-300' />
-                        <div className='ml-2 h-4 w-4 group-hover:hidden' />
-                      </>
-                    ) : null}
+                    {filterLink ? <RowFilterIcon /> : null}
                   </div>
                   <div className='py-1 pr-2 text-right'>
                     {activeTab === PROJECT_TABS.traffic
@@ -2078,7 +2082,7 @@ const DetailsTable = ({
                 </>
               )
 
-              if (disableRowClick || linkContent) {
+              if (!filterLink) {
                 return (
                   <div key={rowKey} style={rowStyle} className={rowClassName}>
                     {rowContent}
@@ -2092,7 +2096,10 @@ const DetailsTable = ({
                   type='button'
                   style={rowStyle}
                   className={cx(rowClassName, 'border-0 p-0 text-left')}
-                  onClick={openDetailsRow}
+                  onClick={() => {
+                    navigate(filterLink)
+                    closeDetails()
+                  }}
                 >
                   {rowContent}
                 </button>
@@ -2116,14 +2123,17 @@ const DetailsTable = ({
 
 const Panel = ({
   name,
+  wide,
   data,
   rowMapper = (row: Entry): React.ReactNode => row.name,
   valueMapper = (value: number): number => value,
   capitalize,
   linkContent,
   icon,
+  tooltip,
   id,
   hideFilters,
+  getFilterLabel,
   getFilterLink = () => '',
   tabs,
   onTabChange,
@@ -2132,6 +2142,8 @@ const Panel = ({
   versionData,
   getVersionFilterLink = () => '',
   valuesHeaderName,
+  labelHeaderName,
+  totalCount,
   highlightColour = 'blue',
   disableRowClick = false,
   hidePercentageInDetails,
@@ -2152,8 +2164,11 @@ const Panel = ({
   const activeTab = activeTabProp ?? ctx.activeTab
   const { t } = useTranslation('common')
   const total = useMemo(
-    () => _reduce(data, (prev, curr) => prev + curr.count, 0),
-    [data],
+    () => totalCount ?? _reduce(data, (prev, curr) => prev + curr.count, 0),
+    [data, totalCount],
+  )
+  const inlineColumns = detailsExtraColumns?.filter(
+    (column) => column.renderInPanel,
   )
   const [detailsOpened, setDetailsOpened] = useState(false)
   const [expandedItems, setExpandedItems] = useState<Set<string | null>>(
@@ -2174,6 +2189,8 @@ const Panel = ({
     return _slice(orderedData, 0, ENTRIES_PER_PANEL)
   }, [data])
 
+  const splitRows = wide && entriesToDisplay.length > 3
+
   const toggleExpanded = (itemName: string | null) => {
     setExpandedItems((prev) => {
       const newSet = new Set(prev)
@@ -2193,6 +2210,26 @@ const Panel = ({
     )
   }
 
+  const columnHeaders = (
+    <div className='flex items-center justify-between p-1'>
+      <span className='min-w-0 flex-1 truncate text-sm font-medium text-gray-600 dark:text-gray-400'>
+        {labelHeaderName ?? tnMapping[activeTabId as keyof typeof tnMapping]}
+      </span>
+      <span className='text-sm font-medium text-gray-600 dark:text-gray-400'>
+        {valuesHeaderName || t('project.visitors')}
+      </span>
+      {inlineColumns?.map((column) => (
+        <span
+          key={column.sortLabel}
+          className='ml-2 w-16 shrink-0 truncate text-right text-sm font-medium text-gray-600 dark:text-gray-400'
+          title={column.header}
+        >
+          {column.header}
+        </span>
+      ))}
+    </div>
+  )
+
   return (
     <PanelContainer
       // A custom body (a map, an error state) has no rows to drill into, so it
@@ -2200,9 +2237,12 @@ const Panel = ({
       // rather than absent — so the panel is the same height while loading.
       onDetailsClick={customRenderer ? undefined : () => setDetailsOpened(true)}
       detailsDisabled={isLoading || _isEmpty(data)}
+      wide={wide}
+      contentClassName={wide ? 'relative flex min-h-24 flex-col' : undefined}
       name={name}
       icon={icon}
       type={id}
+      tooltip={tooltip}
       tabs={tabs}
       onTabChange={onTabChange}
       activeTabId={activeTabId}
@@ -2219,18 +2259,27 @@ const Panel = ({
         )
       ) : (
         <>
-          <div className='mb-1 flex items-center justify-between p-1'>
-            <span className='text-sm font-medium text-gray-600 dark:text-gray-400'>
-              {tnMapping[activeTabId as keyof typeof tnMapping]}
-            </span>
-            <span className='text-sm font-medium text-gray-600 dark:text-gray-400'>
-              {valuesHeaderName || t('project.visitors')}
-            </span>
+          <div
+            className={cx('mb-1', splitRows && 'grid gap-x-8 md:grid-cols-2')}
+          >
+            {columnHeaders}
+            {splitRows ? (
+              <div aria-hidden className='hidden md:block'>
+                {columnHeaders}
+              </div>
+            ) : null}
           </div>
 
           {(() => {
             const panelRows = (
-              <div className='space-y-0.5 overflow-auto'>
+              <div
+                className={cx(
+                  wide
+                    ? 'grid grid-cols-1 gap-y-1'
+                    : 'space-y-0.5 overflow-auto',
+                  splitRows && 'gap-x-8 md:grid-cols-2',
+                )}
+              >
                 {_map(entriesToDisplay, (entry) => {
                   const { count, name: entryName, ...rest } = entry
                   const perc = getPercentage(count, total)
@@ -2243,6 +2292,10 @@ const Panel = ({
                     : []
 
                   const link = getFilterLink(id, entryName)
+                  const filterLabel =
+                    link && !hideFilters && !disableRowClick && !linkContent
+                      ? getFilterLabel?.(entry)
+                      : undefined
 
                   const isSelected =
                     selectedRow != null && selectedRow === entryName
@@ -2252,7 +2305,8 @@ const Panel = ({
                   const rowBarEl = (
                     <div
                       className={cx(
-                        'relative flex h-8 items-center justify-between rounded-sm px-1 py-1.5 dark:text-gray-50',
+                        'relative flex items-center justify-between px-1 py-1.5 dark:text-gray-50',
+                        wide ? 'h-11 rounded-lg' : 'h-8 rounded-sm',
                         {
                           'group hover:bg-gray-50 dark:hover:bg-slate-900/60':
                             !hideFilters &&
@@ -2307,14 +2361,18 @@ const Panel = ({
                       role='presentation'
                     >
                       <div
-                        className={cx('panel-bar absolute inset-0 rounded-sm', {
-                          'bg-blue-50 dark:bg-blue-900/30':
-                            highlightColour === 'blue',
-                          'bg-red-50 dark:bg-slate-500/15':
-                            highlightColour === 'red',
-                          'bg-orange-50 dark:bg-slate-500/15':
-                            highlightColour === 'orange',
-                        })}
+                        className={cx(
+                          'absolute inset-0',
+                          wide ? 'panel-bar-rounded' : 'panel-bar rounded-sm',
+                          {
+                            'bg-blue-50 dark:bg-blue-900/30':
+                              highlightColour === 'blue',
+                            'bg-red-50 dark:bg-slate-500/15':
+                              highlightColour === 'red',
+                            'bg-orange-50 dark:bg-slate-500/15':
+                              highlightColour === 'orange',
+                          },
+                        )}
                         style={panelBarStyle(perc)}
                       />
 
@@ -2348,6 +2406,7 @@ const Panel = ({
                         <FilterWrapper
                           as={!disableRowClick && link ? 'Link' : 'div'}
                           to={link}
+                          aria-label={filterLabel}
                           className={cx('flex min-w-0 flex-1 items-center', {
                             'cursor-pointer':
                               !disableRowClick &&
@@ -2384,6 +2443,9 @@ const Panel = ({
                               {rowData}
                             </span>
                           )}
+                          {filterLabel && !dataLoading ? (
+                            <RowFilterIcon />
+                          ) : null}
                         </FilterWrapper>
                       </div>
                       <div className='relative z-10 flex min-w-fit items-center justify-end pl-4'>
@@ -2391,11 +2453,20 @@ const Panel = ({
                           ({perc}%)
                         </span>
                         <span className='text-sm font-medium text-gray-900 dark:text-gray-50'>
-                          {activeTab === PROJECT_TABS.traffic
+                          {activeTab === PROJECT_TABS.traffic ||
+                          activeTab === PROJECT_TABS.bots
                             ? nFormatter(valueData, 1)
                             : valueData}
                         </span>
                       </div>
+                      {inlineColumns?.map((column) => (
+                        <span
+                          key={column.sortLabel}
+                          className='relative z-10 ml-2 w-16 shrink-0 text-right text-sm font-medium text-gray-900 dark:text-gray-50'
+                        >
+                          {column.renderInPanel?.(entry)}
+                        </span>
+                      ))}
                     </div>
                   )
 
@@ -2582,6 +2653,7 @@ const Panel = ({
             id={id}
             total={total}
             valuesHeaderName={valuesHeaderName || ''}
+            labelHeaderName={labelHeaderName}
             activeTabId={activeTabId || ''}
             closeDetails={() => setDetailsOpened(false)}
             data={data}

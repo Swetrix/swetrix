@@ -61,6 +61,7 @@ import {
   BotDetectionResult,
 } from './bot-detection.service'
 import { clickhouse } from '../common/integrations/clickhouse'
+import { getBotPagePath } from './utils/page-path'
 import { getDomainsForRefName } from './utils/referrers.map'
 import {
   getFunnelClickhouse,
@@ -70,6 +71,17 @@ import {
   sumArrays,
 } from '../common/utils'
 import { isIpInRange } from '../common/ip-range'
+import {
+  aiReferralsQuery,
+  BotReferral,
+  botBucketFormats,
+  botReportQuery,
+  BotReportRow,
+  firstBotObservationQuery,
+  formatBotReport,
+  getBotSubdayAxis,
+} from './bot-report'
+import { GetBotReportDto } from './dto/get-bot-report.dto'
 import { PageviewsDto } from './dto/pageviews.dto'
 import { EventsDto } from './dto/events.dto'
 import { ProjectService } from '../project/project.service'
@@ -740,13 +752,16 @@ export class AnalyticsService {
     referrer: string | null | undefined,
     path: string | null | undefined,
     endpoint: BotEndpoint,
+    timezone?: string,
   ): Promise<BotDetectionResult> {
     // Fail open: if bot detection itself errors (e.g. Redis is down inside
     // getRedisProject), treat the request as legitimate so ingestion is not
     // blocked by an unrelated infrastructure issue.
+    let project: Project
     let result: BotDetectionResult
     try {
-      result = await this.botDetectionService.detect({
+      project = await this.projectService.getRedisProject(pid)
+      result = this.botDetectionService.detectForProject(project, {
         pid,
         userAgent,
         headers,
@@ -760,11 +775,23 @@ export class AnalyticsService {
         `Bot detection failed for pid ${pid} (${endpoint}): ${reason}`,
         'checkBot',
       )
-      return { isBot: false, reason: null }
+      return { blocked: false }
     }
 
-    if (result.isBot && result.reason) {
-      const { country } = getIPDetails(ip)
+    if (result.blocked && result.bot && project?.active) {
+      const { country } = getIPDetails(ip, timezone)
+      try {
+        this.checkIpBlacklist(project, ip)
+        this.checkOrigin(
+          project,
+          Array.isArray(headers?.origin) ? headers.origin[0] : headers?.origin,
+        )
+        this.checkCountryBlacklist(project, country)
+      } catch (error) {
+        if (error instanceof BadRequestException) return result
+        throw error
+      }
+      const { botReason, ...identity } = result.bot
 
       clickhouse
         .insert({
@@ -773,7 +800,10 @@ export class AnalyticsService {
           values: [
             {
               pid,
-              reason: result.reason,
+              reason: botReason,
+              ...identity,
+              pg: getBotPagePath(path),
+              endpoint,
               cc: country,
               created: dayjs.utc().format('YYYY-MM-DD HH:mm:ss'),
             },
@@ -873,6 +903,104 @@ export class AnalyticsService {
     const total = byReason.reduce((sum, item) => sum + item.count, 0)
 
     return { total, period, byReason, byCountry: byCountry.slice(0, 10) }
+  }
+
+  async getBotReport(data: GetBotReportDto) {
+    const {
+      pid,
+      period,
+      scope = 'all',
+      provider = '',
+      purpose = '',
+      page = '',
+      country = '',
+    } = data
+    const timezone = this.getSafeTimezone(data.timezone)
+    let { timeBucket, from, to } = data
+
+    if (Boolean(from) !== Boolean(to) || (period === 'custom' && !from)) {
+      throw new BadRequestException(
+        'Provide both from and to for a custom range',
+      )
+    }
+
+    const filters = { pid, scope, provider, purpose, page, country }
+    const includeReferrals = scope === 'ai' && !purpose
+    const allTime = period === 'all' && !from
+    if (allTime) {
+      const first = await clickhouse
+        .query({
+          query: firstBotObservationQuery,
+          query_params: {
+            ...filters,
+            includeReferrals: Number(includeReferrals),
+          },
+        })
+        .then((result) => result.json<{ firstCreated: string | null }>())
+      const now = dayjs.utc()
+      from = first.data[0]?.firstCreated || now.toISOString()
+      to = now.toISOString()
+      const minimumBucket = getLowestPossibleTimeBucket(undefined, from, to)
+      const buckets = Object.values(TimeBucketType)
+      if (buckets.indexOf(timeBucket) < buckets.indexOf(minimumBucket)) {
+        timeBucket = minimumBucket
+      }
+    }
+
+    if (from && to) {
+      if (from.length === 10) {
+        from = dayjs.tz(from, timezone).startOf('day').toISOString()
+      }
+      if (to.length === 10) {
+        to = dayjs.tz(to, timezone).endOf('day').toISOString()
+      }
+    }
+
+    const { groupFromUTC, groupToUTC } = this.getGroupFromTo(
+      from,
+      to,
+      timeBucket,
+      period || '7d',
+      timezone,
+      undefined,
+      !allTime,
+    )
+    const params = { ...filters, from: groupFromUTC, to: groupToUTC }
+    const [report, referrals] = await Promise.all([
+      clickhouse
+        .query({
+          query: botReportQuery,
+          query_params: {
+            ...params,
+            timezone,
+            bucketFormat: botBucketFormats[timeBucket],
+          },
+        })
+        .then((result) => result.json<BotReportRow>()),
+      includeReferrals
+        ? clickhouse
+            .query({ query: aiReferralsQuery, query_params: params })
+            .then((result) => result.json<BotReferral>())
+        : Promise.resolve({ data: [] as BotReferral[] }),
+    ])
+    const start = dayjs.utc(groupFromUTC)
+    const end = dayjs.utc(groupToUTC)
+    const x =
+      timeBucket === TimeBucketType.MINUTE || timeBucket === TimeBucketType.HOUR
+        ? getBotSubdayAxis(start, end, timeBucket, timezone)
+        : this.generateXAxis(
+            timeBucket,
+            start.tz(timezone).format('YYYY-MM-DD HH:mm:ss'),
+            end.tz(timezone).format('YYYY-MM-DD HH:mm:ss'),
+            timezone,
+          ).xShifted
+    return {
+      ...formatBotReport(report.data, x, timeBucket),
+      referrals: referrals.data.map(({ provider, sessions }) => ({
+        provider,
+        sessions: Number(sessions),
+      })),
+    }
   }
 
   checkOrigin(project: Project, origin: string): void {

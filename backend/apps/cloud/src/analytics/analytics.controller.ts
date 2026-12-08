@@ -102,6 +102,7 @@ import {
 import { PatchStatusDto } from './dto/patch-status.dto'
 import { OutboundDto } from './dto/outbound.dto'
 import { eventTransformer } from './utils/transformers'
+import { getPagePath } from './utils/page-path'
 import { enrichTrafficSource } from './utils/clickIdSources'
 import {
   MAX_METRICS_IN_VIEW,
@@ -112,6 +113,7 @@ import { NoscriptDto } from './dto/noscript.dto'
 import { LiveVisitorsDto } from './dto/live-visitors.dto'
 import { GetHeartbeatStatsDto } from './dto/get-heartbeat-stats'
 import { GetKeywordsDto } from './dto/get-keywords.dto'
+import { GetBotReportDto } from './dto/get-bot-report.dto'
 import { GetBotStatsDto } from './dto/get-bot-stats.dto'
 import { GSC_ALL_TIME_DAYS, GSCService } from '../project/gsc.service'
 import { GetProfileIdDto, GetSessionIdDto } from './dto/get-id.dto'
@@ -213,16 +215,6 @@ const TRANSPARENT_GIF_BUFFER = Buffer.from(
   'R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=',
   'base64',
 )
-
-const getPagePath = (page?: string | string[] | null) => {
-  const value = Array.isArray(page) ? page[0] : page
-  if (!value) return null
-
-  const path = value.trim().split('#')[0].split('?')[0]
-  if (!path.startsWith('/') || path.startsWith('//')) return null
-
-  return path || '/'
-}
 
 const getPageFromReferrer = (referrer?: string | string[] | null) => {
   const value = Array.isArray(referrer) ? referrer[0] : referrer
@@ -1498,6 +1490,24 @@ export class AnalyticsController {
     return data
   }
 
+  @Get('bots')
+  @Auth(true, true)
+  @ApiKeyAccess('analytics:read', 'query', 'pid')
+  async getBotReport(
+    @Query() data: GetBotReportDto,
+    @CurrentUserId() uid: string,
+    @Headers() headers: { 'x-password'?: string },
+  ) {
+    await this.analyticsService.checkProjectAccess(
+      data.pid,
+      uid,
+      headers['x-password'],
+    )
+    await this.analyticsService.checkBillingAccess(data.pid)
+
+    return this.analyticsService.getBotReport(data)
+  }
+
   @Get('bot-stats')
   @Auth(true, true)
   @ApiKeyAccess('analytics:read', 'query', 'pid')
@@ -1546,9 +1556,10 @@ export class AnalyticsController {
       headers.referer || headers.referrer,
       replayDTO.pg,
       'session_replay',
+      replayDTO.tz,
     )
 
-    if (botResult.isBot) {
+    if (botResult.blocked) {
       return BOT_RESPONSE
     }
 
@@ -1595,9 +1606,10 @@ export class AnalyticsController {
       headers.referer || headers.referrer,
       replayDTO.pg,
       'session_replay',
+      replayDTO.tz,
     )
 
-    if (botResult.isBot) {
+    if (botResult.blocked) {
       return BOT_RESPONSE
     }
 
@@ -1639,9 +1651,10 @@ export class AnalyticsController {
       headers.referer || headers.referrer,
       errorDTO.pg,
       'error',
+      errorDTO.tz,
     )
 
-    if (botResult.isBot) {
+    if (botResult.blocked) {
       return BOT_RESPONSE
     }
 
@@ -1694,6 +1707,7 @@ export class AnalyticsController {
       errorDTO
 
     const transformed = eventTransformer({
+      bot: botResult.bot,
       type: 'error',
       psid,
       sid,
@@ -1817,9 +1831,10 @@ export class AnalyticsController {
       eventsDTO.ref || headers.referer || headers.referrer,
       eventsDTO.pg,
       'custom',
+      eventsDTO.tz,
     )
 
-    if (botResult.isBot) {
+    if (botResult.blocked) {
       return BOT_RESPONSE
     }
 
@@ -1885,6 +1900,7 @@ export class AnalyticsController {
     enrichTrafficSource(eventsDTO)
 
     const transformed = eventTransformer({
+      bot: botResult.bot,
       ...(isOutbound
         ? { type: 'outbound' as const, url: outboundUrl, title: outboundTitle }
         : { type: 'custom_event' as const, ev: eventsDTO.ev }),
@@ -2039,9 +2055,10 @@ export class AnalyticsController {
       headers.referer || headers.referrer,
       logDTO.pg,
       'heartbeat',
+      logDTO.tz,
     )
 
-    if (botResult.isBot) {
+    if (botResult.blocked) {
       return BOT_RESPONSE
     }
 
@@ -2092,9 +2109,10 @@ export class AnalyticsController {
       logDTO.ref || headers.referer || headers.referrer,
       logDTO.pg,
       'pageview',
+      logDTO.tz,
     )
 
-    if (botResult.isBot) {
+    if (botResult.blocked) {
       return BOT_RESPONSE
     }
 
@@ -2149,6 +2167,7 @@ export class AnalyticsController {
     enrichTrafficSource(logDTO)
 
     const transformed = eventTransformer({
+      bot: botResult.bot,
       type: 'pageview',
       psid,
       sid,
@@ -2195,6 +2214,7 @@ export class AnalyticsController {
       } = logDTO.perf
 
       perfTransformed = eventTransformer({
+        bot: botResult.bot,
         type: 'performance',
         psid,
         sid,
@@ -2279,7 +2299,7 @@ export class AnalyticsController {
       'noscript',
     )
 
-    if (botResult.isBot) {
+    if (botResult.blocked) {
       res.writeHead(200, { 'Content-Type': 'image/gif' })
       return res.end(TRANSPARENT_GIF_BUFFER, 'binary')
     }
@@ -2328,6 +2348,7 @@ export class AnalyticsController {
       await this.analyticsService.getRequestInformation(headers)
 
     const transformed = eventTransformer({
+      bot: botResult.bot,
       type: 'pageview',
       psid,
       sid,
@@ -3459,7 +3480,7 @@ export class AnalyticsController {
       'identify',
     )
 
-    if (botResult.isBot) {
+    if (botResult.blocked) {
       return BOT_RESPONSE
     }
 

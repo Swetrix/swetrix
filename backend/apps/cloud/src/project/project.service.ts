@@ -600,6 +600,7 @@ export class ProjectService {
     const projectIds = _map(projects, 'id')
     const queries = [
       'ALTER TABLE events DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
+      'ALTER TABLE bot_blocks DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
       'ALTER TABLE error_statuses DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
       'ALTER TABLE profile_aliases DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
       'ALTER TABLE profile_traits DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
@@ -836,6 +837,7 @@ export class ProjectService {
   ): Promise<void> {
     const queries = [
       "ALTER TABLE events DELETE WHERE pid = {pid:FixedString(12)} AND type IN ('pageview', 'custom_event', 'performance', 'error', 'captcha', 'outbound') AND created BETWEEN {from:String} AND {to:String}",
+      'ALTER TABLE bot_blocks DELETE WHERE pid = {pid:FixedString(12)} AND created BETWEEN {from:String} AND {to:String}',
       'ALTER TABLE error_statuses DELETE WHERE pid = {pid:FixedString(12)} AND created BETWEEN {from:String} AND {to:String}',
     ]
 

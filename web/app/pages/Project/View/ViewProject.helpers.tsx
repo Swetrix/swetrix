@@ -2,8 +2,6 @@ import type { ChartOptions, GridLineOptions } from 'billboard.js'
 import { area, areaSpline, spline, bar, line, zoom } from 'billboard.js'
 import * as d3 from 'd3'
 import dayjs from 'dayjs'
-import utc from 'dayjs/plugin/utc'
-import timezonePlugin from 'dayjs/plugin/timezone'
 import type i18next from 'i18next'
 import JSZip from 'jszip'
 import _fill from 'lodash/fill'
@@ -74,9 +72,13 @@ import {
   attachDataPointClickHandlers,
   type ChartDataPointClick,
 } from './utils/chartPoint'
-
-dayjs.extend(utc)
-dayjs.extend(timezonePlugin)
+import { getTimeseriesTooltip } from './utils/chartTooltip'
+import {
+  calculateOptimalTicks,
+  getTimeseriesAxes,
+  getTimeseriesRegions,
+  timeseriesColors,
+} from './utils/timeseriesChart'
 
 // Max length of annotation text displayed on chart (truncated with "...")
 const ANNOTATION_CHART_TEXT_MAX_LENGTH = 25
@@ -101,61 +103,6 @@ const getAvg = (arr: any) => {
 
 const getSum = (arr: any) => {
   return _reduce(arr, (acc, c) => acc + c, 0)
-}
-
-const calculateOptimalTicks = (
-  data: number[],
-  targetCount: number = 6,
-): number[] => {
-  const min = Math.min(...data.filter((n) => n !== undefined && n !== null))
-  const max = Math.max(...data.filter((n) => n !== undefined && n !== null))
-
-  if (min === max) {
-    return max === 0 ? [0, 1] : [0, max * 1.2]
-  }
-
-  const upperBound = Math.ceil(max * 1.2)
-
-  const roughStep = upperBound / (targetCount - 1)
-
-  let niceStep: number
-  if (roughStep <= 1) {
-    niceStep = 1
-  } else if (roughStep <= 2) {
-    niceStep = 2
-  } else if (roughStep <= 5) {
-    niceStep = 5
-  } else if (roughStep <= 10) {
-    niceStep = 10
-  } else if (roughStep <= 20) {
-    niceStep = 20
-  } else if (roughStep <= 25) {
-    niceStep = 25
-  } else if (roughStep <= 50) {
-    niceStep = 50
-  } else {
-    // For larger numbers, round to nearest 10^n or 5*10^n
-    const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)))
-    const normalized = roughStep / magnitude
-    if (normalized <= 2) {
-      niceStep = 2 * magnitude
-    } else if (normalized <= 5) {
-      niceStep = 5 * magnitude
-    } else {
-      niceStep = 10 * magnitude
-    }
-  }
-
-  const ticks: number[] = []
-  for (let i = 0; i <= upperBound; i += niceStep) {
-    ticks.push(i)
-  }
-
-  if (ticks[ticks.length - 1] < max) {
-    ticks.push(ticks[ticks.length - 1] + niceStep)
-  }
-
-  return ticks
 }
 
 const trendline = (data: any[]): string[] => {
@@ -604,27 +551,23 @@ const stringToColour = (str: string) => {
 }
 
 const CUSTOM_EVENTS_CHART_COLORS = [
-  '#7C3AED',
-  '#2563EB',
+  timeseriesColors.violet,
+  timeseriesColors.blue,
   '#0891B2',
-  '#0D9488',
-  '#16A34A',
+  timeseriesColors.teal,
+  timeseriesColors.green,
   '#CA8A04',
   '#EA580C',
-  '#DC2626',
+  timeseriesColors.red,
   '#DB2777',
   '#7C2D12',
 ]
-
-// setting the default values for the time period dropdown
-const noRegionPeriods = ['custom', 'yesterday']
 
 // function to get the settings and data for the chart(main diagram)
 const getSettings = (
   chart: TrafficLogResponse['chart'] & { [key: string]: number[] },
   timeBucket: string,
   activeChartMetrics: Record<string, boolean>,
-  applyRegions: boolean,
   timeFormat: string,
   rotateXAxis: boolean,
   chartType: string,
@@ -642,7 +585,6 @@ const getSettings = (
 
   const lines = getAnnotationGridLines(annotations)
   const modifiedChart = { ...chart }
-  let regions
   const customEventsToArray = customEvents
     ? _map(_keys(customEvents), (el) => {
         return [el, ...customEvents[el]]
@@ -685,63 +627,6 @@ const getSettings = (
     )
   }
 
-  const optimalTicks =
-    allYValues.length > 0 ? calculateOptimalTicks(allYValues) : undefined
-
-  if (applyRegions) {
-    let regionStart
-
-    if (period === 'today' && timezone) {
-      // Get current time in the selected timezone
-      const nowInTz = dayjs().tz(timezone)
-      // Format it without timezone offset to match chart.x strings
-      const nowStr = nowInTz.format('YYYY-MM-DD HH:mm:ss')
-      const nowDate = dayjs(nowStr).toDate()
-
-      let currentIndex = -1
-      for (let i = 0; i < xAxisSize; i++) {
-        const pointDate = dayjs(chart.x[i]).toDate()
-        if (pointDate <= nowDate) {
-          currentIndex = i
-        } else {
-          break
-        }
-      }
-
-      if (currentIndex > 0) {
-        regionStart = dayjs(chart.x[currentIndex - 1]).toDate()
-      } else if (currentIndex === 0) {
-        regionStart = dayjs(chart.x[0]).toDate()
-      } else {
-        regionStart =
-          xAxisSize > 1
-            ? dayjs(chart.x[xAxisSize - 2]).toDate()
-            : dayjs(chart.x[xAxisSize - 1]).toDate()
-      }
-    } else {
-      if (xAxisSize > 1) {
-        regionStart = dayjs(chart.x[xAxisSize - 2]).toDate()
-      } else {
-        regionStart = dayjs(chart.x[xAxisSize - 1]).toDate()
-      }
-    }
-
-    const regionObj: any = {
-      start: regionStart,
-      style: {
-        dasharray: '6 2',
-      },
-    }
-
-    regions = {
-      unique: [regionObj],
-      total: [regionObj],
-      bounce: [regionObj],
-      viewsPerUnique: [regionObj],
-      liveVisitors: [regionObj],
-    }
-  }
-
   return {
     data: {
       x: 'x',
@@ -777,9 +662,9 @@ const getSettings = (
         refundsAmount: bar(),
       },
       colors: {
-        unique: '#2563EB',
+        unique: timeseriesColors.blue,
         uniqueCompare: 'rgba(37, 99, 235, 0.4)',
-        total: '#D97706',
+        total: timeseriesColors.amber,
         totalCompare: 'rgba(217, 119, 6, 0.4)',
         bounce: '#2AC4B3',
         bounceCompare: 'rgba(42, 196, 179, 0.4)',
@@ -803,7 +688,12 @@ const getSettings = (
       // Prevent billboard/c3 from auto-reordering stacked series
       // (we need refunds stacked on top of revenue consistently)
       order: activeChartMetrics.revenue ? null : undefined,
-      regions,
+      regions: getTimeseriesRegions(
+        chart.x,
+        ['unique', 'total', 'bounce', 'viewsPerUnique', 'liveVisitors'],
+        period,
+        timezone,
+      ),
       axes: {
         bounce: 'y2',
         sessionDuration: 'y2',
@@ -827,35 +717,7 @@ const getSettings = (
       timer: true,
     },
     axis: {
-      x: {
-        clipPath: false,
-        tick: {
-          fit: true,
-          rotate: rotateXAxis ? 45 : 0,
-
-          format:
-            // @ts-expect-error
-            timeFormat === TimeFormat['24-hour']
-              ? (x: string) =>
-                  d3.timeFormat(tbsFormatMapper24h[timeBucket])(
-                    x as unknown as Date,
-                  )
-              : (x: string) =>
-                  d3.timeFormat(tbsFormatMapper[timeBucket])(
-                    x as unknown as Date,
-                  ),
-        },
-        localtime: timeFormat === TimeFormat['24-hour'],
-        type: 'timeseries',
-      },
-      y: {
-        tick: {
-          format: (d: number) => nFormatter(d, 1),
-          values: optimalTicks,
-        },
-        show: true,
-        inner: true,
-      },
+      ...getTimeseriesAxes(timeBucket, timeFormat, rotateXAxis, allYValues),
       y2: {
         show:
           activeChartMetrics.bounce ||
@@ -1263,38 +1125,7 @@ const getSettingsCustomEventsStacked = (
         inner: true,
       },
     },
-    tooltip: {
-      contents: (item: any, _: any, __: any, color: any) => {
-        if (_isEmpty(item)) {
-          return ''
-        }
-
-        return `<ul class='bg-gray-50 dark:text-gray-50 dark:bg-slate-900 rounded-md ring-1 ring-black/10 px-2 py-1 text-xs md:text-sm max-h-[250px] md:max-h-[350px] overflow-y-auto shadow-md z-50'>
-          <li class='font-semibold pb-1 mb-1 border-b border-gray-200 dark:border-slate-800 sticky top-0 bg-gray-50 dark:bg-slate-900'>${
-            timeFormat === TimeFormat['24-hour']
-              ? d3.timeFormat(tbsFormatMapperTooltip24h[timeBucket])(item[0].x)
-              : d3.timeFormat(tbsFormatMapperTooltip[timeBucket])(item[0].x)
-          }</li>
-          ${_map(
-            item,
-            (el: {
-              id: string
-              index: number
-              name: string
-              value: string
-              x: Date
-            }) => `
-            <li class='flex justify-between items-center py-px leading-snug'>
-              <div class='flex items-center min-w-0 mr-4'>
-                <div class='w-2.5 h-2.5 rounded-xs mr-1.5 flex-shrink-0' style=background-color:${color(el.id)}></div>
-                <span class="truncate">${el.name}</span>
-              </div>
-              <span class='font-mono whitespace-nowrap'>${nFormatter(Number(el.value) || 0, 1)}</span>
-            </li>
-            `,
-          ).join('')}`
-      },
-    },
+    tooltip: getTimeseriesTooltip(timeBucket, timeFormat, nFormatter),
     transition: {
       duration: 200,
     },
@@ -2756,7 +2587,6 @@ export {
   getFormatDate,
   panelIconMapping,
   typeNameMapping,
-  noRegionPeriods,
   getSettings,
   getSettingsCustomEventsStacked,
   onCSVExportClick,

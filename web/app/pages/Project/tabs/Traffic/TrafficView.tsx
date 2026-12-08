@@ -91,7 +91,6 @@ import { TrafficMap } from '~/pages/Project/View/v2/TrafficMap'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import {
   panelIconMapping,
-  noRegionPeriods,
   CHART_METRICS_MAPPING,
   getDeviceRowMapper,
   onCSVExportClick,
@@ -1319,7 +1318,6 @@ const TrafficViewInner = ({
                 chartData={chartData}
                 timeBucket={timeBucket}
                 activeChartMetrics={activeChartMetrics}
-                applyRegions={!_includes(noRegionPeriods, activePeriod?.period)}
                 timeFormat={timeFormat}
                 rotateXAxis={rotateXAxis}
                 chartType={chartType}

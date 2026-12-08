@@ -15,6 +15,7 @@ import {
   EnvelopeIcon,
   WarningOctagonIcon,
   CaretLeftIcon,
+  ArrowRightIcon,
   PuzzlePieceIcon,
   NoteIcon,
   ShieldCheckIcon,
@@ -65,7 +66,6 @@ import SessionReplays from './tabs/SessionReplays'
 import Shields from './tabs/Shields'
 import ProjectAlerts from './Alerts/ProjectAlertsView'
 import NotificationChannels from '~/components/NotificationChannels/NotificationChannels'
-import BotProtectionReport from './components/BotProtectionReport'
 import DeleteDataModal from './components/DeleteDataModal'
 import DataImportTab from './components/DataImportTab'
 import ProxyDomainsTab from './components/ProxyDomainsTab'
@@ -1127,17 +1127,13 @@ const ProjectSettings = () => {
             ) : null}
 
             {activeTab === 'shields' ? (
-              <div className='mt-8'>
-                <Text as='h3' size='lg' weight='bold'>
-                  {t('project.settings.blockedTraffic')}
-                </Text>
-                <Text as='p' size='sm' colour='secondary' className='mt-1'>
-                  {t('project.settings.blockedTrafficHint')}
-                </Text>
-                <div className='mt-2'>
-                  <BotProtectionReport pid={id} />
-                </div>
-              </div>
+              <Link
+                to={`${routes.project.replace(':id', id)}?tab=bots`}
+                className='mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400'
+              >
+                {t('project.bots.openReport')}
+                <ArrowRightIcon className='size-4' aria-hidden='true' />
+              </Link>
             ) : null}
 
             {activeTab === 'emails' && !isSelfhosted && activeTabConfig ? (

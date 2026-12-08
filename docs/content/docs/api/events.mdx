@@ -38,8 +38,8 @@ Used to explicitly set the IP address of the visitor. If not set, the remote IP 
   unique and live visitor counts will be incorrect and geolocation will reflect your server's
   location. On projects with [bot protection](/bot-protection) set to **Strict**, such events are
   dropped entirely as datacenter traffic — the API still responds with a success status, but the
-  event is not recorded. You can confirm drops in the **Blocked traffic** report under Project
-  settings → Shields.
+  event is not recorded. Open **Security → Bots** in the project dashboard and select **Blocked** to
+  see which requests Shields filtered.
 </Callout>
 
 The IP address is never stored in raw form — it's used to calculate the temporary visitor session described above and to fill the geolocation reports (country, region, city).

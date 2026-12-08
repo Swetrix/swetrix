@@ -873,6 +873,7 @@ export class ProjectController {
 
     const queries = [
       'ALTER TABLE events DELETE WHERE pid={pid:FixedString(12)}',
+      'ALTER TABLE bot_blocks DELETE WHERE pid={pid:FixedString(12)}',
       'ALTER TABLE error_statuses DELETE WHERE pid={pid:FixedString(12)}',
       'ALTER TABLE profile_aliases DELETE WHERE pid={pid:FixedString(12)}',
       'ALTER TABLE profile_traits DELETE WHERE pid={pid:FixedString(12)}',
@@ -1767,6 +1768,7 @@ export class ProjectController {
 
     const queries = [
       'ALTER TABLE events DELETE WHERE pid={pid:FixedString(12)}',
+      'ALTER TABLE bot_blocks DELETE WHERE pid={pid:FixedString(12)}',
       'ALTER TABLE error_statuses DELETE WHERE pid={pid:FixedString(12)}',
       'ALTER TABLE profile_aliases DELETE WHERE pid={pid:FixedString(12)}',
       'ALTER TABLE profile_traits DELETE WHERE pid={pid:FixedString(12)}',

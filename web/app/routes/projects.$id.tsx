@@ -347,6 +347,7 @@ export const meta: MetaFunction<typeof loader> = ({
     [PROJECT_TABS.goals]: t('dashboard.goals'),
     [PROJECT_TABS.featureFlags]: t('dashboard.featureFlags'),
     [PROJECT_TABS.captcha]: t('common.captcha'),
+    [PROJECT_TABS.bots]: t('project.bots.title'),
     [PROJECT_TABS.ai]: t('dashboard.askAi'),
     [PROJECT_TABS.experiments]: t('dashboard.experiments'),
     settings: t('common.settings'),
