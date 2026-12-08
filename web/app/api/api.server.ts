@@ -1597,7 +1597,7 @@ export interface BotTrafficParams {
   purpose?: string
 }
 
-export interface BotRanking {
+interface BotRanking {
   name: string
   count: number
   blocked: number

@@ -94,7 +94,7 @@ export const botReportQuery = `
   ORDER BY kind, requests DESC, name
 `
 
-export interface BotRanking {
+interface BotRanking {
   name: string
   count: number
   blocked: number

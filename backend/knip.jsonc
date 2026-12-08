@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "ignoreDependencies": ["@types/ioredis", "@rrweb/replay"],
+  "ignoreBinaries": ["clickhouse-local"],
   "ignore": [],
   "exclude": ["enumMembers"],
   "entry": ["./apps/cloud/src/main.ts", "./apps/community/src/main.ts"],
