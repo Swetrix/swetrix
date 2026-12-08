@@ -182,6 +182,7 @@ export class UserController {
         const pidArray = projects.map((el) => el.id)
         const queries = [
           'ALTER TABLE events DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
+          'ALTER TABLE bot_blocks DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
           'ALTER TABLE error_statuses DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
           'ALTER TABLE profile_aliases DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
           'ALTER TABLE profile_traits DELETE WHERE pid IN ({pids:Array(FixedString(12))})',

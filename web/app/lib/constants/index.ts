@@ -493,7 +493,7 @@ export const localisePath = (pathname: string, lang: string): string => {
 
 // Increase this counter every time some major change is done within localisation files
 // This will prevent cached version or raw locale strings being displayed in production
-export const I18N_CACHE_BREAKER = 49
+export const I18N_CACHE_BREAKER = 50
 
 export const roles: Role[] = ['admin', 'viewer']
 
@@ -521,6 +521,7 @@ const SELFHOSTED_PROJECT_TABS = {
   goals: 'goals',
   experiments: 'experiments',
   featureFlags: 'featureFlags',
+  bots: 'bots',
   captcha: 'captcha',
 } as const
 
@@ -537,6 +538,7 @@ const PRODUCTION_PROJECT_TABS = {
   goals: 'goals',
   experiments: 'experiments',
   featureFlags: 'featureFlags',
+  bots: 'bots',
   captcha: 'captcha',
   ai: 'ai',
 } as const

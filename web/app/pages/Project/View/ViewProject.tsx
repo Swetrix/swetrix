@@ -16,6 +16,7 @@ import {
   KeyboardIcon,
   TargetIcon,
   ShieldCheckIcon,
+  RobotIcon,
   SparkleIcon,
   FlaskIcon,
   IdentificationCardIcon,
@@ -112,6 +113,7 @@ import {
 } from './ViewProject.helpers'
 
 const AskAIView = lazy(() => import('../tabs/AskAI'))
+const BotsView = lazy(() => import('../tabs/Bots/BotsView'))
 const CaptchaView = lazy(() => import('../tabs/Captcha/CaptchaView'))
 const ErrorsView = lazy(() => import('../tabs/Errors/ErrorsView'))
 const ExperimentsView = lazy(
@@ -801,6 +803,11 @@ const ViewProjectContent = () => {
         icon: FlaskIcon,
       },
       {
+        id: PROJECT_TABS.bots,
+        label: t('project.bots.title'),
+        icon: RobotIcon,
+      },
+      {
         id: PROJECT_TABS.captcha,
         label: t('common.captcha'),
         icon: ShieldCheckIcon,
@@ -919,6 +926,7 @@ const ViewProjectContent = () => {
         PROJECT_TABS.funnels,
         PROJECT_TABS.profiles,
         PROJECT_TABS.captcha,
+        PROJECT_TABS.bots,
         PROJECT_TABS.seo,
       ]),
     [],
@@ -1098,8 +1106,8 @@ const ViewProjectContent = () => {
     '∫': () => setChartTypeOnClick(chartTypes.bar),
     L: () => setChartTypeOnClick(chartTypes.line),
     '¬': () => setChartTypeOnClick(chartTypes.line),
-    S: () => setShowFiltersSearch(true),
-    ß: () => setShowFiltersSearch(true),
+    S: () => setShowFiltersSearch(activeTab !== PROJECT_TABS.bots),
+    ß: () => setShowFiltersSearch(activeTab !== PROJECT_TABS.bots),
     r: refreshStats,
   }
 
@@ -1650,6 +1658,9 @@ const ViewProjectContent = () => {
                               ) : (
                                 <PlanFeatureLocked feature='featureFlags' />
                               )
+                            ) : null}
+                            {activeTab === PROJECT_TABS.bots ? (
+                              <BotsView />
                             ) : null}
                             {activeTab === PROJECT_TABS.captcha ? (
                               <CaptchaView projectId={id} />

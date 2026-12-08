@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { test } from 'node:test'
+import dayjs from 'dayjs'
+import utc from 'dayjs/plugin/utc.js'
+import timezone from 'dayjs/plugin/timezone.js'
+
+dayjs.extend(utc)
+dayjs.extend(timezone)
+
+const available = spawnSync('clickhouse-local', ['--version']).status === 0
+const pid = 'aaaaaaaaaaaa'
+const start = '2026-12-07 00:00:00'
+const end = '2026-12-08 23:59:59'
+
+const fixture = `
+  CREATE TABLE bot_blocks (pid FixedString(12), created DateTime('UTC'),
+    reason LowCardinality(String), cc Nullable(FixedString(2)), pg Nullable(String),
+    botName LowCardinality(String), botProvider LowCardinality(String), botPurpose LowCardinality(String)) ENGINE=Memory;
+  CREATE TABLE events (pid FixedString(12), created DateTime('UTC'),
+    type LowCardinality(String), cc Nullable(FixedString(2)), pg Nullable(String),
+    botName LowCardinality(String), botProvider LowCardinality(String), botPurpose LowCardinality(String),
+    botReason LowCardinality(String), ref Nullable(String), sid Nullable(UInt64), psid Nullable(UInt64)) ENGINE=Memory;
+  INSERT INTO bot_blocks (pid, created, reason, cc) VALUES
+    ('aaaaaaaaaaaa', '2026-12-07 08:00:00', 'headless_browser', 'GB');
+  INSERT INTO bot_blocks VALUES
+    ('aaaaaaaaaaaa', '2026-12-08 12:00:00', 'user_agent', 'US', '/docs', 'GPTBot', 'OpenAI', 'ai_training'),
+    ('bbbbbbbbbbbb', '2026-12-08 12:00:00', 'user_agent', 'US', '/', 'GPTBot', 'OpenAI', 'ai_training');
+  INSERT INTO events (pid, created, type, cc, pg, botName, botProvider, botPurpose, botReason, ref, sid) VALUES
+    ('aaaaaaaaaaaa', '2026-12-08 03:00:00', 'pageview', 'US', 'docs?private=1#start', 'GPTBot', 'OpenAI', 'ai_training', 'user_agent', 'https://claude.ai', 25),
+    ('aaaaaaaaaaaa', '2026-12-08 03:00:00', 'performance', 'US', '/docs', 'GPTBot', 'OpenAI', 'ai_training', 'user_agent', 'https://claude.ai', 25),
+    ('aaaaaaaaaaaa', '2026-12-08 14:00:00', 'custom_event', NULL, 'products/widgets#private?q=x', 'Googlebot', 'Google', 'search_index', 'user_agent', NULL, NULL),
+    ('aaaaaaaaaaaa', '2026-12-08 13:00:00', 'pageview', NULL, '/', '', '', '', '', NULL, NULL),
+    ('aaaaaaaaaaaa', '2025-01-01 01:00:00', 'pageview', NULL, '/', '', '', '', '', NULL, NULL);
+  INSERT INTO events (pid, created, type, sid, psid, ref, botReason) VALUES
+    ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', 10, 5, 'https://chatgpt.com', ''),
+    ('aaaaaaaaaaaa', '2026-12-07 01:03:00', 'pageview', 10, 5, 'https://chat.openai.com', ''),
+    ('aaaaaaaaaaaa', '2026-12-07 01:03:00', 'pageview', 11, 5, 'https://preview.CHATGPT.COM', ''),
+    ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', NULL, 12, 'https://www.perplexity.ai/', ''),
+    ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', 20, 5, NULL, ''),
+    ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', 21, 5, 'https://claude.ai.unrelated.net', ''),
+    ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', 21, 5, 'https://unrelated-claude.ai', ''),
+    ('aaaaaaaaaaaa', '2026-12-07 01:00:00', 'pageview', NULL, 0, 'https://gemini.google.com/', ''),
+    ('bbbbbbbbbbbb', '2026-12-07 01:00:00', 'pageview', 24, 5, 'https://claude.ai', ''),
+    ('aaaaaaaaaaaa', '2026-12-01 01:00:00', 'pageview', 23, 5, 'https://claude.ai', '');
+`
+
+function query(sql, overrides = {}) {
+  const params = {
+    pid,
+    from: start,
+    to: end,
+    scope: 'all',
+    includeReferrals: 0,
+    provider: '',
+    purpose: '',
+    timezone: 'America/New_York',
+    bucketFormat: '%F',
+    ...overrides,
+  }
+  const result = spawnSync(
+    'clickhouse-local',
+    [
+      '--multiquery',
+      ...Object.entries(params).map(
+        ([key, value]) => `--param_${key}=${value}`,
+      ),
+    ],
+    {
+      input: `${fixture}\n${sql}\nFORMAT JSON;`,
+      encoding: 'utf8',
+      timeout: 15000,
+    },
+  )
+  assert.equal(result.status, 0, result.stderr)
+  return JSON.parse(result.stdout).data
+}
+
+for (const edition of ['cloud', 'community']) {
+  const {
+    aiReferralsQuery,
+    botReportQuery,
+    firstBotObservationQuery,
+    formatBotReport,
+    getBotSubdayAxis,
+  } = await import(`../apps/${edition}/src/analytics/bot-report.ts`)
+  test(`${edition} skips missing local hours and groups repeated local hours`, () => {
+    const axis = (from, to) =>
+      getBotSubdayAxis(
+        dayjs.utc(from),
+        dayjs.utc(to),
+        'hour',
+        'America/New_York',
+      )
+    assert.deepEqual(axis('2026-03-08T05:00:00Z', '2026-03-08T08:00:00Z'), [
+      '2026-03-08 00:00:00',
+      '2026-03-08 01:00:00',
+      '2026-03-08 03:00:00',
+      '2026-03-08 04:00:00',
+    ])
+    assert.deepEqual(axis('2026-11-01T04:00:00Z', '2026-11-01T07:00:00Z'), [
+      '2026-11-01 00:00:00',
+      '2026-11-01 01:00:00',
+      '2026-11-01 02:00:00',
+    ])
+  })
+
+  test(
+    `${edition} attributes distinct referred sessions to recognized AI hosts`,
+    { skip: !available },
+    () => {
+      const rows = (params) =>
+        query(aiReferralsQuery, params).map(({ provider, sessions }) => ({
+          provider,
+          sessions: Number(sessions),
+        }))
+      assert.deepEqual(rows(), [
+        { provider: 'OpenAI', sessions: 2 },
+        { provider: 'Perplexity', sessions: 1 },
+      ])
+      assert.equal(
+        query(firstBotObservationQuery, { includeReferrals: 1 })[0]
+          .firstCreated,
+        '2026-12-01 01:00:00',
+      )
+      assert.deepEqual(rows({ provider: 'Perplexity' }), [
+        { provider: 'Perplexity', sessions: 1 },
+      ])
+    },
+  )
+
+  test(
+    `${edition} counts legacy blocks, AI, and accepted bot events once`,
+    { skip: !available },
+    () => {
+      const x = ['2026-12-06', '2026-12-07', '2026-12-08']
+      const report = formatBotReport(query(botReportQuery), x, 'day')
+      assert.deepEqual(report.summary, {
+        total: 4,
+        ai: 2,
+        blocked: 2,
+        allowed: 2,
+      })
+      assert.deepEqual(report.chart, {
+        x,
+        allowed: [0, 1, 1],
+        blocked: [0, 1, 1],
+        aiAnswer: [0, 0, 0],
+        aiSearch: [0, 0, 0],
+        aiTraining: [0, 1, 1],
+        aiOther: [0, 0, 0],
+      })
+      assert.deepEqual(report.pages[0], { name: '/docs', count: 2, blocked: 1 })
+      assert.equal(report.pages[1].name, '/products/widgets')
+      assert.deepEqual(report.providers[0], {
+        name: 'OpenAI',
+        count: 2,
+        blocked: 1,
+      })
+      assert.deepEqual(report.countries[0], {
+        name: 'US',
+        count: 2,
+        blocked: 1,
+      })
+      assert.deepEqual(
+        report.reasons.map((row) => row.name),
+        ['headless_browser', 'user_agent'],
+      )
+      assert.equal(
+        query(firstBotObservationQuery)[0].firstCreated,
+        '2026-12-07 08:00:00',
+      )
+    },
+  )
+
+  test(
+    `${edition} applies scope, purpose, provider and date filters to the whole report`,
+    { skip: !available },
+    () => {
+      const report = (params) =>
+        formatBotReport(
+          query(botReportQuery, params),
+          ['2026-12-07', '2026-12-08'],
+          'day',
+        )
+      assert.deepEqual(report({ scope: 'ai' }).summary, {
+        total: 2,
+        ai: 2,
+        blocked: 1,
+        allowed: 1,
+      })
+      assert.deepEqual(report({ scope: 'blocked' }).summary, {
+        total: 2,
+        ai: 1,
+        blocked: 2,
+        allowed: 0,
+      })
+      assert.deepEqual(
+        report({ purpose: 'search_index', provider: 'Google' }).bots,
+        [{ name: 'Googlebot', count: 1, blocked: 0 }],
+      )
+      const empty = report({ purpose: 'search_index', provider: 'OpenAI' })
+      assert.equal(empty.summary.total, 0)
+      assert.deepEqual(empty.pages, [])
+      assert.deepEqual(empty.chart.allowed, [0, 0])
+      assert.equal(report({ to: '2026-12-08 02:59:59' }).summary.total, 1)
+    },
+  )
+}

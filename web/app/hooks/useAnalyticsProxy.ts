@@ -15,8 +15,8 @@ import type {
   GoalsResponse,
   FeatureFlagsResponse,
   LiveStats,
-  BotProtectionStats,
-  BotProtectionPeriod,
+  BotTrafficReport,
+  BotTrafficParams,
   JourneysResponse,
   RevenueStatus,
   RevenueDataResponse,
@@ -55,12 +55,16 @@ const withPasswordHeader = (
   return headers
 }
 
-async function postAnalytics<T>(payload: {
-  projectId?: string
-  [key: string]: unknown
-}): Promise<ProxyResponse<T>> {
+async function postAnalytics<T>(
+  payload: {
+    projectId?: string
+    [key: string]: unknown
+  },
+  signal?: AbortSignal,
+): Promise<ProxyResponse<T>> {
   const response = await fetch('/api/analytics', {
     method: 'POST',
+    signal,
     headers: withPasswordHeader(payload.projectId, {
       'Content-Type': 'application/json',
     }),
@@ -627,28 +631,23 @@ export function useLiveVisitorsProxy() {
   return { fetchLiveVisitors }
 }
 
-export function useBotProtectionStatsProxy() {
-  const fetchBotProtectionStats = useCallback(
-    async (
-      projectId: string,
-      period: BotProtectionPeriod = '30d',
-    ): Promise<BotProtectionStats | null> => {
-      try {
-        const result = await postAnalytics<BotProtectionStats>({
-          action: 'getBotProtectionStats',
-          projectId,
-          params: { period },
-        })
-        return result.data
-      } catch (err) {
-        console.error('[useBotProtectionStatsProxy] Error:', err)
-        throw err
-      }
+export async function fetchBotTraffic(
+  projectId: string,
+  params: BotTrafficParams,
+  signal?: AbortSignal,
+): Promise<BotTrafficReport> {
+  const result = await postAnalytics<BotTrafficReport>(
+    {
+      action: 'getBotTraffic',
+      projectId,
+      params,
     },
-    [],
+    signal,
   )
-
-  return { fetchBotProtectionStats }
+  if (!result.data || result.error) {
+    throw new Error(result.error || 'Missing bot traffic report')
+  }
+  return result.data
 }
 
 export function useJourneysProxy() {

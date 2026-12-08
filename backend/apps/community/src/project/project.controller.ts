@@ -657,6 +657,10 @@ export class ProjectController {
         query: `ALTER TABLE events DELETE WHERE pid={pid:FixedString(12)} AND type IN ('pageview', 'custom_event')`,
         query_params: { pid: id },
       })
+      await clickhouse.command({
+        query: 'ALTER TABLE bot_blocks DELETE WHERE pid={pid:FixedString(12)}',
+        query_params: { pid: id },
+      })
       return 'Project reset successfully'
     } catch (e) {
       this.logger.error(e)
@@ -1133,7 +1137,11 @@ export class ProjectController {
     try {
       await deleteProjectSharesByProjectClickhouse(id)
       await clickhouse.command({
-        query: `ALTER TABLE events DELETE WHERE pid={pid:FixedString(12)} AND type IN ('pageview', 'custom_event', 'error', 'performance', 'captcha')`,
+        query: `ALTER TABLE events DELETE WHERE pid={pid:FixedString(12)} AND type IN ('pageview', 'custom_event', 'outbound', 'error', 'performance', 'captcha')`,
+        query_params: { pid: id },
+      })
+      await clickhouse.command({
+        query: 'ALTER TABLE bot_blocks DELETE WHERE pid={pid:FixedString(12)}',
         query_params: { pid: id },
       })
       await clickhouse.command({

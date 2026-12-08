@@ -12,10 +12,7 @@ You will **never be billed for blocked bot requests**.
 
 The bot protection settings live in **Project Settings → Shields**. You can learn how to access settings [here](/how-to-access-site-settings).
 
-The page contains:
-
-- A **Bot traffic filtering** selector (`Off`, `Basic`, `Strict`)
-- A **Blocked traffic** report showing how many requests were filtered out over the last 7 / 30 / 90 days, broken down by classification and by country
+Use **Bot traffic filtering** to choose a protection level. The **View bot traffic** link opens the project's **Security → Bots** report.
 
 ## Protection levels
 
@@ -43,7 +40,7 @@ Each incoming request is evaluated against the checks below in this exact order.
 
 We match the `User-Agent` header against a comprehensive list of known bots (Googlebot, Bingbot, AhrefsBot, curl, headless tools, etc.) maintained by the [`isbot`](https://github.com/omrilotan/isbot) project. This catches search-engine crawlers, SEO tools, uptime monitors, and most scripts that don't bother to spoof their UA.
 
-This check runs at **Basic** and above.
+Basic and Strict use this check to block requests. With filtering Off, Swetrix can still label recognised agents on accepted events.
 
 ### 2. Headless browser fingerprint
 
@@ -101,33 +98,15 @@ This check runs at **Strict** only and is only available on **Swetrix Cloud**.
 
 ## Reading the report
 
-The report on the Shields tab summarises blocks for the selected period (7, 30, or 90 days):
+Open **Security → Bots** on the analytics dashboard and select **Blocked**. The timeline shows when Shields filtered requests. The reason and country breakdowns also cover older blocks. Newly recorded requests can additionally identify a crawler, its operator, its declared purpose, and the page. Each blocked request has one detection reason.
 
-<img
-  alt="Classification and top countries breakdown"
-  src="/docs/img/sitesettings/bot-protection-report.png"
-/>
-
-- **Classification** lists each detection reason with the number of requests it caught, sorted from most to least frequent. A single request can only count toward one reason — the first one matched in the priority order above.
-- **Top countries** is the geographic breakdown of all blocked requests (top 10), based on the IP geolocation lookup we already do for analytics.
-
-Data is retained for **90 days**. If you switch a project from `Off` to `Basic` or `Strict` today, the report will start showing numbers immediately and fill out over the next few days as bot traffic comes in.
-
-<Callout type="info">
-  The report is shown only when bot protection is **on**. If you switch the level to `Off`, the
-  panel disappears (existing data is kept and reappears as soon as you re-enable protection).
-</Callout>
+The dashboard remains available at every protection level. See [Bot analytics](/analytics-dashboard/bots) for details on crawler coverage and AI traffic.
 
 ## Privacy
 
-Swetrix's no-tracking ethos extends to the bot protection feature. The `bot_blocks` table stores only:
+Swetrix retains blocked request records for **90 days**. Each record contains the project ID, time, detection reason, and country when available. New records can also include the tracking endpoint, page path without its query string or fragment, and the bot name, provider, and purpose. The block record omits the raw IP address, user-agent string, and referrer.
 
-- **Project ID** — so we can scope the report to your project
-- **Reason** — one of the categories above
-- **Country code** — derived from the IP using our regular geolocation step
-- **Timestamp** — for the period filter
-
-We do **not** store IP addresses, user agents, request paths, referrer hosts, or any other identifying data on blocked requests. Records are automatically purged after 90 days.
+Recognised bots whose events pass Shields carry classification fields on the regular analytics event. Those events follow the project's normal event retention.
 
 ## What about false positives?
 
@@ -155,7 +134,7 @@ The most common reason to use it is **server-side event tracking on Strict mode*
 
 ## When bots are detected
 
-When a request is identified as a bot, Swetrix:
+When Shields blocks a tracking request, Swetrix:
 
 1. Records the block in the `bot_blocks` table (used by the report).
 2. Returns a `200 OK` response — the same status a successful pageview would get.
@@ -173,7 +152,7 @@ The other five detections (user agent, headless browser, suspicious headers, pro
 
 ### Do blocked requests count toward my plan's event quota?
 
-No. Bot detection runs **before** the event is recorded, so you only pay for real traffic.
+No. Shields drops blocked requests before recording a billable event. Bot events accepted into regular analytics count like other accepted events.
 
 ### Can I add my own UA rules or IP ranges?
 
@@ -181,7 +160,7 @@ Custom user-agent rules aren't supported, but IP-based rules are: use **Blocked 
 
 ### My GoogleBot / SEO crawler stats disappeared after I enabled Basic. Is that a bug?
 
-That's by design — search-engine crawlers are detected by their user agent and excluded. If you specifically want to count crawler hits, switch to **Off**, or add the crawler's published IP ranges to [Trusted IP addresses](#trusted-ip-addresses) to exempt just that crawler.
+Open **Security → Bots** to see observed crawler requests, including those that Basic filtered out of the Traffic dashboard. You can keep your existing protection level while monitoring those requests.
 
 ### My server-side events stopped showing up after I enabled Strict. Why?
 

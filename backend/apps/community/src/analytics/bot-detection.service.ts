@@ -2,6 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import { Injectable } from '@nestjs/common'
 import { isbot } from 'isbot'
+import { classifyBotUserAgent, BotIdentity } from './utils/bot-classification'
 import { parse as parseDomain } from 'tldts'
 
 import { BotsProtectionLevel, Project } from '../project/entity/project.entity'
@@ -37,18 +38,35 @@ interface BotDetectionInput {
   endpoint: BotEndpoint
 }
 
+export interface BotObservation extends BotIdentity {
+  botReason: BotReason
+}
+
 export interface BotDetectionResult {
-  isBot: boolean
-  reason: BotReason | null
+  blocked: boolean
+  bot?: BotObservation
 }
 
 const NEGATIVE: BotDetectionResult = {
-  isBot: false,
-  reason: null,
+  blocked: false,
 }
 
-const HEADLESS_PATTERN =
-  /HeadlessChrome|PhantomJS|SlimerJS|Selenium|WebDriver|Puppeteer|Playwright|Cypress|Nightmare|Splash/i
+const automationClients = [
+  'HeadlessChrome',
+  'PhantomJS',
+  'SlimerJS',
+  'Selenium',
+  'WebDriver',
+  'Puppeteer',
+  'Playwright',
+  'Cypress',
+  'Nightmare',
+  'Splash',
+]
+const automationPattern = new RegExp(automationClients.join('|'), 'i')
+const automationNames = new Map(
+  automationClients.map((name) => [name.toLowerCase(), name]),
+)
 
 // Paths that almost exclusively appear in vulnerability scans / probes.
 // Conservative on purpose: WordPress admin paths (`/wp-admin`, `/wp-login.php`),
@@ -216,8 +234,6 @@ export class BotDetectionService {
       (project.botsProtectionLevel as BotsProtectionLevel) ||
       BotsProtectionLevel.BASIC
 
-    if (level === BotsProtectionLevel.OFF) return NEGATIVE
-
     // Whitelisted IPs (e.g. customer backends doing server-side tracking)
     // bypass the entire detection chain.
     const ipWhitelist = (project.ipWhitelist || []).filter(Boolean)
@@ -232,35 +248,38 @@ export class BotDetectionService {
 
     const ua = (input.userAgent || '').trim()
 
-    if (ua && isbot(ua)) {
-      return { isBot: true, reason: 'user_agent' }
-    }
+    const identity = classifyBotUserAgent(ua)
+    const automationMatch = automationPattern.exec(ua)
+    const headless =
+      automationMatch && automationNames.get(automationMatch[0].toLowerCase())
+    const basicReason =
+      ua && isbot(ua) ? 'user_agent' : headless ? 'headless_browser' : null
+    const strictReason =
+      !basicReason && level === BotsProtectionLevel.STRICT
+        ? this.getStrictReason(input)
+        : null
+    const reason = basicReason || strictReason || (identity && 'user_agent')
+    if (!reason) return NEGATIVE
 
-    if (ua && HEADLESS_PATTERN.test(ua)) {
-      return { isBot: true, reason: 'headless_browser' }
+    return {
+      blocked:
+        level !== BotsProtectionLevel.OFF &&
+        Boolean(basicReason || strictReason),
+      bot: {
+        botName: identity?.botName || headless || '',
+        botProvider: identity?.botProvider || '',
+        botPurpose: identity?.botPurpose || (headless ? 'automation' : 'other'),
+        botReason: reason,
+      },
     }
+  }
 
-    if (level !== BotsProtectionLevel.STRICT) {
-      return NEGATIVE
-    }
-
-    if (this.hasSuspiciousHeaders(input)) {
-      return { isBot: true, reason: 'suspicious_headers' }
-    }
-
-    if (matchesProbePath(input.path)) {
-      return { isBot: true, reason: 'probe_path' }
-    }
-
-    if (this.matchReferrerSpam(input)) {
-      return { isBot: true, reason: 'referrer_spam' }
-    }
-
-    if (input.ip && getIPDetails(input.ip).isHosting) {
-      return { isBot: true, reason: 'datacenter_ip' }
-    }
-
-    return NEGATIVE
+  private getStrictReason(input: BotDetectionInput): BotReason | null {
+    if (this.hasSuspiciousHeaders(input)) return 'suspicious_headers'
+    if (matchesProbePath(input.path)) return 'probe_path'
+    if (this.matchReferrerSpam(input)) return 'referrer_spam'
+    if (input.ip && getIPDetails(input.ip).isHosting) return 'datacenter_ip'
+    return null
   }
 
   private hasSuspiciousHeaders(input: BotDetectionInput): boolean {

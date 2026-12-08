@@ -1697,6 +1697,70 @@
     "unknownError": "Unknown error"
   },
   "project": {
+    "bots": {
+      "title": "Bots",
+      "openReport": "View bot traffic",
+      "activity": "Bot activity",
+      "referrals": "Sessions referred by AI",
+      "referralsHint": "Sessions with a pageview referred from a recognized AI service. A session can appear under each provider that referred it.",
+      "noReferrals": "No sessions with a recognized AI referrer in this selection.",
+      "scopes": {
+        "all": "All bots",
+        "ai": "AI traffic",
+        "blocked": "Blocked"
+      },
+      "metrics": {
+        "total": "Bot requests",
+        "ai": "AI requests",
+        "allowed": "Allowed by Shields",
+        "blocked": "Blocked by Shields"
+      },
+      "requests": "Requests",
+      "allowed": "Allowed",
+      "blocked": "Blocked",
+      "panels": {
+        "providers": "Providers",
+        "bots": "Bots",
+        "purposes": "Purpose",
+        "reasons": "Block reasons",
+        "pages": "Requested pages",
+        "countries": "Countries"
+      },
+      "dimensions": {
+        "providers": "Operator",
+        "bots": "Bot name",
+        "purposes": "Purpose",
+        "reasons": "Reason",
+        "pages": "Page path",
+        "countries": "Country"
+      },
+      "purposes": {
+        "ai_answer": "AI answers",
+        "ai_search": "AI search indexing",
+        "ai_training": "AI training",
+        "ai_other": "Other AI activity",
+        "search_index": "Search indexing",
+        "crawler": "Web crawling",
+        "fetcher": "Fetching",
+        "automation": "Automation",
+        "other": "Other"
+      },
+      "filterBy": "Filter by {{value}}",
+      "clearFilter": "Remove {{value}} filter",
+      "coverageTitle": "What does Swetrix count?",
+      "docs": "Bot analytics guide",
+      "coverage": "These are requests to Swetrix. The browser tracker sees bots that run JavaScript. To include crawlers that only fetch HTML, report pageviews from your server using the original user agent. Provider and purpose are inferred from the reported bot identity.",
+      "retention": "Allowed requests count recorded pageviews, custom events, outbound clicks and errors. Shields also counts blocks on supporting requests such as heartbeats and replay uploads. Blocked records are kept for 90 days. Older records include only time, country and reason.",
+      "empty": "No bot requests matched this selection.",
+      "emptyPanels": {
+        "providers": "No provider was identified for these requests.",
+        "bots": "No bot name was identified for these requests.",
+        "purposes": "No purpose was recorded for these requests.",
+        "reasons": "No block reasons were recorded.",
+        "pages": "No page path was recorded for these requests.",
+        "countries": "No country was recorded for these requests."
+      }
+    },
     "seo": {
       "title": "SEO",
       "desc": "Search performance for {{url}}",
