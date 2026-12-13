@@ -2404,6 +2404,7 @@
       "deleteShort": "Permanently delete the project, settings, and all data.",
       "organisation": "Organisation",
       "organisationHint": "Link this project to an organisation to give its members view access. Organisation administrators can manage project settings, while the project owners remain responsible for billing.",
+      "organisationUnavailable": "The selected organisation is no longer available. Choose another option to continue.",
       "shields": "Shields",
       "blockedTraffic": "Blocked traffic",
       "blockedTrafficHint": "Insights into the bot requests we filtered out before they reached your dashboard.",

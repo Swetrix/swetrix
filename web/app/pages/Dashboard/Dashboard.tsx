@@ -188,10 +188,14 @@ const Dashboard = () => {
     [loaderData.manageableOrganisations, t],
   )
 
-  const selectedNewProjectOrganisation = useMemo(
+  const matchedOrganisation = useMemo(
     () => organisations.find((org) => org.id === newProjectForm.organisationId),
     [organisations, newProjectForm.organisationId],
   )
+  const organisationSelection = matchedOrganisation ?? {
+    id: newProjectForm.organisationId,
+    name: t('common.select'),
+  }
 
   const pageAmount = Math.ceil(paginationTotal / pageSize)
 
@@ -324,6 +328,10 @@ const Dashboard = () => {
   const isNewProjectLoading = fetcher.state === 'submitting'
 
   const onCreateProject = () => {
+    if (!matchedOrganisation) {
+      return
+    }
+
     const errors = getNewProjectErrors(newProjectForm)
 
     setNewProject((current) => ({
@@ -336,11 +344,7 @@ const Dashboard = () => {
       return
     }
 
-    if (
-      !isSelfhosted &&
-      user?.planCode === 'none' &&
-      !newProjectForm.organisationId
-    ) {
+    if (!isSelfhosted && user?.planCode === 'none' && !matchedOrganisation.id) {
       toast.error(t('project.settings.subscriptionRequired'))
       return
     }
@@ -351,8 +355,8 @@ const Dashboard = () => {
     if (newProjectForm.websiteUrl.trim()) {
       formData.set('websiteUrl', newProjectForm.websiteUrl.trim())
     }
-    if (newProjectForm.organisationId) {
-      formData.set('organisationId', newProjectForm.organisationId)
+    if (matchedOrganisation.id) {
+      formData.set('organisationId', matchedOrganisation.id)
     }
     fetcher.submit(formData, { method: 'post' })
   }
@@ -669,7 +673,7 @@ const Dashboard = () => {
                 newProjectBeenSubmitted ? newProjectErrors.websiteUrl : null
               }
             />
-            {organisations.length > 1 ? (
+            {organisations.length > 1 || !matchedOrganisation ? (
               <div className='mt-4'>
                 <Select
                   items={organisations}
@@ -688,16 +692,24 @@ const Dashboard = () => {
                   }}
                   label={t('project.settings.organisation')}
                   hint={t('project.settings.organisationHint')}
-                  title={selectedNewProjectOrganisation?.name}
-                  selectedItem={selectedNewProjectOrganisation}
+                  title={organisationSelection.name}
+                  selectedItem={organisationSelection}
                 />
+                {!matchedOrganisation ? (
+                  <p
+                    role='alert'
+                    className='mt-2 text-sm text-red-700 dark:text-red-400'
+                  >
+                    {t('project.settings.organisationUnavailable')}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>
         }
         title={t('project.settings.create')}
         isOpened={newProjectModalOpen}
-        submitDisabled={!newProjectForm.name.trim()}
+        submitDisabled={!newProjectForm.name.trim() || !matchedOrganisation}
       />
     </>
   )

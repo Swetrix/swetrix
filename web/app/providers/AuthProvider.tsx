@@ -71,7 +71,11 @@ export const AuthProvider = ({
       setTotalMonthlyEvents(0)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialUser?.id, initialTotalMonthlyEvents])
+  }, [
+    initialUser?.id,
+    initialUser?.isTwoFactorAuthenticationEnabled,
+    initialTotalMonthlyEvents,
+  ])
 
   const setUser = useCallback((newUser: User) => {
     setUserState(newUser)

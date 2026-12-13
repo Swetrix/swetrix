@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFetcher } from 'react-router'
 
@@ -23,11 +24,20 @@ export default function TwoFactorPolicy({
   const canChange = ownMembership?.user.isTwoFactorAuthenticationEnabled
   const pending = fetcher.formData?.get('required')
   const changes = organisation.twoFactorPolicyChanges
-  const dateFormat = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: user?.timezone || 'UTC',
-  })
+  const dateFormat = useMemo(() => {
+    const formatter = (timeZone: string) =>
+      new Intl.DateTimeFormat(i18n.language, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone,
+      })
+
+    try {
+      return formatter(user?.timezone || 'UTC')
+    } catch {
+      return formatter('UTC')
+    }
+  }, [i18n.language, user?.timezone])
 
   return (
     <section className='mt-8 border-t border-gray-200 pt-6 dark:border-slate-700/80'>
