@@ -9,7 +9,7 @@ import { syncTranslations } from './local-translations.js'
 
 const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DOTENV_PATH = path.join(WEB_DIR, '.env')
-const DEFAULT_MODEL = 'gemini-3.1-pro-preview'
+const DEFAULT_MODEL = 'gemini-4-hydrogen'
 const warn = (...args) => console.warn(...args)
 
 export function parseArgs(argv) {
@@ -302,7 +302,7 @@ class GeminiTranslator {
                   propertyOrdering: ['id', 'text'],
                 },
               },
-              thinkingConfig: { thinkingLevel: 'medium' },
+              thinkingConfig: { thinkingLevel: 'low' },
             },
           })
         } catch (e) {

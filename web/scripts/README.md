@@ -7,7 +7,8 @@ npm run translate
 ```
 
 Set `GEMINI_API_KEY` in `web/.env` or your shell. Shell values take precedence.
-`GEMINI_MODEL` overrides the default `gemini-3.1-pro-preview` model, and
+The script uses `gemini-4-hydrogen` by default with thinking set to `low`.
+`GEMINI_MODEL` overrides the model, and
 `GEMINI_RPM` sets the request limit (default: 20 per minute). Gemini API usage
 still applies; Crowdin is no longer involved.
 
