@@ -40,6 +40,20 @@ describe('getGroupFromTo (custom from/to ranges)', () => {
     expect(result.groupToUTC).toBe('2026-07-15 21:59:59')
   })
 
+  it('keeps identical timestamps at the requested instant', () => {
+    const instant = '2026-12-07T12:34:56Z'
+    const result = getGroupFromTo(
+      instant,
+      instant,
+      TimeBucketType.HOUR,
+      'custom',
+      'Europe/Rome',
+    )
+
+    expect(result.groupFromUTC).toBe('2026-12-07 12:34:56')
+    expect(result.groupToUTC).toBe('2026-12-07 12:34:56')
+  })
+
   it('expands date-only ranges to whole buckets', () => {
     const result = getGroupFromTo(
       '2026-07-10',

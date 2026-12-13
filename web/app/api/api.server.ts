@@ -1584,33 +1584,61 @@ export async function getLiveVisitorsServer(
 // MARK: Bot Protection Stats API
 // ============================================================================
 
-export type BotProtectionPeriod = '7d' | '30d' | '90d'
+export type BotScope = 'all' | 'ai' | 'blocked'
 
-export interface BotProtectionStats {
-  total: number
-  period: BotProtectionPeriod
-  byReason: { reason: string; count: number }[]
-  byCountry: { cc: string; count: number }[]
+export interface BotTrafficParams {
+  scope: BotScope
+  timezone: string
+  timeBucket: string
+  period?: string
+  from?: string
+  to?: string
+  provider?: string
+  purpose?: string
+  page?: string
+  country?: string
 }
 
-export async function getBotProtectionStatsServer(
+interface BotRanking {
+  name: string
+  count: number
+  blocked: number
+}
+
+export interface BotTrafficReport {
+  timeBucket: string
+  summary: { total: number; ai: number; allowed: number; blocked: number }
+  chart: {
+    x: string[]
+    allowed: number[]
+    blocked: number[]
+    aiAnswer: number[]
+    aiSearch: number[]
+    aiTraining: number[]
+    aiOther: number[]
+  }
+  referrals: { provider: string; sessions: number }[]
+  providers: BotRanking[]
+  purposes: BotRanking[]
+  bots: BotRanking[]
+  countries: BotRanking[]
+  pages: BotRanking[]
+  reasons: BotRanking[]
+}
+
+export async function getBotTrafficServer(
   request: Request,
   pid: string,
-  period: BotProtectionPeriod,
+  params: BotTrafficParams,
   password?: string,
-): Promise<ServerFetchResult<BotProtectionStats>> {
-  const headers: Record<string, string> = {}
-  if (password) {
-    headers['x-password'] = password
+): Promise<ServerFetchResult<BotTrafficReport>> {
+  const query = new URLSearchParams({ pid })
+  for (const [key, value] of Object.entries(params)) {
+    if (value) query.set(key, value)
   }
-
-  return serverFetch<BotProtectionStats>(
-    request,
-    `log/bot-stats?pid=${pid}&period=${period}`,
-    {
-      headers,
-    },
-  )
+  return serverFetch<BotTrafficReport>(request, `log/bots?${query}`, {
+    headers: password ? { 'x-password': password } : undefined,
+  })
 }
 
 // ============================================================================
