@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import webpush, { type PushSubscription } from 'web-push'
+import {
+  sendNotification,
+  setVapidDetails,
+  type PushSubscription,
+} from 'web-push'
 import { Repository } from 'typeorm'
 import { InjectRepository } from '@nestjs/typeorm'
 import {
@@ -40,7 +44,7 @@ export class WebpushChannelService implements ChannelDispatcher {
     }
 
     try {
-      webpush.setVapidDetails(subject, publicKey, privateKey)
+      setVapidDetails(subject, publicKey, privateKey)
       this.vapidConfigured = true
     } catch (reason) {
       this.logger.error(`Failed to configure VAPID: ${reason}`)
@@ -89,7 +93,7 @@ export class WebpushChannelService implements ChannelDispatcher {
     })
 
     try {
-      await webpush.sendNotification(subscription, payload)
+      await sendNotification(subscription, payload)
     } catch (reason: any) {
       // 404/410 mean the subscription is dead; mark it as such and rethrow.
       if (reason?.statusCode === 404 || reason?.statusCode === 410) {

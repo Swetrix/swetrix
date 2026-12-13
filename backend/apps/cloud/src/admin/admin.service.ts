@@ -402,14 +402,14 @@ export class AdminService {
   private async calculateMrr() {
     const paidUsers = await this.userRepository.find({
       where: { planCode: Not(In(FREE_PLAN_CODES)) },
-      select: [
-        'id',
-        'planCode',
-        'planType',
-        'billingFrequency',
-        'tierCurrency',
-        'trialEndDate',
-      ],
+      select: {
+        id: true,
+        planCode: true,
+        planType: true,
+        billingFrequency: true,
+        tierCurrency: true,
+        trialEndDate: true,
+      },
     })
 
     const byCurrency: Record<SupportedCurrency, number> = {
@@ -849,7 +849,7 @@ export class AdminService {
               subID: In(subIds),
               billingFrequency: BillingFrequency.Yearly,
             },
-            select: ['subID'],
+            select: { subID: true },
           })
         : []
 
@@ -1142,7 +1142,7 @@ export class AdminService {
       // the ones worth a personal follow-up email.
       this.userRepository
         .createQueryBuilder('user')
-        .loadRelationCountAndMap('user.projectCount', 'user.projects')
+        .addSelect('user.projectCount')
         .where('user.trialEndDate IS NOT NULL')
         .andWhere('user.trialEndDate <= :trialWindowEnd', { trialWindowEnd })
         .andWhere('user.trialEndDate >= :trialWindowStart', {
@@ -1202,14 +1202,12 @@ export class AdminService {
     ).length
 
     return {
-      trialsEndingSoon: trialUsers.map(
-        (user: User & { projectCount?: number }) => ({
-          ...this.formatBillingUser(user),
-          projectCount: user.projectCount || 0,
-          monthlyEvents: trialUsage[user.id] || 0,
-          outcome: this.getTrialOutcome(user),
-        }),
-      ),
+      trialsEndingSoon: trialUsers.map((user) => ({
+        ...this.formatBillingUser(user),
+        projectCount: user.projectCount || 0,
+        monthlyEvents: trialUsage[user.id] || 0,
+        outcome: this.getTrialOutcome(user),
+      })),
       trialStats: {
         windowDays: TRIAL_STATS_DAYS,
         activeNow: subscribedUsers.filter((user) => isTrialing(user)).length,
@@ -1360,7 +1358,7 @@ export class AdminService {
       subIds.length > 0
         ? await this.userRepository.find({
             where: { subID: In(subIds) },
-            select: ['id', 'email', 'subID', 'planCode'],
+            select: { id: true, email: true, subID: true, planCode: true },
           })
         : []
     const usersBySubId = Object.fromEntries(
@@ -1562,7 +1560,7 @@ export class AdminService {
       topPids.length > 0
         ? this.projectRepository.find({
             where: { id: In(topPids) },
-            relations: ['admin'],
+            relations: { admin: true },
           })
         : Promise.resolve([]),
     ])
@@ -1845,7 +1843,7 @@ export class AdminService {
   private async getActivationFunnel(since: Date) {
     const cohort = await this.userRepository.find({
       where: { created: MoreThanOrEqual(since) },
-      select: ['id', 'isActive', 'planCode'],
+      select: { id: true, isActive: true, planCode: true },
     })
 
     if (cohort.length === 0) {
@@ -2018,7 +2016,7 @@ export class AdminService {
   ) {
     let query = this.userRepository
       .createQueryBuilder('user')
-      .loadRelationCountAndMap('user.projectCount', 'user.projects')
+      .addSelect('user.projectCount')
       .orderBy(`user.${sortBy}`, order)
       .skip(page * USERS_PAGE_SIZE)
       .take(USERS_PAGE_SIZE)
@@ -2075,10 +2073,7 @@ export class AdminService {
     }
   }
 
-  private formatUserForList(
-    user: User & { projectCount?: number },
-    monthlyEvents: Record<string, number>,
-  ) {
+  private formatUserForList(user: User, monthlyEvents: Record<string, number>) {
     const limits = getEffectiveAccountLimits(user)
 
     return {
@@ -2179,12 +2174,12 @@ export class AdminService {
     const [projects, memberships, monthlyEvents] = await Promise.all([
       this.projectRepository.find({
         where: { admin: { id } },
-        relations: ['organisation'],
+        relations: { organisation: true },
         order: { created: 'DESC' },
       }),
       this.organisationMemberRepository.find({
         where: { user: { id } },
-        relations: ['organisation'],
+        relations: { organisation: true },
       }),
       this.getMonthlyEventsForUsers([id]),
     ])
@@ -2466,7 +2461,7 @@ export class AdminService {
 
     const projects = await this.projectRepository.find({
       where: { id: In(data.map(({ pid }) => pid)) },
-      relations: ['admin', 'organisation'],
+      relations: { admin: true, organisation: true },
     })
 
     const projectsByPid: Record<string, Project> = {}
@@ -2502,7 +2497,7 @@ export class AdminService {
   async getProjectDetails(id: string) {
     const project = await this.projectRepository.findOne({
       where: { id },
-      relations: ['admin', 'organisation', 'share', 'share.user'],
+      relations: { admin: true, organisation: true, share: { user: true } },
     })
 
     if (!project) {
@@ -2599,8 +2594,7 @@ export class AdminService {
   ) {
     let query = this.organisationRepository
       .createQueryBuilder('org')
-      .loadRelationCountAndMap('org.memberCount', 'org.members')
-      .loadRelationCountAndMap('org.projectCount', 'org.projects')
+      .addSelect(['org.memberCount', 'org.projectCount'])
       .orderBy(`org.${sortBy}`, order)
       .skip(page * ORGANISATIONS_PAGE_SIZE)
       .take(ORGANISATIONS_PAGE_SIZE)
@@ -2622,7 +2616,7 @@ export class AdminService {
               organisation: { id: In(organisations.map((org) => org.id)) },
               role: OrganisationRole.owner,
             },
-            relations: ['organisation', 'user'],
+            relations: { organisation: true, user: true },
           })
 
     const ownersByOrgId: Record<string, OrganisationMember> = {}
@@ -2636,30 +2630,26 @@ export class AdminService {
     return {
       total,
       pageSize: ORGANISATIONS_PAGE_SIZE,
-      organisations: organisations.map(
-        (
-          org: Organisation & { memberCount?: number; projectCount?: number },
-        ) => ({
-          id: org.id,
-          name: org.name,
-          created: org.created,
-          memberCount: org.memberCount || 0,
-          projectCount: org.projectCount || 0,
-          owner: ownersByOrgId[org.id]?.user
-            ? {
-                id: ownersByOrgId[org.id].user.id,
-                email: ownersByOrgId[org.id].user.email,
-              }
-            : null,
-        }),
-      ),
+      organisations: organisations.map((org) => ({
+        id: org.id,
+        name: org.name,
+        created: org.created,
+        memberCount: org.memberCount || 0,
+        projectCount: org.projectCount || 0,
+        owner: ownersByOrgId[org.id]?.user
+          ? {
+              id: ownersByOrgId[org.id].user.id,
+              email: ownersByOrgId[org.id].user.email,
+            }
+          : null,
+      })),
     }
   }
 
   async getOrganisationDetails(id: string) {
     const organisation = await this.organisationRepository.findOne({
       where: { id },
-      relations: ['members', 'members.user', 'projects', 'projects.admin'],
+      relations: { members: { user: true }, projects: { admin: true } },
     })
 
     if (!organisation) {
@@ -2744,7 +2734,7 @@ export class AdminService {
 
     const users = await this.userRepository.find({
       where: { id: In(ids) },
-      select: ['id', 'email', 'planCode'],
+      select: { id: true, email: true, planCode: true },
     })
 
     return Object.fromEntries(
@@ -2836,7 +2826,7 @@ export class AdminService {
       emails.length > 0
         ? await this.userRepository.find({
             where: { email: In(emails) },
-            select: ['id', 'email', 'planCode'],
+            select: { id: true, email: true, planCode: true },
           })
         : []
     const usersByEmail = Object.fromEntries(

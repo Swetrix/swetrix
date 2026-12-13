@@ -2171,7 +2171,7 @@ Filter modifiers:
 
       const experiment = await this.experimentService.findOne({
         where: { id: experimentId, project: { id: pid } },
-        relations: ['variants', 'goal'],
+        relations: { variants: true, goal: true },
       })
 
       if (!experiment) {

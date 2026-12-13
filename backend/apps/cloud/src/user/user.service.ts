@@ -1153,7 +1153,7 @@ export class UserService {
 
     const user = await this.findOne({
       where: { id: userId },
-      select: ['id', 'subID'],
+      select: { id: true, subID: true },
     })
 
     if (!user) {
@@ -2020,7 +2020,7 @@ export class UserService {
   ): Promise<void> {
     const addons = await this.userAddonRepository.find({
       where: { userId, code: UserAddonCode.websites },
-      relations: ['user'],
+      relations: { user: true },
     })
 
     await Promise.all(addons.map((addon) => this.cancelWebsiteAddonNow(addon)))
@@ -2081,7 +2081,7 @@ export class UserService {
   ): Promise<void> {
     const addons = await this.userAddonRepository.find({
       where: { userId, code: UserAddonCode.sessionReplays },
-      relations: ['user'],
+      relations: { user: true },
     })
 
     await Promise.all(
@@ -2372,7 +2372,7 @@ export class UserService {
           nextChargeDate: LessThan(new Date()),
         },
       ],
-      relations: ['user'],
+      relations: { user: true },
     })
 
     await Promise.allSettled(
@@ -2394,7 +2394,7 @@ export class UserService {
           nextChargeDate: LessThan(new Date()),
         },
       ],
-      relations: ['user'],
+      relations: { user: true },
     })
 
     await Promise.allSettled(
@@ -2636,7 +2636,7 @@ export class UserService {
       where: {
         user: { id: userId },
       },
-      relations: ['organisation'],
+      relations: { organisation: true },
       select: {
         id: true,
         role: true,
@@ -3143,7 +3143,7 @@ export class UserService {
   ): Promise<string[]> {
     const subscriptions = await this.userSubscriptionRepository.find({
       where: { userId },
-      select: ['subID', 'startedAt', 'createdAt'],
+      select: { subID: true, startedAt: true, createdAt: true },
       order: {
         startedAt: 'DESC',
         createdAt: 'DESC',

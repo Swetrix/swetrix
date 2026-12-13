@@ -907,7 +907,7 @@ interface ChannelPickerProps {
   selected: Set<string>
   onToggle: (channel: NotificationChannel) => void
   projectChannelsLink: string
-  t: (key: string, options?: any) => string
+  t: (key: string) => string
 }
 
 const ChannelPicker = ({
@@ -987,8 +987,7 @@ const ChannelPicker = ({
                 )}
               </div>
               <span className='mt-0.5 block truncate font-mono text-xs text-gray-500 dark:text-gray-400'>
-                {summary ||
-                  t(`notificationChannels.types.${channel.type}` as any)}
+                {summary || t(`notificationChannels.types.${channel.type}`)}
               </span>
             </div>
             <div

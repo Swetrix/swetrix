@@ -97,7 +97,7 @@ export class AlertController {
 
     const alert = await this.alertService.findOne({
       where: { id: alertId },
-      relations: ['project', 'channels'],
+      relations: { project: true, channels: true },
     })
 
     if (_isEmpty(alert)) {
@@ -140,7 +140,7 @@ export class AlertController {
     const result = await this.alertService.paginate(
       { take: safeTake, skip: safeSkip },
       { project: { id: projectId } },
-      ['project', 'channels'],
+      { project: true },
     )
 
     return {
@@ -380,7 +380,7 @@ export class AlertController {
 
     const updatedAlert = await this.alertService.findOne({
       where: { id },
-      relations: ['channels'],
+      relations: { channels: true },
     })
     if (!updatedAlert)
       throw new NotFoundException('Alert not found after update')

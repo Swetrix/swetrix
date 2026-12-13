@@ -4,6 +4,7 @@ import {
   PrimaryGeneratedColumn,
   OneToMany,
   BeforeUpdate,
+  VirtualColumn,
 } from 'typeorm'
 
 import { Project } from '../../project/entity/project.entity'
@@ -25,6 +26,20 @@ export class Organisation {
 
   @OneToMany(() => Project, (project) => project.organisation)
   projects: Project[]
+
+  @VirtualColumn({
+    select: false,
+    query: (alias) =>
+      `SELECT COUNT(*) FROM organisation_member WHERE organisationId = ${alias}.id`,
+  })
+  memberCount?: number
+
+  @VirtualColumn({
+    select: false,
+    query: (alias) =>
+      `SELECT COUNT(*) FROM project WHERE organisationId = ${alias}.id`,
+  })
+  projectCount?: number
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   created: Date

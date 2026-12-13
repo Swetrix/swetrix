@@ -205,7 +205,7 @@ export class NotificationChannelService {
   async findById(id: string) {
     return this.channelRepository.findOne({
       where: { id },
-      relations: ['user', 'organisation', 'project'],
+      relations: { user: true, organisation: true, project: true },
     })
   }
 

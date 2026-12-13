@@ -47,6 +47,7 @@ import { LetterTemplate } from '../mailer/letter'
 import { Pagination, PaginationOptionsInterface } from '../common/pagination'
 import type { ApiKeyPrincipal } from '../api-key/api-key.types'
 import { Project } from './entity/project.entity'
+import { projectAccessRelations } from './project-relations'
 import { ProjectShare, Role } from './entity/project-share.entity'
 import { ProjectDTO } from './dto/project.dto'
 import { MAX_PROJECT_PASSWORD_LENGTH } from './dto/project-password.dto'
@@ -314,18 +315,13 @@ export class ProjectService {
   // Instead of passing relations to the findOne method every time, this method returns a project
   // with necessary relations needed for the allowedToView and allowedToManage methods.
   // Authorisation should be handled separately via allowedToView/allowedToManage.
-  async getFullProject(pid: string, additionalRelations: string[] = []) {
+  async getFullProject(
+    pid: string,
+    additionalRelations: FindOneOptions<Project>['relations'] = {},
+  ) {
     return this.projectsRepository.findOne({
       where: { id: pid },
-      relations: [
-        'share',
-        'share.user',
-        'admin',
-        'organisation',
-        'organisation.members',
-        'organisation.members.user',
-        ...additionalRelations,
-      ],
+      relations: { ...additionalRelations, ...projectAccessRelations },
       select: {
         share: {
           id: true,
@@ -628,7 +624,7 @@ export class ProjectService {
   async getProjectIdsByAdminId(adminId: string): Promise<string[]> {
     const projects = await this.projectsRepository.find({
       where: { admin: { id: adminId } },
-      select: ['id'],
+      select: { id: true },
     })
     return _map(projects, 'id')
   }
@@ -685,7 +681,7 @@ export class ProjectService {
   async deleteProjectsForUser(userId: string) {
     const projects = await this.projectsRepository.find({
       where: { admin: { id: userId } },
-      select: ['id'],
+      select: { id: true },
     })
 
     if (_isEmpty(projects)) {
@@ -747,7 +743,10 @@ export class ProjectService {
     return this.projectShareRepository.findOne(options)
   }
 
-  findOneWithRelations(id: string, relations = ['admin']) {
+  findOneWithRelations(
+    id: string,
+    relations: FindOneOptions<Project>['relations'] = { admin: true },
+  ) {
     return this.projectsRepository.findOne({ where: { id }, relations })
   }
 
@@ -874,7 +873,7 @@ export class ProjectService {
     const repo = manager?.getRepository(Project) ?? this.projectsRepository
     const exists = await repo.findOne({
       where: { id: pid },
-      select: ['id'],
+      select: { id: true },
     })
 
     return !exists
@@ -1119,7 +1118,7 @@ export class ProjectService {
   async refreshUsageAfterDeletion(pid: string): Promise<void> {
     const project = await this.findOne({
       where: { id: pid },
-      relations: ['admin'],
+      relations: { admin: true },
     })
     if (!project?.admin) return
 
@@ -1132,7 +1131,7 @@ export class ProjectService {
 
     const user = await this.userService.findOne({
       where: { id: uid },
-      relations: ['projects'],
+      relations: { projects: true },
     })
     if (
       !user ||
@@ -1162,7 +1161,7 @@ export class ProjectService {
         where: {
           admin: { id: uid },
         },
-        select: ['id'],
+        select: { id: true },
       })
 
       if (_isEmpty(projects)) {
@@ -1269,7 +1268,7 @@ export class ProjectService {
         where: {
           admin: { id: uid },
         },
-        select: ['id'],
+        select: { id: true },
       })
 
       if (_isEmpty(projects)) {
@@ -1377,7 +1376,7 @@ export class ProjectService {
       where: {
         admin: { id: uid },
       },
-      select: ['id'],
+      select: { id: true },
     })
 
     if (_isEmpty(projects)) {
@@ -1985,7 +1984,7 @@ export class ProjectService {
   ) {
     const project = await this.findOne({
       where: { id: projectId },
-      relations: ['organisation'],
+      relations: { organisation: true },
     })
 
     if (!project) {
@@ -2054,7 +2053,7 @@ export class ProjectService {
   async getPinnedProjectIds(userId: string): Promise<string[]> {
     const pinnedProjects = await this.pinnedProjectRepository.find({
       where: { user: { id: userId } },
-      relations: ['project'],
+      relations: { project: true },
       select: {
         project: {
           id: true,

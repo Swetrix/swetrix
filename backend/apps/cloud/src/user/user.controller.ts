@@ -308,7 +308,7 @@ export class UserController {
 
     const user = await this.userService.findOne({
       where: { id },
-      select: ['id', 'planCode', 'password'],
+      select: { id: true, planCode: true, password: true },
     })
 
     if (_isEmpty(user)) {
@@ -392,7 +392,7 @@ export class UserController {
 
     const share = await this.projectService.findOneShare({
       where: { id: actionToken?.newValue || actionId },
-      relations: ['user', 'project'],
+      relations: { user: true, project: true },
     })
 
     if (_isEmpty(share)) {
@@ -435,7 +435,7 @@ export class UserController {
 
     const share = await this.projectService.findOneShare({
       where: { id: actionToken?.newValue || actionId },
-      relations: ['user', 'project'],
+      relations: { user: true, project: true },
     })
 
     if (_isEmpty(share)) {
@@ -493,7 +493,7 @@ export class UserController {
 
     const membership = await this.organisationService.findOneMembership({
       where: { id: actionToken.newValue },
-      relations: ['user'],
+      relations: { user: true },
       select: {
         id: true,
         user: {
@@ -558,7 +558,7 @@ export class UserController {
 
     const membership = await this.organisationService.findOneMembership({
       where: { id: actionToken.newValue },
-      relations: ['user', 'organisation'],
+      relations: { user: true, organisation: true },
       select: {
         id: true,
         user: {

@@ -235,7 +235,7 @@ export class ProxyDomainService {
 
         const projectDomains = await repo.find({
           where: { projectId },
-          select: ['id', 'hostname'],
+          select: { id: true, hostname: true },
         })
 
         if (projectDomains.length >= MAX_PROXY_DOMAINS_PER_PROJECT) {

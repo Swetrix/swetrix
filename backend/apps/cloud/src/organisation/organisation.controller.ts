@@ -121,7 +121,7 @@ export class OrganisationController {
           },
         },
       },
-      relations: ['members', 'members.user', 'projects', 'projects.admin'],
+      relations: { members: { user: true }, projects: { admin: true } },
     })
     if (!organisation) throw new NotFoundException('Organisation not found')
     for (const member of organisation.members) {
@@ -193,7 +193,7 @@ export class OrganisationController {
     const user = await this.userService.findOne({ where: { id: userId } })
     const organisation = await this.organisationService.findOne({
       where: { id: orgId },
-      relations: ['members', 'members.user'],
+      relations: { members: { user: true } },
     })
 
     if (_isEmpty(organisation)) {
@@ -210,7 +210,7 @@ export class OrganisationController {
 
     const invitee = await this.userService.findOne({
       where: { email: inviteDTO.email },
-      relations: ['organisationMemberships'],
+      relations: { organisationMemberships: true },
     })
 
     if (!invitee) {
@@ -334,12 +334,7 @@ export class OrganisationController {
 
     const membership = await this.organisationService.findOneMembership({
       where: { id: memberId },
-      relations: [
-        'organisation',
-        'organisation.members',
-        'organisation.members.user',
-        'user',
-      ],
+      relations: { organisation: { members: { user: true } }, user: true },
     })
 
     if (_isEmpty(membership)) {
@@ -379,12 +374,7 @@ export class OrganisationController {
 
     const membership = await this.organisationService.findOneMembership({
       where: { id: memberId },
-      relations: [
-        'organisation',
-        'organisation.members',
-        'organisation.members.user',
-        'user',
-      ],
+      relations: { organisation: { members: { user: true } }, user: true },
     })
 
     if (_isEmpty(membership)) {

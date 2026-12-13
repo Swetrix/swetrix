@@ -9,6 +9,7 @@ import {
   UpdateResult,
 } from 'typeorm'
 import { Pagination, PaginationOptionsInterface } from '../common/pagination'
+import { projectAccessRelations } from '../project/project-relations'
 import { clickhouse } from '../common/integrations/clickhouse'
 import { AppLoggerService } from '../logger/logger.service'
 import { FeatureFlag } from './entity/feature-flag.entity'
@@ -66,15 +67,7 @@ export class FeatureFlagService {
   findOneWithRelations(id: string): Promise<FeatureFlag | null> {
     return this.featureFlagRepository.findOne({
       where: { id },
-      relations: [
-        'project',
-        'project.admin',
-        'project.share',
-        'project.share.user',
-        'project.organisation',
-        'project.organisation.members',
-        'project.organisation.members.user',
-      ],
+      relations: { project: projectAccessRelations },
     })
   }
 

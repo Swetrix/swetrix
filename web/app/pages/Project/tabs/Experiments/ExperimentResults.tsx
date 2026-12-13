@@ -1204,7 +1204,7 @@ const ExperimentResults = ({
                           : 'text-yellow-800 dark:text-yellow-100'
                       }
                     >
-                      {t(warning.messageKey, warning.messageValues)}
+                      {t(warning.messageKey, warning.messageValues ?? {})}
                     </Text>
                   </div>
                 </div>

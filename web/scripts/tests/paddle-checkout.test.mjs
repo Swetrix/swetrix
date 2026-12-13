@@ -1,19 +1,10 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { runInNewContext } from 'node:vm'
-import ts from 'typescript'
+import { compileTestModule } from './compile-test-module.mjs'
 
-const source = readFileSync(
+const createPaddle = compileTestModule(
   new URL('../../app/hooks/usePaddle.ts', import.meta.url),
-  'utf8',
 )
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: {
-    module: ts.ModuleKind.CommonJS,
-    target: ts.ScriptTarget.ES2022,
-  },
-})
 const checkoutOptions = {
   override: 'https://checkout.paddle.com/checkout/custom/test-checkout',
   email: 'customer@example.com',
@@ -26,9 +17,7 @@ function createHarness() {
   const timers = new Map()
   let currentMount
   const window = { location: { assign: (url) => redirects.push(url) } }
-  const module = { exports: {} }
-  runInNewContext(outputText, {
-    exports: module.exports,
+  const paddle = createPaddle({
     window,
     URL,
     document: {
@@ -78,7 +67,7 @@ function createHarness() {
     timers,
     mount(options) {
       currentMount = { state: [] }
-      const hook = module.exports.usePaddle(options)
+      const hook = paddle.usePaddle(options)
       const unmount = currentMount.effect()
       return { ...hook, state: currentMount.state, unmount }
     },

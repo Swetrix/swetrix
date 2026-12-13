@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { FindManyOptions, FindOneOptions, Repository } from 'typeorm'
 import { Pagination, PaginationOptionsInterface } from '../common/pagination'
+import { projectAccessRelations } from '../project/project-relations'
 import { Alert } from './entity/alert.entity'
 import { AlertDTO } from './dto/alert.dto'
 import { NotificationChannel } from '../notification-channel/entity/notification-channel.entity'
@@ -16,7 +17,7 @@ export class AlertService {
   async paginate(
     options: PaginationOptionsInterface,
     where: FindManyOptions<Alert>['where'],
-    relations?: Array<string>,
+    relations?: FindManyOptions<Alert>['relations'],
   ): Promise<Pagination<Alert>> {
     const [results, total] = await this.alertsReporsitory.findAndCount({
       take: options.take || 100,
@@ -25,9 +26,7 @@ export class AlertService {
       order: {
         name: 'ASC',
       },
-      relations: relations
-        ? [...new Set([...relations, 'channels'])]
-        : ['channels'],
+      relations: { ...relations, channels: true },
     })
 
     return new Pagination<Alert>({
@@ -39,16 +38,7 @@ export class AlertService {
   findOneWithRelations(id: string): Promise<Alert | null> {
     return this.alertsReporsitory.findOne({
       where: { id },
-      relations: [
-        'project',
-        'project.admin',
-        'project.share',
-        'project.share.user',
-        'project.organisation',
-        'project.organisation.members',
-        'project.organisation.members.user',
-        'channels',
-      ],
+      relations: { project: projectAccessRelations, channels: true },
     })
   }
 
@@ -58,7 +48,7 @@ export class AlertService {
   ): Promise<void> {
     const alert = await this.alertsReporsitory.findOne({
       where: { id },
-      relations: ['channels'],
+      relations: { channels: true },
     })
     if (!alert) return
     alert.channels = channels

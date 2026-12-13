@@ -153,7 +153,7 @@ export class GoalController {
 
     const goal = await this.goalService.findOne({
       where: { id: goalId },
-      relations: ['project'],
+      relations: { project: true },
     })
 
     if (_isEmpty(goal)) {
@@ -201,7 +201,7 @@ export class GoalController {
     const result = await this.goalService.paginate(
       { take: safeTake, skip: safeSkip },
       { project: { id: projectId } },
-      ['project'],
+      { project: true },
       search,
     )
 

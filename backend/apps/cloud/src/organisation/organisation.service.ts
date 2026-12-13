@@ -141,7 +141,7 @@ export class OrganisationService {
   async deleteOrganisationProjectsFromRedis(organisationId: string) {
     const organisation = await this.findOne({
       where: { id: organisationId },
-      relations: ['projects'],
+      relations: { projects: true },
       select: {
         id: true,
         projects: {
@@ -204,7 +204,7 @@ export class OrganisationService {
         user: { id: userId },
         ...(organisationId && { organisation: { id: organisationId } }),
       },
-      relations: ['organisation', 'user'],
+      relations: { organisation: true, user: true },
       select: {
         id: true,
         organisation: {
@@ -270,7 +270,7 @@ export class OrganisationService {
         organisation: { id: organisationId },
         role: OrganisationRole.owner,
       },
-      relations: ['user'],
+      relations: { user: true },
     })
 
     if (!ownerMembership) {

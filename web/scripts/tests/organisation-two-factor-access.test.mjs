@@ -1,17 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { runInNewContext } from 'node:vm'
-import ts from 'typescript'
+import { compileTestModule } from './compile-test-module.mjs'
 
-const { outputText } = ts.transpileModule(
-  readFileSync(new URL('../../app/api/api.server.ts', import.meta.url), 'utf8'),
-  {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-  },
+const createApi = compileTestModule(
+  new URL('../../app/api/api.server.ts', import.meta.url),
 )
 const request = new Request('https://swetrix.test/projects/demo')
 const denial = () =>
@@ -25,10 +17,8 @@ const denial = () =>
   )
 
 function loadApi(responses) {
-  const exports = {}
   const calls = []
-  runInNewContext(outputText, {
-    exports,
+  const api = createApi({
     fetch: async (url) => {
       calls.push(url)
       assert.ok(responses.length, 'unexpected fetch')
@@ -51,7 +41,7 @@ function loadApi(responses) {
     setTimeout,
     clearTimeout,
   })
-  return { api: exports, calls }
+  return { api, calls }
 }
 
 test('a project 2FA denial preserves the session and identifies the organisation', async () => {

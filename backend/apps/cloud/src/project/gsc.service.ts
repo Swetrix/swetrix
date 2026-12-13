@@ -281,13 +281,13 @@ export class GSCService {
   private async getStoredTokens(pid: string): Promise<StoredTokens> {
     const project = await this.projectService.findOne({
       where: { id: pid },
-      select: [
-        'gscAccessTokenEnc',
-        'gscRefreshTokenEnc',
-        'gscTokenExpiry',
-        'gscScope',
-        'gscPropertyUri',
-      ],
+      select: {
+        gscAccessTokenEnc: true,
+        gscRefreshTokenEnc: true,
+        gscTokenExpiry: true,
+        gscScope: true,
+        gscPropertyUri: true,
+      },
     })
 
     if (!project) return {}
@@ -351,7 +351,7 @@ export class GSCService {
     if (!connected) return { connected, email: null }
     const project = await this.projectService.findOne({
       where: { id: pid },
-      select: ['gscAccountEmail'],
+      select: { gscAccountEmail: true },
     })
     return { connected, email: project?.gscAccountEmail || null }
   }
@@ -610,7 +610,7 @@ export class GSCService {
   private async getProjectBrandKeywords(pid: string): Promise<string[]> {
     const project = await this.projectService.findOne({
       where: { id: pid },
-      select: ['name', 'websiteUrl', 'brandKeywords'],
+      select: { name: true, websiteUrl: true, brandKeywords: true },
     })
 
     if (!project) return []

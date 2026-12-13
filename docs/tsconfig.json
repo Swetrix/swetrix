@@ -18,17 +18,14 @@
         "name": "next"
       }
     ],
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["./*"],
-      "fumadocs-mdx:collections/*": ["./.source/*"]
+      "@/*": ["./*"]
     }
   },
   "include": [
     "next-env.d.ts",
     "**/*.ts",
     "**/*.tsx",
-    ".source/**/*.ts",
     "mdx-components.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"

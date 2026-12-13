@@ -1,7 +1,17 @@
-import { docs } from "fumadocs-mdx:collections/server";
+import { defineDocs } from "fumadocs-mdx/macro";
 import { loader } from "fumadocs-core/source";
 import { createElement } from "react";
 import { Icon } from "@/components/Icon";
+
+const docs = defineDocs({
+  dir: "content/docs",
+  docs: {
+    async: false,
+    postprocess: {
+      includeProcessedMarkdown: true,
+    },
+  },
+});
 
 const SLUG_MAP: Record<string, string[]> = {
   introduction: [],

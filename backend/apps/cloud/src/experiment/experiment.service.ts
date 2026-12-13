@@ -7,6 +7,7 @@ import {
   EntityManager,
 } from 'typeorm'
 import { Pagination, PaginationOptionsInterface } from '../common/pagination'
+import { projectAccessRelations } from '../project/project-relations'
 import { Experiment } from './entity/experiment.entity'
 import { ExperimentVariant } from './entity/experiment-variant.entity'
 
@@ -56,18 +57,12 @@ export class ExperimentService {
   findOneWithRelations(id: string): Promise<Experiment | null> {
     return this.experimentRepository.findOne({
       where: { id },
-      relations: [
-        'project',
-        'project.admin',
-        'project.share',
-        'project.share.user',
-        'project.organisation',
-        'project.organisation.members',
-        'project.organisation.members.user',
-        'variants',
-        'goal',
-        'featureFlag',
-      ],
+      relations: {
+        project: projectAccessRelations,
+        variants: true,
+        goal: true,
+        featureFlag: true,
+      },
     })
   }
 
@@ -86,7 +81,7 @@ export class ExperimentService {
   findByProject(projectId: string): Promise<Experiment[]> {
     return this.experimentRepository.find({
       where: { project: { id: projectId } },
-      relations: ['variants', 'goal', 'featureFlag'],
+      relations: { variants: true, goal: true, featureFlag: true },
       order: { created: 'DESC' },
     })
   }

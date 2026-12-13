@@ -2,7 +2,6 @@ import {
   Entity,
   PrimaryGeneratedColumn,
   ManyToOne,
-  Timestamp,
   CreateDateColumn,
   Column,
 } from 'typeorm'
@@ -27,7 +26,7 @@ export class ActionToken {
   user: User
 
   @CreateDateColumn()
-  created: Timestamp
+  created: Date
 
   @Column('varchar', { length: 254, default: null })
   newValue: string

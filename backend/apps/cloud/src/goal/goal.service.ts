@@ -9,6 +9,7 @@ import {
   DeleteResult,
 } from 'typeorm'
 import { Pagination, PaginationOptionsInterface } from '../common/pagination'
+import { projectAccessRelations } from '../project/project-relations'
 import { Goal } from './entity/goal.entity'
 
 @Injectable()
@@ -21,7 +22,7 @@ export class GoalService {
   async paginate(
     options: PaginationOptionsInterface,
     where: FindManyOptions<Goal>['where'],
-    relations?: Array<string>,
+    relations?: FindManyOptions<Goal>['relations'],
     search?: string,
   ): Promise<Pagination<Goal>> {
     const take =
@@ -64,15 +65,7 @@ export class GoalService {
   findOneWithRelations(id: string): Promise<Goal | null> {
     return this.goalsRepository.findOne({
       where: { id },
-      relations: [
-        'project',
-        'project.admin',
-        'project.share',
-        'project.share.user',
-        'project.organisation',
-        'project.organisation.members',
-        'project.organisation.members.user',
-      ],
+      relations: { project: projectAccessRelations },
     })
   }
 

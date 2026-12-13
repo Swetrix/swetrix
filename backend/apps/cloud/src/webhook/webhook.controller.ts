@@ -674,20 +674,23 @@ export class WebhookController {
         }
         const { plan, billingFrequency, planType: resolvedPlanType } = planMatch
 
-        let currentUser = uid
-          ? await this.userService.findOne({ where: { id: uid } })
-          : await this.userService.findOne({ where: { email } })
+        let currentUser: User | null = null
+        if (uid) {
+          currentUser = await this.userService.findOne({ where: { id: uid } })
+        } else if (email) {
+          currentUser = await this.userService.findOne({ where: { email } })
+        }
+
+        if (!currentUser && subID) {
+          currentUser = await this.userService.findOne({ where: { subID } })
+        }
 
         if (!currentUser) {
-          currentUser = await this.userService.findOne({ where: { subID } })
-
-          if (!currentUser) {
-            this.logger.error(
-              '[PADDLE WEBHOOK / FATAL] Cannot find the webhook user',
-            )
-            this.logger.error(JSON.stringify(body, null, 2))
-            return
-          }
+          this.logger.error(
+            '[PADDLE WEBHOOK / FATAL] Cannot find the webhook user',
+          )
+          this.logger.error(JSON.stringify(body, null, 2))
+          return
         }
 
         const isTrialing = status === 'trialing'
@@ -775,6 +778,11 @@ export class WebhookController {
           cancellation_effective_date: cancellationEffectiveDate,
         } = body
 
+        if (!subID) {
+          this.logger.error('[subscription_cancelled] Missing subscription ID')
+          return
+        }
+
         await this.userService.updateBySubID(subID, {
           nextBillDate: null,
           cancellationEffectiveDate,
@@ -848,9 +856,9 @@ export class WebhookController {
 
         await this.trackSwetrixRevenue(body, RevenueType.SUBSCRIPTION)
 
-        let subscriber = await this.userService.findOne({
-          where: { subID },
-        })
+        let subscriber = subID
+          ? await this.userService.findOne({ where: { subID } })
+          : null
 
         if (!subscriber && uid) {
           subscriber = await this.userService.findOne({

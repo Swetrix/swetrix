@@ -991,7 +991,7 @@ export class TaskManagerService {
           dashboardBlockReason: IsNull(),
         },
       ],
-      select: ['id', 'email', 'planCode'],
+      select: { id: true, email: true, planCode: true },
     })
     const emailParams = {
       amount: SEND_WARNING_AT_PERC,
@@ -1045,7 +1045,7 @@ export class TaskManagerService {
         created: Between(weekAgo, twoDaysAgo),
         noEventsReminderSentOn: IsNull(),
       },
-      select: ['id', 'email'],
+      select: { id: true, email: true },
     })
 
     if (_isEmpty(users)) {
@@ -1106,7 +1106,7 @@ export class TaskManagerService {
         created: Between(weekAgo, twoDaysAgo),
         subscribeReminderSentOn: IsNull(),
       },
-      select: ['id', 'email'],
+      select: { id: true, email: true },
     })
 
     if (_isEmpty(users)) {
@@ -1173,13 +1173,13 @@ export class TaskManagerService {
           },
         },
       ],
-      select: [
-        'id',
-        'paddleApiKeyEnc',
-        'stripeApiKeyEnc',
-        'revenueCurrency',
-        'revenueLastSyncAt',
-      ],
+      select: {
+        id: true,
+        paddleApiKeyEnc: true,
+        stripeApiKeyEnc: true,
+        revenueCurrency: true,
+        revenueLastSyncAt: true,
+      },
     })
 
     if (_isEmpty(projects)) {
@@ -1277,7 +1277,7 @@ export class TaskManagerService {
       where: {
         isTelegramChatIdConfirmed: false,
       },
-      select: ['id', 'telegramChatId'],
+      select: { id: true, telegramChatId: true },
     })
 
     const promises = _map(users, async (user) => {
@@ -1371,7 +1371,7 @@ export class TaskManagerService {
       where: {
         cancellationEffectiveDate: Not(IsNull()),
       },
-      select: ['id', 'cancellationEffectiveDate'],
+      select: { id: true, cancellationEffectiveDate: true },
     })
 
     const promises = _map(users, async (user) => {
@@ -1448,12 +1448,12 @@ export class TaskManagerService {
           LessThanOrEqual(upper.toDate()),
         ),
       },
-      select: [
-        'id',
-        'email',
-        'cancellationEffectiveDate',
-        'trialLifecycleEmailsSent',
-      ],
+      select: {
+        id: true,
+        email: true,
+        cancellationEffectiveDate: true,
+        trialLifecycleEmailsSent: true,
+      },
     })
 
     await mapLimit(users, TRIAL_LIFECYCLE_EMAILS_CONCURRENCY, async (user) => {
@@ -1498,7 +1498,7 @@ export class TaskManagerService {
         planCode: PlanCode.trial,
         trialEndDate: IsNull(),
       },
-      select: ['id', 'created'],
+      select: { id: true, created: true },
     })
 
     const promises = _map(users, async (user) => {
@@ -1531,7 +1531,7 @@ export class TaskManagerService {
           trialEndDate: IsNull(),
         },
       ],
-      select: ['id', 'email'],
+      select: { id: true, email: true },
     })
 
     const promises = _map(users, async (user) => {
@@ -1572,7 +1572,7 @@ export class TaskManagerService {
           },
         },
       },
-      relations: ['project', 'project.admin', 'channels'],
+      relations: { project: { admin: true }, channels: true },
     })
 
     const promises = _map(alerts, async (alert) => {
@@ -1654,7 +1654,7 @@ export class TaskManagerService {
           },
         },
       },
-      relations: ['project', 'project.admin', 'channels'],
+      relations: { project: { admin: true }, channels: true },
     })
 
     const promises = _map(alerts, async (alert) => {
@@ -1950,7 +1950,7 @@ export class TaskManagerService {
       where: {
         reportFrequency: Not(UserReportFrequency.Never),
       },
-      select: ['id'],
+      select: { id: true },
     })
     const now = dayjs.utc().format('YYYY-MM-DD HH:mm:ss')
     // a bit more than 2 months ago
@@ -2031,7 +2031,7 @@ export class TaskManagerService {
 
     while (true) {
       const projects = await this.projectService.find({
-        select: ['id', 'analyticsRetentionDays'],
+        select: { id: true, analyticsRetentionDays: true },
         where: {
           id: MoreThan(after),
           analyticsRetentionDays: Between(1, MAX_ANALYTICS_RETENTION_DAYS),

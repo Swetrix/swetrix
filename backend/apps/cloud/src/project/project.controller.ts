@@ -69,6 +69,7 @@ import { MailerService } from '../mailer/mailer.service'
 import { LetterTemplate } from '../mailer/letter'
 import { Pagination } from '../common/pagination/pagination'
 import { Project } from './entity/project.entity'
+import { projectAccessRelations } from './project-relations'
 import { ProjectShare, roles } from './entity/project-share.entity'
 import { CurrentUserId } from '../auth/decorators/current-user-id.decorator'
 import { UserService } from '../user/user.service'
@@ -535,9 +536,9 @@ export class ProjectController {
       )
     }
 
-    const project = await this.projectService.getFullProject(funnelDTO.pid, [
-      'funnels',
-    ])
+    const project = await this.projectService.getFullProject(funnelDTO.pid, {
+      funnels: true,
+    })
 
     if (!project) {
       throw new NotFoundException('Project not found.')
@@ -1037,7 +1038,7 @@ export class ProjectController {
 
     const organisation = await this.organisationService.findOne({
       where: { id: orgId },
-      relations: ['members', 'members.user'],
+      relations: { members: { user: true } },
     })
 
     if (_isEmpty(organisation)) {
@@ -1083,7 +1084,7 @@ export class ProjectController {
 
     const organisation = await this.organisationService.findOne({
       where: { id: orgId },
-      relations: ['members', 'members.user'],
+      relations: { members: { user: true } },
     })
 
     if (_isEmpty(organisation)) {
@@ -1146,7 +1147,7 @@ export class ProjectController {
   private async shareResponse(pid: string) {
     const share = await this.projectService.findShare({
       where: { project: { id: pid } },
-      relations: ['user'],
+      relations: { user: true },
       select: {
         id: true,
         role: true,
@@ -1205,7 +1206,7 @@ export class ProjectController {
 
     const invitee = await this.userService.findOne({
       where: { email: shareDTO.email },
-      relations: ['sharedProjects'],
+      relations: { sharedProjects: true },
     })
 
     if (!invitee) {
@@ -1332,15 +1333,7 @@ export class ProjectController {
 
     const share = await this.projectService.findOneShare({
       where: { id: shareId },
-      relations: [
-        'project',
-        'project.admin',
-        'project.share',
-        'project.share.user',
-        'project.organisation',
-        'project.organisation.members',
-        'project.organisation.members.user',
-      ],
+      relations: { project: projectAccessRelations },
     })
 
     if (_isEmpty(share)) {
@@ -1389,7 +1382,7 @@ export class ProjectController {
 
       const share = await this.projectService.findOneShare({
         where: { id: shareId },
-        relations: ['user', 'project'],
+        relations: { user: true, project: true },
       })
 
       if (_isEmpty(share)) {
@@ -2080,7 +2073,9 @@ export class ProjectController {
       )
     }
 
-    const project = await this.projectService.getFullProject(id, ['funnels'])
+    const project = await this.projectService.getFullProject(id, {
+      funnels: true,
+    })
 
     if (_isEmpty(project)) {
       throw new NotFoundException('Project was not found in the database')

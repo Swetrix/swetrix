@@ -1975,7 +1975,7 @@ export class AnalyticsController {
           exposureTrigger: ExposureTrigger.CUSTOM_EVENT,
           customEventName: eventName,
         },
-        relations: ['variants'],
+        relations: { variants: true },
       })
 
       if (_isEmpty(experiments)) {

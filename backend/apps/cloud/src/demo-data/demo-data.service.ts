@@ -1368,7 +1368,7 @@ export class DemoDataService implements OnModuleInit {
           name: seed.name,
           project: { id: DEMO_PROJECT_ID },
         } as any,
-        relations: ['variants'],
+        relations: { variants: true },
       })
 
       const flag = flags[seed.featureFlagKey]

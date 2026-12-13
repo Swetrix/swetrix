@@ -5,6 +5,7 @@ import {
   OneToMany,
   BeforeUpdate,
   JoinTable,
+  VirtualColumn,
 } from 'typeorm'
 import { ActionToken } from '../../action-tokens/action-token.entity'
 import { Project } from '../../project/entity/project.entity'
@@ -743,6 +744,13 @@ export class User {
 
   @OneToMany(() => Project, (project) => project.admin)
   projects: Project[]
+
+  @VirtualColumn({
+    select: false,
+    query: (alias) =>
+      `SELECT COUNT(*) FROM project WHERE adminId = ${alias}.id`,
+  })
+  projectCount?: number
 
   @OneToMany(() => ProjectShare, (sharedProjects) => sharedProjects.user)
   sharedProjects: ProjectShare[]

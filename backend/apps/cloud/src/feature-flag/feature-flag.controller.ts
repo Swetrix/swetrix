@@ -326,7 +326,7 @@ export class FeatureFlagController {
 
     const flag = await this.featureFlagService.findOne({
       where: { id: flagId },
-      relations: ['project'],
+      relations: { project: true },
     })
 
     if (_isEmpty(flag)) {
@@ -346,7 +346,7 @@ export class FeatureFlagController {
     const freshFlag =
       (await this.featureFlagService.findOne({
         where: { id: flagId },
-        relations: ['project'],
+        relations: { project: true },
       })) || flag
     const [decoratedFlag] = await this.decorateFeatureFlags(flag.project.id, [
       freshFlag,
@@ -582,7 +582,7 @@ export class FeatureFlagController {
           status: ExperimentStatus.RUNNING,
           exposureTrigger: ExposureTrigger.FEATURE_FLAG,
         })),
-        relations: ['variants'],
+        relations: { variants: true },
       })
 
       for (const experiment of experiments) {

@@ -209,7 +209,7 @@ export class AuthService {
     ) {
       const project = await this.projectService.findOne({
         where: { id: pending.projectId },
-        relations: ['share', 'share.user'],
+        relations: { share: { user: true } },
       })
 
       if (project) {
@@ -232,7 +232,7 @@ export class AuthService {
     ) {
       const organisation = await this.organisationService.findOne({
         where: { id: pending.organisationId },
-        relations: ['members', 'members.user'],
+        relations: { members: { user: true } },
       })
 
       if (organisation) {
@@ -300,7 +300,7 @@ export class AuthService {
       where: {
         user: { id: userId },
       },
-      relations: ['project'],
+      relations: { project: true },
       select: {
         id: true,
         role: true,

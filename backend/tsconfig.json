@@ -10,7 +10,6 @@
     "target": "es2022",
     "sourceMap": true,
     "outDir": "./dist",
-    "baseUrl": "./",
     "ignoreDeprecations": "6.0",
     "strict": false,
     "types": ["node", "jest"],

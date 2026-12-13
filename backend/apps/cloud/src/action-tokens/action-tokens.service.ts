@@ -27,7 +27,7 @@ export class ActionTokensService {
   async find(id: string) {
     return this.actionTokensRepository.findOneOrFail({
       where: { id },
-      relations: ['user'],
+      relations: { user: true },
     })
   }
 
@@ -50,7 +50,7 @@ export class ActionTokensService {
   async findActionToken(token: string) {
     return this.actionTokensRepository.findOne({
       where: { id: token },
-      relations: ['user'],
+      relations: { user: true },
     })
   }
 
@@ -63,7 +63,7 @@ export class ActionTokensService {
       where: {
         id: token,
       },
-      relations: ['user'],
+      relations: { user: true },
     })
   }
 }

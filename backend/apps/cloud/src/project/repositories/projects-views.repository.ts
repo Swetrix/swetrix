@@ -22,7 +22,7 @@ export class ProjectsViewsRepository {
   ): Promise<ReturnType<typeof this.processView>[]> {
     const views = await this.viewsRepository.find({
       where: { projectId },
-      relations: ['customEvents'],
+      relations: { customEvents: true },
     })
 
     return _map(views, this.processView)
@@ -82,7 +82,7 @@ export class ProjectsViewsRepository {
     return this.processView(
       await this.viewsRepository.findOne({
         where: { id },
-        relations: ['customEvents'],
+        relations: { customEvents: true },
       }),
     )
   }
@@ -91,7 +91,7 @@ export class ProjectsViewsRepository {
     return this.processView(
       await this.viewsRepository.findOne({
         where: { id: viewId, projectId },
-        relations: ['customEvents'],
+        relations: { customEvents: true },
       }),
     )
   }
@@ -104,7 +104,7 @@ export class ProjectsViewsRepository {
     // "Error: Cannot query across one-to-many for property customEvents"
     const entity = await this.viewsRepository.findOne({
       where: { id },
-      relations: ['customEvents'],
+      relations: { customEvents: true },
     })
 
     Object.assign(entity, data)

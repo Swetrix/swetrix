@@ -11,7 +11,6 @@
     "sourceMap": true,
     "rootDir": "./src",
     "outDir": "./dist",
-    "baseUrl": "./",
     "ignoreDeprecations": "6.0",
     "strict": false,
     "types": ["node"],
