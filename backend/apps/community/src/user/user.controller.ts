@@ -46,7 +46,7 @@ import { LetterTemplate } from '../mailer/letter'
 import { Request } from 'express'
 import { Req } from '@nestjs/common'
 import { redis } from '../common/constants'
-import { ProjectService } from '../project/project.service'
+import { deleteProjectRedis, ProjectService } from '../project/project.service'
 import { clickhouse } from '../common/integrations/clickhouse'
 import { Auth } from '../auth/decorators'
 
@@ -176,10 +176,10 @@ export class UserController {
 
     const chResults = await getProjectsClickhouse(id)
     const projects = _map(chResults, this.projectService.formatFromClickhouse)
+    const pidArray = projects.map((el) => el.id)
 
     try {
-      if (!_isEmpty(projects)) {
-        const pidArray = projects.map((el) => el.id)
+      if (!_isEmpty(pidArray)) {
         const queries = [
           'ALTER TABLE events DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
           'ALTER TABLE bot_blocks DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
@@ -187,7 +187,6 @@ export class UserController {
           'ALTER TABLE profile_aliases DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
           'ALTER TABLE profile_traits DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
         ]
-        await deleteProjectsByUserIdClickhouse(id)
         const promises = _map(queries, async (query) =>
           clickhouse.command({
             query,
@@ -195,6 +194,7 @@ export class UserController {
           }),
         )
         await Promise.all(promises)
+        await deleteProjectsByUserIdClickhouse(id)
       }
       await deleteAllRefreshTokensClickhouse(id)
       await deleteProjectSharesByUserIdClickhouse(id)
@@ -202,6 +202,8 @@ export class UserController {
     } catch (reason) {
       this.logger.error(reason)
       throw new BadRequestException('accountDeleteError')
+    } finally {
+      await Promise.all(pidArray.map(deleteProjectRedis))
     }
 
     return 'accountDeleted'

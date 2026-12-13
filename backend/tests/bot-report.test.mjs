@@ -26,9 +26,11 @@ const fixture = `
   INSERT INTO bot_blocks VALUES
     ('aaaaaaaaaaaa', '2026-12-08 12:00:00', 'user_agent', 'US', 'https://example.org/docs?q=x#section', 'GPTBot', 'OpenAI', 'ai_training'),
     ('bbbbbbbbbbbb', '2026-12-07 01:00:00', 'user_agent', 'US', '/docs', 'GPTBot', 'OpenAI', 'ai_training'),
+    ('bbbbbbbbbbbb', '2026-12-07 01:00:00', 'user_agent', 'US', '/a/../docs', 'GPTBot', 'OpenAI', 'ai_training'),
     ('bbbbbbbbbbbb', '2026-12-08 12:00:00', 'user_agent', 'US', 'https://example.org?q=x', 'GPTBot', 'OpenAI', 'ai_training'),
     ('bbbbbbbbbbbb', '2026-12-08 12:00:00', 'user_agent', 'US', concat('/', repeat('é', 2048)), 'GPTBot', 'OpenAI', 'ai_training');
   INSERT INTO events (pid, created, type, cc, pg, botName, botProvider, botPurpose, botReason, ref, sid) VALUES
+    ('bbbbbbbbbbbb', '2026-12-08 03:00:00', 'pageview', 'US', 'https://example.org/a/../docs?campaign=private', 'GPTBot', 'OpenAI', 'ai_training', 'user_agent', NULL, NULL),
     ('aaaaaaaaaaaa', '2026-12-08 03:00:00', 'pageview', 'US', 'docs?private=1#start', 'GPTBot', 'OpenAI', 'ai_training', 'user_agent', 'https://claude.ai', 25),
     ('aaaaaaaaaaaa', '2026-12-08 03:00:00', 'performance', 'US', '/docs', 'GPTBot', 'OpenAI', 'ai_training', 'user_agent', 'https://claude.ai', 25),
     ('aaaaaaaaaaaa', '2026-12-08 14:00:00', 'custom_event', NULL, 'products/widgets#private?q=x', 'Googlebot', 'Google', 'search_index', 'user_agent', NULL, NULL),
@@ -261,6 +263,9 @@ for (const edition of ['cloud', 'community']) {
       )
 
       const otherProject = { pid: 'bbbbbbbbbbbb' }
+      assert.deepEqual(report({ ...otherProject, page: '/a/../docs' }).pages, [
+        { name: '/a/../docs', count: 2, blocked: 1 },
+      ])
       for (const page of ['/', '/' + 'é'.repeat(2047)]) {
         assert.deepEqual(report({ ...otherProject, page }).pages, [
           { name: page, count: 1, blocked: 1 },

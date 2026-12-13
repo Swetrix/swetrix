@@ -1297,7 +1297,7 @@ export class AnalyticsService {
         checkIfTBAllowed(timeBucket, from, to)
       }
 
-      if (from === to) {
+      if (from === to && !hasTimeComponent(from)) {
         groupFrom = dayjs.tz(from, safeTimezone).startOf('d')
         groupTo = dayjs.tz(from, safeTimezone).endOf('d')
         groupFromUTC = groupFrom.utc().format(formatFrom)

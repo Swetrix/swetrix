@@ -115,6 +115,10 @@ describe('Bot observations', () => {
   it.each([
     ['pricing?campaign=private', '/pricing'],
     ['https://user:secret@example.org/path#fragment', '/path'],
+    ['https://example.org/a/../docs?campaign=private', '/a/../docs'],
+    ['/a/../docs', '/a/../docs'],
+    ['https://example.org?campaign=private', '/'],
+    ['https://example.org:bad/path', null],
     ['//example.org/path', null],
     ['mailto:user@example.org', null],
     ['#fragment', null],

@@ -1128,14 +1128,10 @@ export class ProjectController {
 
     this.projectService.allowedToManage(project, userId)
 
-    await this.analyticsService.deleteData(id, '[]', null, null, [
-      'session_replay',
-    ])
-
-    await deleteProjectClickhouse(id)
-
     try {
-      await deleteProjectSharesByProjectClickhouse(id)
+      await this.analyticsService.deleteData(id, '[]', null, null, [
+        'session_replay',
+      ])
       await clickhouse.command({
         query: `ALTER TABLE events DELETE WHERE pid={pid:FixedString(12)} AND type IN ('pageview', 'custom_event', 'outbound', 'error', 'performance', 'captcha')`,
         query_params: { pid: id },
@@ -1156,11 +1152,11 @@ export class ProjectController {
         query: `ALTER TABLE profile_traits DELETE WHERE pid={pid:FixedString(12)}`,
         query_params: { pid: id },
       })
-      await deleteProjectRedis(id)
+      await deleteProjectSharesByProjectClickhouse(id)
+      await deleteProjectClickhouse(id)
       return 'Project deleted successfully'
-    } catch (e) {
-      this.logger.error(e)
-      return 'Error while deleting your project'
+    } finally {
+      await deleteProjectRedis(id)
     }
   }
 
