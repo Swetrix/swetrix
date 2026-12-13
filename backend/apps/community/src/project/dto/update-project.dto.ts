@@ -1,6 +1,7 @@
 import { IntersectionType, PartialType } from '@nestjs/mapped-types'
 import { ApiProperty } from '@nestjs/swagger'
 import { IsIn, IsInt, IsOptional, Max, Min, ValidateIf } from 'class-validator'
+import type { TrackingSettings } from '../tracking-settings'
 import { ProjectDTO } from './project.dto'
 import { ProjectPasswordDto } from './project-password.dto'
 import { MAX_ANALYTICS_RETENTION_DAYS } from '../entity/project.entity'
@@ -68,4 +69,7 @@ export class UpdateProjectDto extends IntersectionType(
   @Min(0)
   @Max(MAX_ANALYTICS_RETENTION_DAYS)
   analyticsRetentionDays?: number
+
+  @ApiProperty({ required: false, type: Object })
+  trackingSettings?: Partial<TrackingSettings>
 }

@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { validateSync } from 'class-validator'
+import type { Response } from 'express'
 import { redis } from '../common/constants'
 import { clickhouse } from '../common/integrations/clickhouse'
 import { UserController } from '../user/user.controller'
@@ -24,6 +25,8 @@ jest.mock('../auth/auth.service', () => ({}))
 jest.mock('../mailer/mailer.service', () => ({}))
 
 const pid = 'abcdefghijkl'
+const session = { user: {} }
+const response = { status: jest.fn() } as unknown as Response
 const logger = { log: jest.fn() } as any
 const command = jest.mocked(clickhouse.command)
 const query = jest.mocked(clickhouse.query)
@@ -49,6 +52,7 @@ function setup() {
   }
   const controller = new ProjectController(
     service,
+    { isConfigured: () => false } as any,
     null,
     logger,
     users as any,
@@ -69,9 +73,13 @@ it('reserves transfer, reset and deletion for the project owner', async () => {
     ForbiddenException,
   )
   await expect(
-    controller.update(pid, { analyticsRetentionDays: 1 }, 'admin', {
-      user: {},
-    }),
+    controller.update(
+      pid,
+      { analyticsRetentionDays: 1 },
+      'admin',
+      session,
+      response,
+    ),
   ).rejects.toBeInstanceOf(ForbiddenException)
   await expect(controller.delete(pid, 'admin')).rejects.toBeInstanceOf(
     ForbiddenException,
@@ -115,7 +123,13 @@ it.each([30, 0])(
     query.mockResolvedValueOnce({
       json: async () => ({ data: [{ ...project, ...settings }] }),
     } as any)
-    const result = await controller.update(pid, settings, 'owner', { user: {} })
+    const result = await controller.update(
+      pid,
+      settings,
+      'owner',
+      session,
+      response,
+    )
     expect(result).toMatchObject(settings)
     const update = command.mock.calls[0][0]
     expect(update.query).toContain(
@@ -132,27 +146,71 @@ it.each([30, 0])(
   },
 )
 
+it('guards retention and tracking changes in the same mutation', async () => {
+  const { controller } = setup()
+  const settings = {
+    analyticsRetentionDays: 7,
+    trackingSettings: { errors: true },
+  }
+  query.mockResolvedValueOnce({
+    json: async () => ({ data: [{ ...project, ...settings }] }),
+  } as any)
+  const result = await controller.update(
+    pid,
+    settings,
+    'owner',
+    session,
+    response,
+  )
+  expect(result).toMatchObject(settings)
+  expect(command).toHaveBeenCalledTimes(1)
+  const update = command.mock.calls[0][0]
+  expect(update.query).toContain('AND adminId={ownerId:String}')
+  expect(update.query).toContain('jsonMergePatch')
+  expect(update.query_params).toEqual({
+    id: pid,
+    ownerId: 'owner',
+    analyticsRetentionDays: 7,
+    trackingPatch: JSON.stringify(settings.trackingSettings),
+    trackingMutation: expect.any(String),
+  })
+  expect(update.clickhouse_settings).toEqual({
+    mutations_sync: '2',
+    wait_end_of_query: 1,
+  })
+})
+
 it('does not acknowledge a retention change after an ownership transfer', async () => {
   const { controller } = setup()
   query.mockResolvedValueOnce({
     json: async () => ({ data: [{ ...project, adminId: 'new-owner' }] }),
   } as any)
   await expect(
-    controller.update(pid, { analyticsRetentionDays: 0 }, 'owner', {
-      user: {},
-    }),
+    controller.update(
+      pid,
+      { analyticsRetentionDays: 0 },
+      'owner',
+      session,
+      response,
+    ),
   ).rejects.toBeInstanceOf(ConflictException)
 })
 
 it('prevents API key writes and excludes retention from unrelated updates', async () => {
   const { controller } = setup()
   await expect(
-    controller.update(pid, { analyticsRetentionDays: 1 }, 'owner', {
-      user: { apiKeyAccess: { scopes: ['projects:write'] } as any },
-    }),
+    controller.update(
+      pid,
+      { analyticsRetentionDays: 1 },
+      'owner',
+      {
+        user: { apiKeyAccess: { scopes: ['projects:write'] } as any },
+      },
+      response,
+    ),
   ).rejects.toBeInstanceOf(ForbiddenException)
   expect(command).not.toHaveBeenCalled()
-  await controller.update(pid, { name: 'Site' }, 'admin', { user: {} })
+  await controller.update(pid, { name: 'Site' }, 'admin', session, response)
   expect(command.mock.calls[0][0].query).not.toContain('analyticsRetentionDays')
 })
 

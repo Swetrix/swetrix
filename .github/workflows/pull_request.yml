@@ -63,6 +63,10 @@ jobs:
           NODE_OPTIONS: --experimental-vm-modules
           SWETRIX_IDEMPOTENCY_TEST_MYSQL_URL: mysql://test:test@127.0.0.1:3306/swetrix_idempotency_test
           SWETRIX_IDEMPOTENCY_TEST_CLICKHOUSE_URL: http://default:test@127.0.0.1:8123
+      - name: Test managed tracking settings
+        run: npm run test:managed-tracker -- --runInBand
+        env:
+          SWETRIX_TRACKER_TEST_MYSQL_URL: mysql://test:test@127.0.0.1:3306/swetrix_idempotency_test
 
   backend-checks:
     name: Backend Checks
@@ -127,6 +131,9 @@ jobs:
         working-directory: web
       - name: Frontend Startup Regression Tests
         run: node --test scripts/tests/start.test.mjs
+        working-directory: web
+      - name: Test managed tracking scripts
+        run: node --test scripts/tests/managed-*.test.mjs scripts/tests/tracking-setting-action.test.mjs
         working-directory: web
       - name: Web Knip Validation
         run: npm run knip

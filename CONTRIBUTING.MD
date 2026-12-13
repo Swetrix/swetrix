@@ -52,6 +52,20 @@ In this step, go to the Swetrix API specification page by following this link : 
 ```
 Copy the verification token provided and navigate to the "verify email token" method by visiting this link : [Swagger Documentation - AuthController_Verify-mail](http://localhost:5005/api#/Auth/AuthController_verifyEmail). Once this step is done, the account will be successfully created.
 
+## Testing managed tracking scripts
+
+Use Node.js 24.9 or later so Jest can load NestJS modules. CI uses Node.js 24.12 or later for the backend tests. With dependencies installed, run the following commands from the repository root.
+
+```bash
+npm --prefix backend run test:managed-tracker -- --runInBand
+node --test web/scripts/tests/managed-*.test.mjs web/scripts/tests/tracking-setting-action.test.mjs
+```
+
+The backend suite skips each persistence test unless you set its environment variable.
+
+- Set `SWETRIX_TRACKER_TEST_MYSQL_URL` to a disposable MySQL database URL. The test creates a temporary table on one connection.
+- Set `SWETRIX_TRACKER_TEST_CLICKHOUSE_LOCAL` to the path of the `clickhouse-local` executable. The test uses a temporary directory.
+
 ## Finding a task
 You can find a list of all the tasks in our [roadmap](https://github.com/orgs/Swetrix/projects/2) (here's a [link](https://github.com/Swetrix/roadmap/issues) to the same page but as 'Issues' page).
 

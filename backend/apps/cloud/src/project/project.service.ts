@@ -46,6 +46,7 @@ import { LetterTemplate } from '../mailer/letter'
 import { Pagination, PaginationOptionsInterface } from '../common/pagination'
 import type { ApiKeyPrincipal } from '../api-key/api-key.types'
 import { Project } from './entity/project.entity'
+import { readTrackingSettings } from './tracking-settings'
 import { ProjectShare, Role } from './entity/project-share.entity'
 import { ProjectDTO } from './dto/project.dto'
 import { MAX_PROJECT_PASSWORD_LENGTH } from './dto/project-password.dto'
@@ -138,7 +139,10 @@ export const getProjectAccess = (project: Project, userId: string | null) => {
   const member = project.organisation?.members?.find(
     (entry) => entry.user?.id === userId,
   )
-  const access = share ?? member
+  const access =
+    member?.confirmed && (!share?.confirmed || share.role === Role.viewer)
+      ? member
+      : (share ?? member)
   return {
     role: access?.role === OrganisationRole.owner ? Role.admin : access?.role,
     isAccessConfirmed: access?.confirmed ?? true,
@@ -586,7 +590,22 @@ export class ProjectService {
   async update(
     where: FindOptionsWhere<Project>,
     projectDTO: DeepPartial<Project>,
+    trackingPatch?: Project['trackingSettings'],
   ) {
+    if (trackingPatch !== undefined) {
+      return this.projectsRepository
+        .createQueryBuilder()
+        .update(Project)
+        .set({
+          ...projectDTO,
+          trackingSettings: () =>
+            'JSON_MERGE_PATCH(COALESCE(trackingSettings, JSON_OBJECT()), :trackingPatch)',
+        })
+        .where(where)
+        .setParameter('trackingPatch', JSON.stringify(trackingPatch))
+        .execute()
+    }
+
     return this.projectsRepository.update(where, projectDTO)
   }
 
@@ -1890,9 +1909,17 @@ export class ProjectService {
     const pinnedProjectIds = await this.getPinnedProjectIds(userId)
 
     paginated.results = _map(paginated.results, (project) => {
+      const { role, isAccessConfirmed } = getProjectAccess(project, userId)
+      const isManagerRole =
+        isAccessConfirmed && (role === 'owner' || role === 'admin')
+      const { trackingSettings, ...fields } = project
       return {
-        ...project,
-        ...getProjectAccess(project, userId),
+        ...fields,
+        ...(isManagerRole && {
+          trackingSettings: readTrackingSettings(trackingSettings),
+        }),
+        role,
+        isAccessConfirmed,
         isLocked: !!project.admin?.dashboardBlockReason,
         featureAccess: this.getProjectFeatureAccess(project),
         isDataExists: _includes(pidsWithData, project?.id),

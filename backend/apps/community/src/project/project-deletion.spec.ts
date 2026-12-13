@@ -48,6 +48,7 @@ beforeEach(() => {
 it('keeps the project and shares available for a retry when bot cleanup fails', async () => {
   const controller = new ProjectController(
     { getOwnProject: async () => ({ id: pid }), allowedToManage() {} } as any,
+    null,
     { deleteData: jest.fn() } as any,
     logger,
     null,

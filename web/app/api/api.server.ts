@@ -62,6 +62,7 @@ interface ServerFetchResult<T> {
   data: T | null
   error: string | string[] | null
   status: number
+  transportError?: boolean
   /** New cookies to set (e.g., after token refresh) */
   cookies: string[]
 }
@@ -210,6 +211,7 @@ export async function serverFetch<T = unknown>(
       data: null,
       error: error instanceof Error ? error.message : 'Network error',
       status: 500,
+      transportError: true,
       cookies: [],
     }
   }

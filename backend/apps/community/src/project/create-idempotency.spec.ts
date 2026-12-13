@@ -211,6 +211,7 @@ it('strips project details from a previous funnel receipt', async () => {
   const controller = new ProjectController(
     service as any,
     null,
+    null,
     { log() {} } as any,
     null,
     null,
@@ -232,6 +233,7 @@ it('checks current project management permissions before replaying an annotation
   }
   const controller = new ProjectController(
     service as any,
+    null,
     null,
     { log() {} } as any,
     null,

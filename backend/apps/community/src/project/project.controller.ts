@@ -1,4 +1,4 @@
-import { Req } from '@nestjs/common'
+import type { Response } from 'express'
 import { ApiKeyAccess } from '../api-key/api-key-access.decorator'
 import { ApiKeyPrincipal } from '../api-key/api-key.types'
 import { getIdempotencyRequest } from '../common/idempotency'
@@ -13,15 +13,19 @@ import {
   Put,
   Delete,
   BadRequestException,
+  ForbiddenException,
   HttpCode,
   NotFoundException,
-  ForbiddenException,
+  Header,
   Headers,
   UnauthorizedException,
   Patch,
   HttpStatus,
   ParseIntPipe,
   ConflictException,
+  Req,
+  Res,
+  ServiceUnavailableException,
 } from '@nestjs/common'
 import { randomUUID } from 'crypto'
 import {
@@ -49,15 +53,22 @@ import _includes from 'lodash/includes'
 import dayjs from 'dayjs'
 import { hash } from 'bcrypt'
 
-import { Auth } from '../auth/decorators'
+import { Auth, Public } from '../auth/decorators'
 import { AnalyticsService, isValidDate } from '../analytics/analytics.service'
 import {
   LEGAL_PID_CHARACTERS,
   PID_LENGTH,
   ProjectService,
   deleteProjectRedis,
+  markProjectTrackingMutationUnconfirmed,
 } from './project.service'
 import { Pagination } from '../common/pagination/pagination'
+import { SessionReplayS3Service } from '../analytics/session-replay-s3.service'
+import {
+  getTrackingPreferences,
+  readTrackingSettings,
+  isValidTrackingSettings,
+} from './tracking-settings'
 import { Project } from './entity/project.entity'
 import { getProjectDirectory } from './project-directory'
 import { CurrentUserId } from '../auth/decorators/current-user-id.decorator'
@@ -79,6 +90,7 @@ import {
   getProjectsClickhouse,
   createProjectClickhouse,
   updateProjectClickhouse,
+  canCacheTrackingSettings,
   deleteProjectClickhouse,
   getFunnelsClickhouse,
   deleteFunnelClickhouse,
@@ -125,6 +137,7 @@ import { LetterTemplate } from '../mailer/letter'
 export class ProjectController {
   constructor(
     private readonly projectService: ProjectService,
+    private readonly replayStorage: SessionReplayS3Service,
     private readonly analyticsService: AnalyticsService,
     private readonly logger: AppLoggerService,
     private readonly userService: UserService,
@@ -229,6 +242,7 @@ export class ProjectController {
           public: row.projectPublic,
           isPasswordProtected: row.projectIsPasswordProtected,
           botsProtectionLevel: row.projectBotsProtectionLevel,
+          trackingSettings: row.projectTrackingSettings,
           created: row.projectCreated,
           // These fields are not needed for the dashboard list, set to null
           adminId: null,
@@ -359,7 +373,15 @@ export class ProjectController {
         : undefined
 
       return {
-        ..._omit(project, ['passwordHash', 'captchaSecretKey']),
+        ..._omit(project, [
+          'passwordHash',
+          'captchaSecretKey',
+          'trackingSettings',
+        ]),
+        ...(isAccessConfirmed &&
+          (role === 'owner' || role === 'admin') && {
+            trackingSettings: readTrackingSettings(project.trackingSettings),
+          }),
         share: projectShare,
         funnels: funnelsMap[project.id],
         isDataExists: _includes(pidsWithData, project?.id),
@@ -1156,11 +1178,16 @@ export class ProjectController {
   @Auth(true)
   @ApiKeyAccess('projects:write', 'params', 'id')
   @ApiResponse({ status: 200, type: Project })
+  @ApiResponse({
+    status: 202,
+    description: 'Tracking update awaiting confirmation',
+  })
   async update(
     @Param('id') id: string,
     @Body() projectDTO: UpdateProjectDto,
     @CurrentUserId() userId: string,
     @Req() request: { user: { apiKeyAccess?: ApiKeyPrincipal } },
+    @Res({ passthrough: true }) response: Response,
   ): Promise<any> {
     this.logger.log({ projectDTO, userId, id }, 'PUT /project/:id')
     this.projectService.validateProject(projectDTO)
@@ -1180,17 +1207,33 @@ export class ProjectController {
 
     this.projectService.allowedToManage(project, userId)
 
+    const { trackingSettings } = projectDTO
+    if (trackingSettings !== undefined) {
+      if (!isValidTrackingSettings(trackingSettings)) {
+        throw new BadRequestException('Invalid tracking settings')
+      }
+      if (
+        trackingSettings.sessionReplay &&
+        !this.replayStorage.isConfigured()
+      ) {
+        throw new ForbiddenException(
+          'Session replay is unavailable for this project',
+        )
+      }
+    }
+
+    const changes: Partial<Project> = {}
     if (_isBoolean(projectDTO.public)) {
-      project.public = projectDTO.public
+      changes.public = projectDTO.public
     }
 
     if (_isBoolean(projectDTO.active)) {
-      project.active = projectDTO.active
+      changes.active = projectDTO.active
     }
 
     if (projectDTO.origins !== undefined) {
       if (!projectDTO.origins) {
-        project.origins = []
+        changes.origins = []
       } else {
         if (!Array.isArray(projectDTO.origins)) {
           throw new BadRequestException('origins must be an array')
@@ -1201,13 +1244,13 @@ export class ProjectController {
           throw new BadRequestException('origins is too large')
         }
 
-        project.origins = _map(projectDTO.origins, _trim) as string[]
+        changes.origins = _map(projectDTO.origins, _trim) as string[]
       }
     }
 
     if (projectDTO.ipBlacklist !== undefined) {
       if (!projectDTO.ipBlacklist) {
-        project.ipBlacklist = []
+        changes.ipBlacklist = []
       } else {
         if (!Array.isArray(projectDTO.ipBlacklist)) {
           throw new BadRequestException('ipBlacklist must be an array')
@@ -1218,13 +1261,13 @@ export class ProjectController {
           throw new BadRequestException('ipBlacklist is too large')
         }
 
-        project.ipBlacklist = _map(projectDTO.ipBlacklist, _trim) as string[]
+        changes.ipBlacklist = _map(projectDTO.ipBlacklist, _trim) as string[]
       }
     }
 
     if (projectDTO.ipWhitelist !== undefined) {
       if (!projectDTO.ipWhitelist) {
-        project.ipWhitelist = []
+        changes.ipWhitelist = []
       } else {
         if (!Array.isArray(projectDTO.ipWhitelist)) {
           throw new BadRequestException('ipWhitelist must be an array')
@@ -1235,7 +1278,7 @@ export class ProjectController {
           throw new BadRequestException('ipWhitelist is too large')
         }
 
-        project.ipWhitelist = _map(projectDTO.ipWhitelist, _trim) as string[]
+        changes.ipWhitelist = _map(projectDTO.ipWhitelist, _trim) as string[]
       }
     }
 
@@ -1249,68 +1292,73 @@ export class ProjectController {
           throw new BadRequestException('countryBlacklist is too large')
         }
 
-        project.countryBlacklist = _map(
+        changes.countryBlacklist = _map(
           projectDTO.countryBlacklist,
           _trim,
         ) as string[]
       } else {
-        project.countryBlacklist = []
+        changes.countryBlacklist = []
       }
     }
 
     if (projectDTO.botsProtectionLevel) {
-      project.botsProtectionLevel = projectDTO.botsProtectionLevel
+      changes.botsProtectionLevel = projectDTO.botsProtectionLevel
     }
 
     if (projectDTO.name) {
-      project.name = _trim(projectDTO.name)
+      changes.name = _trim(projectDTO.name)
     }
 
     if (_isBoolean(projectDTO.isPasswordProtected)) {
       if (projectDTO.isPasswordProtected) {
         if (projectDTO.password) {
-          project.isPasswordProtected = true
-          project.passwordHash = await hash(projectDTO.password, 10)
+          changes.isPasswordProtected = true
+          changes.passwordHash = await hash(projectDTO.password, 10)
         }
       } else {
-        project.isPasswordProtected = false
-        project.passwordHash = null
+        changes.isPasswordProtected = false
+        changes.passwordHash = null
       }
     }
 
     if (projectDTO.websiteUrl !== undefined) {
-      project.websiteUrl = projectDTO.websiteUrl
+      changes.websiteUrl = projectDTO.websiteUrl
         ? _trim(projectDTO.websiteUrl)
         : null
     }
 
     if (projectDTO.captchaDifficulty !== undefined) {
-      project.captchaDifficulty = projectDTO.captchaDifficulty
+      changes.captchaDifficulty = projectDTO.captchaDifficulty
     }
 
     if (projectDTO.captchaDifficultyMode !== undefined) {
-      project.captchaDifficultyMode = projectDTO.captchaDifficultyMode
+      changes.captchaDifficultyMode = projectDTO.captchaDifficultyMode
     }
 
     if (projectDTO.sessionReplayRetentionDays !== undefined) {
-      project.sessionReplayRetentionDays = projectDTO.sessionReplayRetentionDays
+      changes.sessionReplayRetentionDays = projectDTO.sessionReplayRetentionDays
     }
 
     if (projectDTO.brandKeywords !== undefined) {
-      project.brandKeywords = projectDTO.brandKeywords
+      changes.brandKeywords = projectDTO.brandKeywords
     }
 
     if (updateRetention) {
-      project.analyticsRetentionDays = projectDTO.analyticsRetentionDays
+      changes.analyticsRetentionDays = projectDTO.analyticsRetentionDays
     }
 
-    await updateProjectClickhouse(
-      updateRetention && Object.keys(projectDTO).length === 1
-        ? { id, analyticsRetentionDays: project.analyticsRetentionDays }
-        : this.projectService.formatToClickhouse(project),
-      { ownerId: updateRetention ? userId : undefined },
+    const outcome = await updateProjectClickhouse(
+      this.projectService.formatToClickhouse({ id, ...changes }),
+      {
+        ownerId: updateRetention ? userId : undefined,
+        trackingPatch: trackingSettings,
+      },
     )
-
+    if (outcome === 'unconfirmed') {
+      if (!_isEmpty(changes)) await markProjectTrackingMutationUnconfirmed(id)
+      response.status(HttpStatus.ACCEPTED)
+      return { status: 'unconfirmed' }
+    }
     await deleteProjectRedis(id)
 
     if (updateRetention) {
@@ -1325,7 +1373,14 @@ export class ProjectController {
       }
     }
 
-    return _omit(project, ['passwordHash'])
+    return {
+      ..._omit({ ...project, ...changes }, ['passwordHash']),
+      ...getTrackingPreferences(
+        project.trackingSettings,
+        this.replayStorage.isConfigured(),
+        trackingSettings,
+      ),
+    }
   }
 
   @Get('/:id')
@@ -1401,10 +1456,16 @@ export class ProjectController {
     return this.projectService.formatFromClickhouse({
       ..._omit(project, [
         'passwordHash',
+        'trackingSettings',
         !isManagerRole && 'share',
         !isManagerRole && 'captchaSecretKey',
       ]),
       funnels: this.projectService.formatFunnelsFromClickhouse(funnels),
+      ...(isManagerRole &&
+        getTrackingPreferences(
+          project.trackingSettings,
+          this.replayStorage.isConfigured(),
+        )),
       isDataExists,
       isErrorDataExists,
       isCaptchaDataExists,
@@ -1413,6 +1474,36 @@ export class ProjectController {
       isLocked: false,
       isAccessConfirmed,
     })
+  }
+
+  @Public()
+  @Get(':id/tracker-config')
+  @Header('Cache-Control', 'no-store')
+  async getTrackerConfig(@Param('id') id: string) {
+    if (!isValidPID(id)) {
+      throw new NotFoundException()
+    }
+    if (!(await canCacheTrackingSettings(id))) {
+      throw new ServiceUnavailableException('Tracking update in progress')
+    }
+
+    const result = await clickhouse.query({
+      query:
+        'SELECT trackingSettings FROM project WHERE id = {id:FixedString(12)} AND active = 1 LIMIT 1',
+      query_params: { id },
+      clickhouse_settings: { use_query_cache: 0 },
+    })
+    const {
+      data: [project],
+    } = await result.json<{ trackingSettings: string }>()
+    if (!project) {
+      throw new NotFoundException()
+    }
+
+    return readTrackingSettings(
+      project.trackingSettings,
+      this.replayStorage.isConfigured(),
+    )
   }
 
   @ApiOperation({ summary: 'Get project view' })

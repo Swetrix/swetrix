@@ -95,6 +95,7 @@ function setup() {
   }
   const controller = new ProjectController(
     service,
+    { isConfigured: () => false } as any,
     users as any,
     { log: jest.fn() } as any,
     actions as any,

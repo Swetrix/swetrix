@@ -9,6 +9,7 @@ import _size from 'lodash/size'
 import { Link } from '~/ui/Link'
 import {
   SlidersHorizontalIcon,
+  CodeIcon,
   ShieldIcon,
   LockIcon,
   UserCircleIcon,
@@ -66,6 +67,7 @@ import General from './tabs/General'
 import Revenue from './tabs/Revenue'
 import SessionReplays from './tabs/SessionReplays'
 import Shields from './tabs/Shields'
+import TrackingScript from './tabs/TrackingScript'
 import ProjectAlerts from './Alerts/ProjectAlertsView'
 import NotificationChannels from '~/components/NotificationChannels/NotificationChannels'
 import DeleteDataModal from './components/DeleteDataModal'
@@ -236,6 +238,7 @@ const ProjectSettings = () => {
 
   type SettingsTab =
     | 'general'
+    | 'tracking'
     | 'shields'
     | 'access'
     | 'captcha'
@@ -264,6 +267,17 @@ const ProjectSettings = () => {
             icon: SlidersHorizontalIcon,
             iconColor: 'text-blue-500',
             visible: true,
+          },
+          {
+            id: 'tracking',
+            label: t('project.settings.tabs.tracking'),
+            description: t('project.settings.tabs.trackingDesc'),
+            icon: CodeIcon,
+            iconColor: 'text-teal-500',
+            visible:
+              initialProject.isAccessConfirmed !== false &&
+              (initialProject.role === 'owner' ||
+                initialProject.role === 'admin'),
           },
           {
             id: 'access',
@@ -401,7 +415,7 @@ const ProjectSettings = () => {
           },
         ] as const satisfies readonly SettingsTabConfig<SettingsTab>[]
       ).filter((tab) => tab.visible) as SettingsTabConfig<SettingsTab>[],
-    [t, project?.role],
+    [t, project?.role, initialProject.isAccessConfirmed, initialProject.role],
   )
 
   const sessionReplayMaxRetentionDays = useMemo(() => {
@@ -919,9 +933,16 @@ const ProjectSettings = () => {
       return
     }
 
+    if (activeAutosave.current?.updates.active !== undefined) {
+      const active = initialProject.active !== false
+      lastSavedForm.current.active = active
+      setForm((prev) => ({ ...prev, active }))
+    }
     activeAutosave.current = null
 
-    if (autosaveFetcher.data.fieldErrors) {
+    if (autosaveFetcher.data.trackingSaveUnconfirmed) {
+      toast.warning(t('project.settings.tracking.unconfirmed'))
+    } else if (autosaveFetcher.data.fieldErrors) {
       setErrors(autosaveFetcher.data.fieldErrors)
       setBeenSubmitted(true)
     } else if (autosaveFetcher.data.error) {
@@ -930,7 +951,13 @@ const ProjectSettings = () => {
     if (pendingAutosave.current) {
       flushProjectAutosave()
     }
-  }, [autosaveFetcher.data, autosaveFetcher.state, flushProjectAutosave, t])
+  }, [
+    autosaveFetcher.data,
+    autosaveFetcher.state,
+    flushProjectAutosave,
+    initialProject.active,
+    t,
+  ])
 
   const handleInput = (event: React.ChangeEvent<HTMLInputElement>) => {
     const { target } = event
@@ -1057,7 +1084,21 @@ const ProjectSettings = () => {
             />
           </aside>
 
-          <section className='flex-1'>
+          <section className='min-w-0 flex-1'>
+            {activeTab === 'tracking' && activeTabConfig ? (
+              <>
+                <TabHeader
+                  icon={activeTabConfig.icon}
+                  label={activeTabConfig.label}
+                  description={activeTabConfig.description}
+                  iconColorClass={activeTabConfig.iconColor}
+                />
+                <TrackingScript
+                  key={initialProject.id}
+                  project={initialProject}
+                />
+              </>
+            ) : null}
             {['general', 'shields', 'access'].includes(activeTab) &&
             activeTabConfig ? (
               <form onSubmit={handleSubmit}>
@@ -1629,6 +1670,7 @@ const ProjectSettings = () => {
                 />
                 <DangerZone
                   isActive={Boolean(form.active)}
+                  isSavingStatus={autosaveFetcher.state !== 'idle'}
                   onToggleActive={(active) =>
                     handleFieldAutosave(
                       { active },

@@ -35,6 +35,7 @@ import {
 import { clickhouse } from '../common/integrations/clickhouse'
 import { isValidIpRange } from '../common/ip-range'
 import {
+  canCacheTrackingSettings,
   createProjectShareClickhouse,
   findProjectSharesByProjectClickhouse,
   getProjectClickhouse,
@@ -55,6 +56,21 @@ export const LEGAL_PID_CHARACTERS =
   '1234567890QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjklzxcvbnm'
 export const PID_LENGTH = 12
 
+const unconfirmedProjectUpdate = 'unconfirmed-project-update'
+
+export const markProjectTrackingMutationUnconfirmed = async (id: string) => {
+  try {
+    await redis.set(
+      getRedisProjectKey(id),
+      `${unconfirmedProjectUpdate}:${randomUUID()}`,
+      'EX',
+      redisProjectCacheTimeout,
+    )
+  } catch (reason) {
+    console.error(`Error marking project ${id} unconfirmed in redis: ${reason}`)
+  }
+}
+
 export const deleteProjectRedis = async (id: string) => {
   const key = getRedisProjectKey(id)
 
@@ -69,31 +85,39 @@ export const deleteProjectRedis = async (id: string) => {
 export class ProjectService {
   async getRedisProject(pid: string) {
     const pidKey = getRedisProjectKey(pid)
-    let project: string | Project = await redis.get(pidKey)
-
-    if (_isEmpty(project)) {
-      project = this.formatFromClickhouse(await this.getFullProject(pid))
-
-      if (_isEmpty(project))
-        throw new BadRequestException(
-          'The provided Project ID (pid) is incorrect',
-        )
-
-      await redis.set(
-        pidKey,
-        JSON.stringify(project),
-        'EX',
-        redisProjectCacheTimeout,
-      )
-    } else {
+    const cached = await redis.get(pidKey)
+    if (cached && !cached.startsWith(unconfirmedProjectUpdate)) {
       try {
-        project = JSON.parse(project)
+        return JSON.parse(cached) as ProjectWithShare
       } catch {
         throw new InternalServerErrorException('Error while processing project')
       }
     }
 
-    return project as ProjectWithShare | null
+    const cacheable = await canCacheTrackingSettings(pid)
+    const project = await this.getFullProject(pid)
+    if (!project) {
+      throw new BadRequestException(
+        'The provided Project ID (pid) is incorrect',
+      )
+    }
+    const formatted = this.formatFromClickhouse(project) as ProjectWithShare
+    if (!cacheable) return formatted
+
+    const value = JSON.stringify(formatted)
+    if (cached) {
+      await redis.eval(
+        'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("set", KEYS[1], ARGV[2], "EX", ARGV[3]) end',
+        1,
+        pidKey,
+        cached,
+        value,
+        redisProjectCacheTimeout,
+      )
+    } else {
+      await redis.set(pidKey, value, 'EX', redisProjectCacheTimeout, 'NX')
+    }
+    return formatted
   }
 
   allowedToView(
@@ -370,53 +394,32 @@ export class ProjectService {
     )
   }
 
-  formatToClickhouse(project: any) {
-    const updProject = { ...project }
-    updProject.active = Number(updProject.active)
-    updProject.public = Number(updProject.public)
-    updProject.isPasswordProtected = Number(updProject.isPasswordProtected)
-
-    if (updProject.isCaptchaProject !== undefined) {
-      updProject.isCaptchaProject = Number(updProject.isCaptchaProject)
+  formatToClickhouse(project: Partial<Project>) {
+    const updated: Record<string, unknown> = { ...project }
+    for (const field of [
+      'active',
+      'public',
+      'isPasswordProtected',
+      'isCaptchaProject',
+    ]) {
+      if (updated[field] !== undefined) updated[field] = Number(updated[field])
     }
-
-    if (!_isNull(updProject.origins)) {
-      updProject.origins = _isString(updProject.origins)
-        ? updProject.origins
-        : _join(updProject.origins, ',')
+    for (const field of [
+      'origins',
+      'ipBlacklist',
+      'ipWhitelist',
+      'countryBlacklist',
+    ]) {
+      const value = updated[field]
+      if (Array.isArray(value)) updated[field] = value.join(',')
     }
-
-    if (!_isNull(updProject.ipBlacklist)) {
-      updProject.ipBlacklist = _isString(updProject.ipBlacklist)
-        ? updProject.ipBlacklist
-        : _join(updProject.ipBlacklist, ',')
+    const { brandKeywords } = project
+    if (Array.isArray(brandKeywords)) {
+      updated.brandKeywords = brandKeywords.length
+        ? JSON.stringify(brandKeywords)
+        : null
     }
-
-    if (!_isNull(updProject.ipWhitelist)) {
-      updProject.ipWhitelist = _isString(updProject.ipWhitelist)
-        ? updProject.ipWhitelist
-        : _join(updProject.ipWhitelist, ',')
-    }
-
-    if (!_isNull(updProject.countryBlacklist)) {
-      updProject.countryBlacklist = _isString(updProject.countryBlacklist)
-        ? updProject.countryBlacklist
-        : _join(updProject.countryBlacklist, ',')
-    }
-
-    if (updProject.brandKeywords !== undefined) {
-      if (
-        updProject.brandKeywords === null ||
-        (Array.isArray(updProject.brandKeywords) &&
-          updProject.brandKeywords.length === 0)
-      ) {
-        updProject.brandKeywords = null
-      } else if (Array.isArray(updProject.brandKeywords)) {
-        updProject.brandKeywords = JSON.stringify(updProject.brandKeywords)
-      }
-    }
-
-    return updProject
+    return updated
   }
 
   formatFromClickhouse(project: any): Project {

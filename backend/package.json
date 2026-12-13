@@ -25,6 +25,7 @@
     "lint:tsc": "tsc --noEmit",
     "test:v2": "jest --config jest.v2.config.js",
     "test:idempotency": "jest --config jest.idempotency.config.js",
+    "test:managed-tracker": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.managed-tracker.config.js",
     "test:community-startup": "node --test tests/community-*.test.*",
     "find-deadcode": "ts-prune",
     "sentry:sourcemaps": "sentry-cli sourcemaps inject --org swetrix --project swetrix-api ./dist && sentry-cli sourcemaps upload --org swetrix --project swetrix-api ./dist",
@@ -129,8 +130,8 @@
   "devEngines": {
     "runtime": {
       "name": "node",
-      "onFail": "error",
-      "version": ">=22"
+      "version": ">=22",
+      "onFail": "error"
     }
   },
   "engines": {

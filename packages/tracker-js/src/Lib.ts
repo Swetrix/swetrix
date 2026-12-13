@@ -537,7 +537,7 @@ export class Lib {
 
     Object.assign(errorPayload, privateData)
 
-    this.sendRequest('error', errorPayload)
+    void this.sendRequest('error', errorPayload).catch(() => undefined)
   }
 
   async track(event: TrackEventOptions): Promise<void> {
@@ -1291,7 +1291,7 @@ export class Lib {
       data.profileId = this.options.profileId
     }
 
-    this.sendRequest('hb', data)
+    void this.sendRequest('hb', data).catch(() => undefined)
   }
 
   // Tracking path changes. If path changes -> calling this.trackPage method
@@ -1367,7 +1367,7 @@ export class Lib {
 
     Object.assign(pvPayload, privateData)
 
-    this.sendRequest('', pvPayload)
+    void this.sendRequest('', pvPayload).catch(() => undefined)
   }
 
   private canTrack(): boolean {

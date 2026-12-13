@@ -106,7 +106,18 @@ After the CNAME resolves, the status moves from `Waiting` → `Issuing` → `Liv
 <Step>
 <h3>Update your tracker code</h3>
 
-Once your domain is `Live`, replace your existing tracker tag:
+Once your domain is `Live`, copy the [managed script](/install-script) from the proxy tab to replace your existing tracker tag. The `data-api-url` attribute directs events through the proxy.
+
+```html
+<script
+  defer
+  crossorigin="anonymous"
+  src="https://swetrix.com/p/YOUR_PROJECT_ID.js"
+  data-api-url="https://t.example.com/log"
+></script>
+```
+
+Swetrix still serves the managed script and optional replay recorder. If you want to serve the script through your domain as well, use the manual tracker below.
 
 <Tabs defaultValue="script">
 <TabsList>

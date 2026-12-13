@@ -9,9 +9,18 @@ import { data, redirect, useParams } from 'react-router'
 import { serverFetch } from '~/api/api.server'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
 import type { DataWarehouseConnection } from '~/lib/models/DataExport'
-import { Project, DataImport, ProxyDomain } from '~/lib/models/Project'
+import {
+  DEFAULT_TRACKING_SETTINGS,
+  type Project,
+  type DataImport,
+  type ProxyDomain,
+} from '~/lib/models/Project'
 import { Subscriber } from '~/lib/models/Subscriber'
 import ProjectSettings from '~/pages/Project/Settings'
+import {
+  discardPendingManagedScriptLoad,
+  invalidateManagedScript,
+} from '~/utils/managed-script-cache.server'
 import { getDescription, getPreviewImage, getTitle } from '~/utils/seo'
 import { isValidAnalyticsRetentionDays } from '~/utils/validator'
 import {
@@ -77,6 +86,7 @@ export interface GscProperty {
 export interface ProjectSettingsActionData {
   success?: boolean
   intent?: string
+  trackingSaveUnconfirmed?: boolean
   error?: string
   fieldErrors?: {
     name?: string
@@ -111,6 +121,27 @@ export interface ProjectSettingsActionData {
   warehouseConnection?: DataWarehouseConnection | null
 }
 
+function handleTrackingSave(
+  id: string,
+  intent: string,
+  result: Awaited<ReturnType<typeof serverFetch>>,
+) {
+  if (
+    isSelfhosted &&
+    (result.status === 202 ||
+      result.transportError ||
+      [408, 502, 503, 504].includes(result.status))
+  ) {
+    discardPendingManagedScriptLoad(id)
+    return data<ProjectSettingsActionData>(
+      { intent, trackingSaveUnconfirmed: true },
+      { status: 202, headers: createHeadersWithCookies(result.cookies) },
+    )
+  }
+  if (!result.error) invalidateManagedScript(id)
+  return null
+}
+
 export async function action({ request, params }: ActionFunctionArgs) {
   redirectIfNotAuthenticated(request)
 
@@ -119,6 +150,47 @@ export async function action({ request, params }: ActionFunctionArgs) {
   const intent = formData.get('intent')?.toString()
 
   switch (intent) {
+    case 'update-tracking-setting': {
+      const field = formData.get('field')
+      const value = formData.get('value')
+      if (
+        !id ||
+        typeof field !== 'string' ||
+        !Object.hasOwn(DEFAULT_TRACKING_SETTINGS, field) ||
+        (value !== 'true' && value !== 'false')
+      ) {
+        return data<ProjectSettingsActionData>(
+          { intent, error: 'Invalid tracking setting' },
+          { status: 400 },
+        )
+      }
+
+      const result = await serverFetch(
+        request,
+        `project/${encodeURIComponent(id)}`,
+        {
+          method: 'PUT',
+          body: { trackingSettings: { [field]: value === 'true' } },
+        },
+      )
+      const pending = handleTrackingSave(id, intent, result)
+      if (pending) return pending
+      return data<ProjectSettingsActionData>(
+        result.error
+          ? {
+              intent,
+              error: Array.isArray(result.error)
+                ? result.error.join('. ')
+                : result.error,
+            }
+          : { intent, success: true },
+        {
+          status: result.error ? result.status || 400 : 200,
+          headers: createHeadersWithCookies(result.cookies),
+        },
+      )
+    }
+
     case 'get-data-warehouse':
     case 'save-data-warehouse':
     case 'test-data-warehouse':
@@ -200,6 +272,13 @@ export async function action({ request, params }: ActionFunctionArgs) {
     }
 
     case 'update-project': {
+      const active = formData.get('active')
+      if (active !== null && active !== 'true' && active !== 'false') {
+        return data<ProjectSettingsActionData>(
+          { intent, error: 'Invalid project status' },
+          { status: 400 },
+        )
+      }
       const name = formData.get('name')?.toString()
       const isPublic = formData.has('public')
         ? formData.get('public') === 'true'
@@ -266,6 +345,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
       }
 
       const updateData: Record<string, unknown> = {}
+      if (active !== null) updateData.active = active === 'true'
       if (name !== undefined) updateData.name = name
       if (isPublic !== undefined) updateData.public = isPublic
       if (isPasswordProtected !== undefined)
@@ -316,6 +396,11 @@ export async function action({ request, params }: ActionFunctionArgs) {
         body: updateData,
       })
 
+      if (id && active !== null) {
+        const pending = handleTrackingSave(id, intent, result)
+        if (pending) return pending
+      }
+
       if (result.error) {
         return data<ProjectSettingsActionData>(
           { intent, error: result.error as string },
@@ -341,6 +426,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
         )
       }
 
+      if (id) invalidateManagedScript(id)
       return data<ProjectSettingsActionData>(
         { intent, success: true },
         { headers: createHeadersWithCookies(result.cookies) },
