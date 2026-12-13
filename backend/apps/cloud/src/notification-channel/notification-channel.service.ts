@@ -16,7 +16,6 @@ import {
 } from './entity/notification-channel.entity'
 import { ProjectService } from '../project/project.service'
 import { OrganisationService } from '../organisation/organisation.service'
-import { OrganisationRole } from '../organisation/entity/organisation-member.entity'
 import { Organisation } from '../organisation/entity/organisation.entity'
 import { Project } from '../project/entity/project.entity'
 import { User } from '../user/entities/user.entity'
@@ -124,17 +123,8 @@ export class NotificationChannelService {
   }
 
   private async getOrgChannelsForManagedOrganisations(userId: string) {
-    const memberships = await this.organisationService.findMemberships({
-      where: {
-        user: { id: userId },
-        confirmed: true,
-        role: In([OrganisationRole.owner, OrganisationRole.admin]),
-      },
-      relations: ['organisation'],
-    })
-    const orgIds = memberships
-      .map((m) => m.organisation?.id)
-      .filter((id): id is string => !!id)
+    const orgIds =
+      await this.organisationService.getManagedOrganisationIds(userId)
     if (orgIds.length === 0) return []
     return this.findChannels({ organisation: { id: In(orgIds) } })
   }
@@ -179,15 +169,12 @@ export class NotificationChannelService {
     organisationId: string,
     userId: string,
   ): Promise<NotificationChannel[]> {
-    const memberships = await this.organisationService.findMemberships({
-      where: {
-        user: { id: userId },
-        organisation: { id: organisationId },
-        confirmed: true,
-        role: In([OrganisationRole.owner, OrganisationRole.admin]),
-      },
-    })
-    if (memberships.length === 0) {
+    if (
+      !(await this.organisationService.canManageOrganisation(
+        organisationId,
+        userId,
+      ))
+    ) {
       throw new ForbiddenException(
         'You are not allowed to manage this organisation',
       )
@@ -230,15 +217,12 @@ export class NotificationChannelService {
       return
     }
     if (channel.organisation) {
-      const memberships = await this.organisationService.findMemberships({
-        where: {
-          user: { id: userId },
-          organisation: { id: channel.organisation.id },
-          confirmed: true,
-          role: In([OrganisationRole.owner, OrganisationRole.admin]),
-        },
-      })
-      if (memberships.length === 0) {
+      if (
+        !(await this.organisationService.canManageOrganisation(
+          channel.organisation.id,
+          userId,
+        ))
+      ) {
         throw new ForbiddenException('Not allowed to manage this channel')
       }
       return

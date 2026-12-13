@@ -4,17 +4,27 @@ import {
   FindManyOptions,
   FindOneOptions,
   FindOptionsWhere,
+  In,
   Repository,
 } from 'typeorm'
 import { find as _find } from 'lodash'
 
 import { Organisation } from './entity/organisation.entity'
+import { OrganisationTwoFactorPolicyChange } from './entity/organisation-two-factor-policy-change.entity'
+import {
+  assertOrganisationTwoFactorAccess,
+  OrganisationTwoFactorRequiredException,
+} from './organisation-access'
 import {
   OrganisationMember,
   OrganisationRole,
 } from './entity/organisation-member.entity'
 import { Pagination, PaginationOptionsInterface } from '../common/pagination'
 import { getRedisProjectKey, redis } from '../common/constants'
+
+interface ManagementOptions {
+  ownerOnly?: boolean
+}
 
 @Injectable()
 export class OrganisationService {
@@ -30,8 +40,64 @@ export class OrganisationService {
     return this.organisationRepository.save(org)
   }
 
-  async update(id: string, data: Partial<Organisation>) {
-    return this.organisationRepository.update(id, data)
+  async updateSettings(
+    id: string,
+    changes: Partial<
+      Pick<Organisation, 'name' | 'requireTwoFactorAuthentication'>
+    >,
+    userId: string,
+  ) {
+    if (!id || !userId) throw new ForbiddenException()
+    return this.organisationRepository.manager.transaction(async (manager) => {
+      const membership = await manager.findOne(OrganisationMember, {
+        ...this.managerMembershipOptions(userId, id),
+        lock: { mode: 'pessimistic_write' },
+      })
+      if (!membership) {
+        throw new ForbiddenException(
+          'You do not have permission to manage this organisation',
+        )
+      }
+      const required = changes.requireTwoFactorAuthentication
+      this.checkManagerTwoFactor(membership, required !== undefined)
+
+      if (
+        required !== undefined &&
+        required !== membership.organisation.requireTwoFactorAuthentication
+      ) {
+        await manager.insert(OrganisationTwoFactorPolicyChange, {
+          organisation: { id },
+          actor: { id: userId },
+          required,
+        })
+      }
+      await manager.update(Organisation, id, changes)
+      return manager.findOneByOrFail(Organisation, { id })
+    })
+  }
+
+  async getTwoFactorPolicyChanges(organisationId: string) {
+    const changes = await this.organisationRepository.manager.find(
+      OrganisationTwoFactorPolicyChange,
+      {
+        where: { organisation: { id: organisationId } },
+        select: {
+          id: true,
+          required: true,
+          created: true,
+          actor: { email: true },
+        },
+        relations: { actor: true },
+        order: { id: 'DESC' },
+        take: 10,
+      },
+    )
+    return changes.map(({ id, required, created, actor }) => ({
+      id: String(id),
+      required,
+      created,
+      actorEmail: actor?.email ?? null,
+    }))
   }
 
   async findOne(options: FindOneOptions<Organisation>) {
@@ -112,45 +178,90 @@ export class OrganisationService {
     )
 
     if (
-      !membership ||
-      !membership.confirmed ||
-      membership.role === OrganisationRole.viewer
+      !membership?.confirmed ||
+      ![OrganisationRole.owner, OrganisationRole.admin].includes(
+        membership.role,
+      )
     ) {
       throw new ForbiddenException(
         'You do not have permission to manage this organisation',
       )
     }
+    assertOrganisationTwoFactorAccess(organisation, userId)
   }
 
-  async canManageOrganisation(organisationId: string, userId: string) {
-    const organisation = await this.findOne({
-      where: { id: organisationId },
-      relations: ['members', 'members.user'],
-    })
-
-    if (!organisation) {
-      return false
-    }
-
-    try {
-      this.validateManageAccess(organisation, userId)
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  async isOrganisationOwner(organisationId: string, userId: string) {
-    const ownerMembership = await this.findOneMembership({
+  private managerMembershipOptions(
+    userId: string,
+    organisationId?: string,
+    ownerOnly = false,
+  ): FindOneOptions<OrganisationMember> {
+    return {
       where: {
-        organisation: { id: organisationId },
-        role: OrganisationRole.owner,
-        user: { id: userId },
         confirmed: true,
+        role: ownerOnly
+          ? OrganisationRole.owner
+          : In([OrganisationRole.owner, OrganisationRole.admin]),
+        user: { id: userId },
+        ...(organisationId && { organisation: { id: organisationId } }),
       },
-    })
+      relations: ['organisation', 'user'],
+      select: {
+        id: true,
+        organisation: {
+          id: true,
+          name: true,
+          requireTwoFactorAuthentication: true,
+        },
+        user: { isTwoFactorAuthenticationEnabled: true },
+      },
+    }
+  }
 
-    return !!ownerMembership
+  async getManagedOrganisationIds(userId: string) {
+    if (!userId) return []
+    const memberships = await this.findMemberships(
+      this.managerMembershipOptions(userId),
+    )
+    return memberships
+      .filter(
+        ({ organisation, user }) =>
+          organisation &&
+          (!organisation.requireTwoFactorAuthentication ||
+            user.isTwoFactorAuthenticationEnabled),
+      )
+      .map(({ organisation }) => organisation.id)
+  }
+
+  async canManageOrganisation(
+    organisationId: string,
+    userId: string,
+    { ownerOnly }: ManagementOptions = {},
+  ) {
+    if (!organisationId || !userId) return false
+    const membership = await this.findOneMembership(
+      this.managerMembershipOptions(userId, organisationId, ownerOnly),
+    )
+    if (!membership) return false
+    this.checkManagerTwoFactor(membership)
+    return true
+  }
+
+  private checkManagerTwoFactor(
+    membership: OrganisationMember,
+    requireTwoFactor = false,
+  ) {
+    if (
+      (requireTwoFactor ||
+        membership.organisation.requireTwoFactorAuthentication) &&
+      !membership.user.isTwoFactorAuthenticationEnabled
+    ) {
+      throw new OrganisationTwoFactorRequiredException(
+        membership.organisation.name,
+        requireTwoFactor
+          ? 'Enable two-factor authentication on your account before changing this setting.'
+          : undefined,
+      )
+    }
   }
 
   async getOrganisationOwner(organisationId: string) {
@@ -189,6 +300,7 @@ export class OrganisationService {
       .select([
         'organisation.id',
         'organisation.name',
+        'organisation.requireTwoFactorAuthentication',
         'members.id',
         'members.role',
         'members.confirmed',

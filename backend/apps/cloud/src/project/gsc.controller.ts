@@ -58,8 +58,6 @@ export class GSCController {
   @Post(':pid/connect')
   @Auth()
   async connect(@Param('pid') pid: string, @CurrentUserId() uid: string) {
-    const project = await this.projectService.getRedisProject(pid)
-    this.projectService.allowedToManage(project, uid)
     return this.gscService.generateConnectURL(uid, pid)
   }
 
@@ -67,7 +65,7 @@ export class GSCController {
   @Get(':pid/status')
   @Auth()
   async status(@Param('pid') pid: string, @CurrentUserId() uid: string) {
-    const project = await this.projectService.getRedisProject(pid)
+    const project = await this.projectService.getProjectForAccess(pid, uid)
     this.projectService.allowedToManage(project, uid)
     return this.gscService.getStatus(pid)
   }
@@ -76,7 +74,7 @@ export class GSCController {
   @Get(':pid/properties')
   @Auth()
   async properties(@Param('pid') pid: string, @CurrentUserId() uid: string) {
-    const project = await this.projectService.getRedisProject(pid)
+    const project = await this.projectService.getProjectForAccess(pid, uid)
     this.projectService.allowedToManage(project, uid)
     return this.gscService.listSites(pid)
   }
@@ -89,7 +87,7 @@ export class GSCController {
     @CurrentUserId() uid: string,
     @Body() body: { propertyUri: string },
   ) {
-    const project = await this.projectService.getRedisProject(pid)
+    const project = await this.projectService.getProjectForAccess(pid, uid)
     this.projectService.allowedToManage(project, uid)
     await this.gscService.setProperty(pid, body?.propertyUri)
     return {}
@@ -107,7 +105,7 @@ export class GSCController {
   ) {
     const ip = getIPFromHeaders(headers) || requestIp || ''
 
-    const project = await this.projectService.getRedisProject(pid)
+    const project = await this.projectService.getProjectForAccess(pid, uid)
     this.projectService.allowedToManage(project, uid)
     await this.gscService.disconnect(pid)
 

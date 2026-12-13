@@ -1005,7 +1005,18 @@
     "new": "New organisation",
     "name": "Organisation name",
     "nameHint": "Shown to members. You can change it later.",
+    "addedOn": "Added",
+    "twoFactor": "2FA",
+    "twoFactorEnabled": "Enabled",
+    "twoFactorOff": "Not enabled",
     "settings": {
+      "requireTwoFactor": "Require two-factor authentication",
+      "requireTwoFactorHint": "Members must enable 2FA to open this organisation’s project analytics and settings. They can still see locked projects on their dashboard.",
+      "enableTwoFactorFirst": "Enable 2FA on your account to change this setting",
+      "recentTwoFactorChanges": "Recent 2FA policy changes",
+      "twoFactorRequiredBy": "{{actor}} made 2FA required",
+      "twoFactorOptionalBy": "{{actor}} made 2FA optional",
+      "deletedAccount": "A deleted account",
       "tabs": {
         "general": "General",
         "generalDesc": "Update the organisation name and basic settings.",
@@ -1061,6 +1072,10 @@
   },
   "dashboard": {
     "security": "Security",
+    "twoFactorRequired": "Two-factor authentication required",
+    "twoFactorOrganisations": "Enable two-factor authentication on your account to access projects belonging to {{organisations}}.",
+    "twoFactorProjectHint": "{{organisation}} requires two-factor authentication to open this project.",
+    "twoFactorProjectSetup": "Enable two-factor authentication to open {{project}}",
     "gridView": "Grid view",
     "listView": "List view",
     "sortAlphaAsc": "A to Z",
@@ -2389,6 +2404,7 @@
       "deleteShort": "Permanently delete the project, settings, and all data.",
       "organisation": "Organisation",
       "organisationHint": "Link this project to an organisation to give its members view access. Organisation administrators can manage project settings, while the project owners remain responsible for billing.",
+      "organisationUnavailable": "The selected organisation is no longer available. Choose another option to continue.",
       "shields": "Shields",
       "blockedTraffic": "Blocked traffic",
       "blockedTrafficHint": "Insights into the bot requests we filtered out before they reached your dashboard.",
@@ -3374,6 +3390,7 @@
         "alerts": "Alerts & notifications",
         "openSource": "Open source",
         "twoFactor": "Two-factor authentication",
+        "enforceTwoFactor": "Enforce organisation-wide 2FA",
         "gdprCompliant": "GDPR & privacy compliant",
         "apiRateLimits": "API rate limits",
         "dedicatedAccountManager": "Dedicated account manager"
@@ -3399,7 +3416,8 @@
         "revenue": "Attribute revenue to visitors and campaigns via Stripe, Paddle, or the API — with AOV, MRR, and refunds right inside your analytics dashboard.",
         "alerts": "Get notified the moment a metric crosses a threshold — via email, Telegram, Discord, Slack, webhook, or browser push.",
         "openSource": "Swetrix is fully open-source and self-hostable — audit the code or run it on your own infrastructure.",
-        "twoFactor": "Protect your account with TOTP-based two-factor authentication."
+        "twoFactor": "Protect your account with TOTP-based two-factor authentication.",
+        "enforceTwoFactor": "Require members to enable two-factor authentication before accessing organisation projects."
       }
     },
     "adv": "Try Swetrix on your website for 14 days - completely free of charge. A payment method is required, but you can cancel anytime before the trial ends.",

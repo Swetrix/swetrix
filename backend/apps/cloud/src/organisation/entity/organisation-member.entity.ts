@@ -1,6 +1,7 @@
 import {
   Entity,
   Column,
+  Index,
   ManyToOne,
   BeforeUpdate,
   PrimaryGeneratedColumn,
@@ -17,6 +18,7 @@ export enum OrganisationRole {
 }
 
 @Entity()
+@Index('IDX_organisation_member_user_org', ['user', 'organisation'])
 export class OrganisationMember {
   @PrimaryGeneratedColumn('uuid')
   id: string

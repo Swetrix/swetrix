@@ -210,6 +210,8 @@ curl 'https://api.swetrix.com/v1/project/directory?search=bakery&take=5' \
 
 List projects with dashboard data, including saved funnels. Scoped keys need both `projects:read` and `funnels:read`.
 
+When an organisation requires 2FA and the authenticated member has not enabled it, the list includes the project name, its organisation, and `isTwoFactorAuthenticationRequired: true`. The entry omits analytics and project settings.
+
 ```bash title="Request"
 curl -i -X GET https://api.swetrix.com/v1/project \
   -H "X-Api-Key: ${SWETRIX_API_KEY}"
@@ -218,6 +220,8 @@ curl -i -X GET https://api.swetrix.com/v1/project \
 ### GET /v1/project/:id
 
 Read the full dashboard details for a project. Scoped keys need both `projects:read` and `funnels:read`. Use `GET /v1/project/directory?id=PROJECT_ID` for basic project information.
+
+A member who needs to enroll in 2FA receives HTTP 403 with `code: "ORGANISATION_2FA_REQUIRED"` and `organisationName`. After the member enables 2FA, their existing role and API key scopes apply.
 
 ```bash title="Request"
 curl -i -X GET https://api.swetrix.com/v1/project/WvZCYTrOPzSK \
@@ -527,7 +531,7 @@ curl -i -X GET https://api.swetrix.com/v1/organisation \
 
 ### GET /v1/organisation/:orgId
 
-Get details of a specific organisation.
+Get an organisation’s settings as an owner or admin. The response includes `requireTwoFactorAuthentication`, the enrollment status of confirmed members in `members[].user.isTwoFactorAuthenticationEnabled`, and the ten latest changes in `twoFactorPolicyChanges`. Each change records the new requirement, timestamp, and actor’s email when the account still exists.
 
 ```bash title="Request"
 curl -i -X GET https://api.swetrix.com/v1/organisation/ORG_ID \
@@ -547,13 +551,13 @@ curl -i -X POST https://api.swetrix.com/v1/organisation \
 
 ### PATCH /v1/organisation/:orgId
 
-Update an organisation.
+Owners and admins can update the `name`, `requireTwoFactorAuthentication`, or both. To change the 2FA requirement, the caller must have 2FA enabled on their own account. The requirement defaults to `false`.
 
 ```bash title="Request"
 curl -i -X PATCH https://api.swetrix.com/v1/organisation/ORG_ID \
   -H "X-Api-Key: ${SWETRIX_API_KEY}" \
   -H "Content-Type: application/json" \
-  -d '{"name": "My Updated Organisation"}'
+  -d '{"requireTwoFactorAuthentication": true}'
 ```
 
 ### DELETE /v1/organisation/:orgId

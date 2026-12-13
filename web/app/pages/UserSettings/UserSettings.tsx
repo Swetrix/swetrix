@@ -230,17 +230,19 @@ const SESSION_REPLAY_ADDON_QUANTITY_OPTIONS = Array.from(
 )
 
 interface SettingsSectionProps {
+  id?: string
   title?: string
   description?: string
   children: React.ReactNode
 }
 
 const SettingsSection = ({
+  id,
   title,
   description,
   children,
 }: SettingsSectionProps) => (
-  <section className='[&+&]:mt-8'>
+  <section id={id} className='scroll-mt-20 [&+&]:mt-8'>
     {title && (
       <Text as='h3' size='lg' weight='bold'>
         {title}
@@ -1942,6 +1944,7 @@ const UserSettings = () => {
                 </SettingsSection>
 
                 <SettingsSection
+                  id='two-factor-authentication'
                   title={t('profileSettings.2fa')}
                   description={t('profileSettings.2faSectionDesc')}
                 >

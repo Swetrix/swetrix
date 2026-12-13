@@ -39,6 +39,7 @@ import { Text } from '~/ui/Text'
 import routes from '~/utils/routes'
 
 import NotificationChannels from '~/components/NotificationChannels/NotificationChannels'
+import { TwoFactorRequiredPage } from '~/components/TwoFactorRequiredNotice'
 
 import SettingsSidebar, {
   SettingsTabConfig,
@@ -46,6 +47,7 @@ import SettingsSidebar, {
 } from '../../Project/Settings/SettingsSidebar'
 import People from './People'
 import { Projects } from './Projects'
+import TwoFactorPolicy from './TwoFactorPolicy'
 
 const MAX_NAME_LENGTH = 50
 const AUTOSAVE_DEBOUNCE_MS = 700
@@ -524,6 +526,12 @@ const OrganisationSettings = () => {
 
   const title = `${t('project.settings.settings')} ${form.name}`
 
+  if (loaderData?.twoFactorRequiredBy) {
+    return (
+      <TwoFactorRequiredPage organisation={loaderData.twoFactorRequiredBy} />
+    )
+  }
+
   if (error) {
     return (
       <StatusPage
@@ -602,26 +610,29 @@ const OrganisationSettings = () => {
               storageKey='organisation-settings-sidebar-groups'
             />
           </aside>
-          <section className='flex-1'>
+          <section className='min-w-0 flex-1'>
             {activeTab === 'general' && activeTabConfig ? (
-              <form onSubmit={handleSubmit}>
-                <TabHeader
-                  icon={activeTabConfig.icon}
-                  label={activeTabConfig.label}
-                  description={activeTabConfig.description}
-                  iconColorClass={activeTabConfig.iconColor}
-                />
-                <Input
-                  name='name'
-                  label={t('organisations.name')}
-                  hint={t('organisations.nameHint')}
-                  value={form.name}
-                  className='mt-2'
-                  onChange={handleInput}
-                  onBlur={handleInputBlur}
-                  error={beenSubmitted ? errors.name : null}
-                />
-              </form>
+              <>
+                <form onSubmit={handleSubmit}>
+                  <TabHeader
+                    icon={activeTabConfig.icon}
+                    label={activeTabConfig.label}
+                    description={activeTabConfig.description}
+                    iconColorClass={activeTabConfig.iconColor}
+                  />
+                  <Input
+                    name='name'
+                    label={t('organisations.name')}
+                    hint={t('organisations.nameHint')}
+                    value={form.name}
+                    className='mt-2'
+                    onChange={handleInput}
+                    onBlur={handleInputBlur}
+                    error={beenSubmitted ? errors.name : null}
+                  />
+                </form>
+                <TwoFactorPolicy organisation={organisation} />
+              </>
             ) : null}
             {activeTab === 'people' && activeTabConfig ? (
               <>

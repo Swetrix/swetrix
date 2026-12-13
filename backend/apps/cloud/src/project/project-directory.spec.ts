@@ -20,6 +20,8 @@ import { API_KEY_ACCESS } from '../api-key/api-key.types'
 import type { ApiKeyPrincipal } from '../api-key/api-key.types'
 import { ProjectController } from './project.controller'
 import { ProjectService } from './project.service'
+import type { Project } from './entity/project.entity'
+import { OrganisationTwoFactorRequiredException } from '../organisation/organisation-access'
 
 const key: ApiKeyPrincipal = {
   id: 'key',
@@ -161,7 +163,10 @@ it('keeps all-project scoped keys owner-only and returns an empty page for an em
   expect(query.where).toHaveBeenLastCalledWith('project.adminId = :userId', {
     userId: 'owner',
   })
-  expect(query.andWhere).not.toHaveBeenCalled()
+  expect(query.andWhere).toHaveBeenCalledTimes(1)
+  expect(query.andWhere).toHaveBeenCalledWith(
+    expect.stringContaining('requireTwoFactorAuthentication'),
+  )
 })
 
 it.each([undefined, { ...key, unrestricted: true }])(
@@ -176,3 +181,111 @@ it.each([undefined, { ...key, unrestricted: true }])(
     expect(predicate).not.toContain('project.public')
   },
 )
+
+function protectedProject(): Project {
+  return {
+    id: 'project00001',
+    name: 'Org site',
+    public: true,
+    isArchived: false,
+    isPasswordProtected: true,
+    passwordHash: 'password-hash',
+    stripeApiKeyEnc: 'encrypted-key',
+    admin: { id: 'member' },
+    share: [{ confirmed: true, role: 'admin', user: { id: 'member' } }],
+    organisation: {
+      id: 'org',
+      name: 'My team',
+      requireTwoFactorAuthentication: true,
+      members: [
+        {
+          confirmed: true,
+          role: 'owner',
+          user: { id: 'member', isTwoFactorAuthenticationEnabled: false },
+        },
+      ],
+    },
+  } as Project
+}
+
+it('enforces the organisation requirement before public, password, owner and share access', () => {
+  const { service } = setup()
+  const project = protectedProject()
+  expect(() => service.allowedToView(project, 'member', 'password')).toThrow(
+    OrganisationTwoFactorRequiredException,
+  )
+  expect(() => service.allowedToManage(project, 'member')).toThrow(
+    OrganisationTwoFactorRequiredException,
+  )
+  expect(() => service.allowedToView(project, null)).not.toThrow()
+  project.organisation.members[0].user.isTwoFactorAuthenticationEnabled = true
+  expect(() => service.allowedToManage(project, 'member')).not.toThrow()
+  project.organisation.members[0].user.isTwoFactorAuthenticationEnabled = false
+  project.organisation.requireTwoFactorAuthentication = false
+  expect(() => service.allowedToView(project, 'member')).not.toThrow()
+})
+
+it('returns the organisation denial from password-protected project details', async () => {
+  const project = protectedProject()
+  const { service } = setup()
+  service.getFullProject = jest.fn().mockResolvedValue(project)
+  const controller: ProjectController = Object.assign(
+    Object.create(ProjectController.prototype),
+    {
+      projectService: service,
+      logger: { log: jest.fn() },
+    },
+  )
+  await expect(
+    controller.getOne(project.id, 'member', {}),
+  ).rejects.toMatchObject({
+    response: {
+      statusCode: 403,
+      code: 'ORGANISATION_2FA_REQUIRED',
+      organisationName: 'My team',
+    },
+  })
+  project.public = false
+  await expect(controller.getOne(project.id, null, {})).resolves.toEqual({
+    id: project.id,
+    isPasswordProtected: true,
+  })
+})
+
+it('retains locked rows and skips their analytics and settings in the dashboard response', async () => {
+  const project = protectedProject()
+  const personal = { ...project, id: 'project00002', organisation: null }
+  const { service } = setup()
+  service.getPIDsWhereAnalyticsDataExists = jest
+    .fn()
+    .mockResolvedValue([personal.id])
+  service.getPIDsWhereErrorsDataExists = jest.fn().mockResolvedValue([])
+  service.getPinnedProjectIds = jest.fn().mockResolvedValue([project.id])
+  const listing = await service.processDefaultResults(
+    { results: [project, personal], page_total: 2, total: 2 },
+    'member',
+  )
+  expect(listing.results[0]).toEqual({
+    id: project.id,
+    name: 'Org site',
+    isArchived: false,
+    isAccessConfirmed: true,
+    isPinned: true,
+    isTwoFactorAuthenticationRequired: true,
+    organisationId: 'org',
+    organisationName: 'My team',
+    role: 'owner',
+  })
+  expect(listing.results[1]).toMatchObject({
+    isTwoFactorAuthenticationRequired: false,
+    isDataExists: true,
+  })
+  expect(listing.results[1]).not.toHaveProperty('stripeApiKeyEnc')
+  expect(listing.results[1]).not.toHaveProperty('passwordHash')
+  expect(service.getPIDsWhereAnalyticsDataExists).toHaveBeenCalledWith([
+    personal.id,
+  ])
+  expect(service.getPIDsWhereErrorsDataExists).toHaveBeenCalledWith([
+    personal.id,
+  ])
+})

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import {
   data,
   redirect,
+  useLoaderData,
   type ActionFunctionArgs,
   type LinksFunction,
   type LoaderFunctionArgs,
@@ -20,8 +21,10 @@ import {
   type FeatureFlagsResponse,
   type GoalsResponse,
 } from '~/api/api.server'
+import { TwoFactorRequiredPage } from '~/components/TwoFactorRequiredNotice'
 import { parseFiltersFromUrl } from '~/utils/analyticsUrl'
 import { useRequiredParams } from '~/hooks/useRequiredParams'
+import { useProjectAccessRevalidation } from '~/hooks/useProjectAccessRevalidation'
 import {
   DEFAULT_TIMEZONE,
   PROJECT_TABS,
@@ -317,6 +320,9 @@ export const meta: MetaFunction<typeof loader> = ({
 }) => {
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const { t } = useTranslation('common')
+  if (data?.twoFactorRequiredBy) {
+    return getTitle(t('dashboard.twoFactorRequired'))
+  }
   const { pathname } = location
   const pid = data?.project?.id || _split(pathname, '/')[2]
   const previewURL = getProjectOgImageUrl(pid)
@@ -369,6 +375,7 @@ export const meta: MetaFunction<typeof loader> = ({
 export interface ProjectLoaderData {
   project: Project | null
   isPasswordRequired: boolean
+  twoFactorRequiredBy?: string
   error?: string
   replaysData?: Promise<SessionReplaysResponse | null>
   featureFlagsData?: Promise<FeatureFlagsResponse | null>
@@ -388,7 +395,7 @@ export function shouldRevalidate({
   formAction,
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
-  if (formAction) {
+  if (formAction || currentUrl.href === nextUrl.href) {
     return defaultShouldRevalidate
   }
 
@@ -442,6 +449,16 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
   })
 
   if (result.error || !result.data) {
+    if (result.twoFactorRequiredBy) {
+      return data<ProjectLoaderData>(
+        {
+          project: null,
+          isPasswordRequired: false,
+          twoFactorRequiredBy: result.twoFactorRequiredBy,
+        },
+        { status: 403, headers: createHeadersWithCookies(result.cookies) },
+      )
+    }
     if (result.status === 404 || result.status === 403) {
       return redirect('/dashboard')
     }
@@ -2452,9 +2469,15 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
 export default function Index() {
   const { id } = useRequiredParams<{ id: string }>()
+  const { twoFactorRequiredBy } = useLoaderData<ProjectLoaderData>()
+  useProjectAccessRevalidation(id)
+
+  if (twoFactorRequiredBy) {
+    return <TwoFactorRequiredPage organisation={twoFactorRequiredBy} />
+  }
 
   return (
-    <CurrentProjectProvider id={id}>
+    <CurrentProjectProvider key={id} id={id}>
       <ViewProject />
     </CurrentProjectProvider>
   )

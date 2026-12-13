@@ -51,6 +51,8 @@ const serializeParams = (params: V2QueryParams): string => {
 }
 
 const V2_PID_REGEX = /^projects\/([^/]+)/
+export const PROJECT_TWO_FACTOR_REQUIRED_EVENT =
+  'swetrix:project-two-factor-required'
 
 export async function fetchV2<T>(
   path: string,
@@ -81,6 +83,16 @@ export async function fetchV2<T>(
   }
 
   if (!response.ok) {
+    if (
+      response.status === 403 &&
+      pid &&
+      body?.twoFactorRequiredBy &&
+      typeof window !== 'undefined'
+    ) {
+      window.dispatchEvent(
+        new CustomEvent(PROJECT_TWO_FACTOR_REQUIRED_EVENT, { detail: pid }),
+      )
+    }
     const message =
       (Array.isArray(body?.message)
         ? body.message.join('; ')

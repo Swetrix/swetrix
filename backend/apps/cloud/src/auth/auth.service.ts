@@ -301,6 +301,14 @@ export class AuthService {
         user: { id: userId },
       },
       relations: ['project'],
+      select: {
+        id: true,
+        role: true,
+        confirmed: true,
+        created: true,
+        updated: true,
+        project: { id: true, name: true },
+      },
     })
   }
 

@@ -61,6 +61,7 @@ interface ServerFetchOptions {
 interface ServerFetchResult<T> {
   data: T | null
   error: string | string[] | null
+  twoFactorRequiredBy?: string
   status: number
   /** New cookies to set (e.g., after token refresh) */
   cookies: string[]
@@ -123,7 +124,13 @@ export async function serverFetch<T = unknown>(
       timeoutMs,
     )
 
-    if ((response.status === 401 || response.status === 403) && !skipAuth) {
+    const forbiddenError =
+      response.status === 403 ? await parseErrorResponse(response) : undefined
+    if (
+      !skipAuth &&
+      (response.status === 401 ||
+        (forbiddenError && !forbiddenError.twoFactorRequiredBy))
+    ) {
       const refreshResult = await tryRefreshToken(request)
 
       if (refreshResult.success && refreshResult.tokens) {
@@ -163,7 +170,7 @@ export async function serverFetch<T = unknown>(
         const errorData = await parseErrorResponse(retryResponse)
         return {
           data: null,
-          error: errorData,
+          ...errorData,
           status: retryResponse.status,
           cookies: refreshResult.cookies,
         }
@@ -178,10 +185,10 @@ export async function serverFetch<T = unknown>(
     }
 
     if (!response.ok) {
-      const errorData = await parseErrorResponse(response)
+      const errorData = forbiddenError ?? (await parseErrorResponse(response))
       return {
         data: null,
-        error: errorData,
+        ...errorData,
         status: response.status,
         cookies: [],
       }
@@ -268,6 +275,12 @@ export async function streamingServerFetch(
 
   // If 401/403, try to refresh the token and retry
   if ((response.status === 401 || response.status === 403) && !skipAuth) {
+    if (
+      response.status === 403 &&
+      (await parseErrorResponse(response.clone())).twoFactorRequiredBy
+    ) {
+      return response
+    }
     const refreshResult = await tryRefreshToken(request)
 
     if (refreshResult.success && refreshResult.tokens) {
@@ -346,27 +359,26 @@ async function tryRefreshToken(
 
 async function parseErrorResponse(
   response: Response,
-): Promise<string | string[]> {
+): Promise<{ error: string | string[]; twoFactorRequiredBy?: string }> {
   try {
     const contentType = response.headers.get('content-type')
     if (!contentType?.includes('application/json')) {
-      return response.statusText || 'Request failed'
+      return { error: response.statusText || 'Request failed' }
     }
 
     const data = await response.json()
 
-    // Handle various error response formats
-    if (data.message) {
-      return data.message
+    const error = data.message || data.error || 'Request failed'
+    if (
+      response.status === 403 &&
+      data.code === 'ORGANISATION_2FA_REQUIRED' &&
+      typeof data.organisationName === 'string'
+    ) {
+      return { error, twoFactorRequiredBy: data.organisationName }
     }
-
-    if (data.error) {
-      return data.error
-    }
-
-    return 'Request failed'
+    return { error }
   } catch {
-    return response.statusText || 'Request failed'
+    return { error: response.statusText || 'Request failed' }
   }
 }
 

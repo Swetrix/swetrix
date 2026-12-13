@@ -28,12 +28,14 @@ import {
 } from 'react-router'
 import { toast } from 'sonner'
 
+import TwoFactorRequiredNotice from '~/components/TwoFactorRequiredNotice'
 import {
   useLiveVisitorsProxy,
   useOverallStatsProxy,
 } from '~/hooks/useAnalyticsProxy'
 import useBreakpoint from '~/hooks/useBreakpoint'
 import useDebounce from '~/hooks/useDebounce'
+import { useProjectAccessRevalidation } from '~/hooks/useProjectAccessRevalidation'
 import { isSelfhosted, LIVE_VISITORS_UPDATE_INTERVAL } from '~/lib/constants'
 import { Overall } from '~/lib/models/Project'
 import { useAuth } from '~/providers/AuthProvider'
@@ -50,6 +52,7 @@ import { setCookie } from '~/utils/cookie'
 import { isValidHttpUrl } from '~/utils/url'
 
 import { AddProject } from './AddProject'
+import LockedProjectCard from './LockedProjectCard'
 import { NoProjects } from './NoProjects'
 import { PeriodSelector } from './PeriodSelector'
 import { ProjectCard } from './ProjectCard'
@@ -100,6 +103,7 @@ const Dashboard = () => {
   const revalidator = useRevalidator()
   const [searchParams, setSearchParams] = useSearchParams()
   const fetcher = useFetcher<DashboardActionData>()
+  useProjectAccessRevalidation()
 
   const { user } = useAuth()
 
@@ -115,6 +119,13 @@ const Dashboard = () => {
     [loaderData.projects?.results],
   )
   const paginationTotal = loaderData.projects?.total || 0
+  const accessibleProjectIds = useMemo(
+    () =>
+      projects
+        .filter((p) => !p.isTwoFactorAuthenticationRequired)
+        .map((p) => p.id),
+    [projects],
+  )
 
   const page = useMemo(() => {
     const pageParam = searchParams.get('page')
@@ -172,19 +183,19 @@ const Dashboard = () => {
         id: undefined as string | undefined,
         name: t('common.notSet'),
       },
-      ...(user?.organisationMemberships || [])
-        .filter(
-          (om) => om.confirmed && (om.role === 'admin' || om.role === 'owner'),
-        )
-        .map((om) => om.organisation),
+      ...loaderData.manageableOrganisations,
     ],
-    [user?.organisationMemberships, t],
+    [loaderData.manageableOrganisations, t],
   )
 
-  const selectedNewProjectOrganisation = useMemo(
+  const matchedOrganisation = useMemo(
     () => organisations.find((org) => org.id === newProjectForm.organisationId),
     [organisations, newProjectForm.organisationId],
   )
+  const organisationSelection = matchedOrganisation ?? {
+    id: newProjectForm.organisationId,
+    name: t('common.select'),
+  }
 
   const pageAmount = Math.ceil(paginationTotal / pageSize)
 
@@ -317,6 +328,10 @@ const Dashboard = () => {
   const isNewProjectLoading = fetcher.state === 'submitting'
 
   const onCreateProject = () => {
+    if (!matchedOrganisation) {
+      return
+    }
+
     const errors = getNewProjectErrors(newProjectForm)
 
     setNewProject((current) => ({
@@ -329,11 +344,7 @@ const Dashboard = () => {
       return
     }
 
-    if (
-      !isSelfhosted &&
-      user?.planCode === 'none' &&
-      !newProjectForm.organisationId
-    ) {
+    if (!isSelfhosted && user?.planCode === 'none' && !matchedOrganisation.id) {
       toast.error(t('project.settings.subscriptionRequired'))
       return
     }
@@ -344,8 +355,8 @@ const Dashboard = () => {
     if (newProjectForm.websiteUrl.trim()) {
       formData.set('websiteUrl', newProjectForm.websiteUrl.trim())
     }
-    if (newProjectForm.organisationId) {
-      formData.set('organisationId', newProjectForm.organisationId)
+    if (matchedOrganisation.id) {
+      formData.set('organisationId', matchedOrganisation.id)
     }
     fetcher.submit(formData, { method: 'post' })
   }
@@ -375,11 +386,10 @@ const Dashboard = () => {
   // Set up interval for live visitors
   useEffect(() => {
     const updateLiveVisitors = async () => {
-      if (!projects.length) return
+      if (!accessibleProjectIds.length) return
 
       try {
-        const projectIds = projects.map((p) => p.id)
-        const stats = await fetchLiveVisitors(projectIds)
+        const stats = await fetchLiveVisitors(accessibleProjectIds)
         if (stats) {
           setLiveStats(stats)
         }
@@ -396,16 +406,15 @@ const Dashboard = () => {
     )
 
     return () => clearInterval(interval)
-  }, [projects, fetchLiveVisitors]) // Reset interval when projects change
+  }, [accessibleProjectIds, fetchLiveVisitors])
 
   // Fetch overall stats when projects or period changes
   useEffect(() => {
     const updateOverallStats = async () => {
-      if (!projects.length) return
+      if (!accessibleProjectIds.length) return
 
       try {
-        const projectIds = projects.map((p) => p.id)
-        const stats = await fetchOverallStats(projectIds, {
+        const stats = await fetchOverallStats(accessibleProjectIds, {
           period: activePeriod,
           timezone: user?.timezone || 'UTC',
         })
@@ -418,7 +427,7 @@ const Dashboard = () => {
     }
 
     updateOverallStats()
-  }, [projects, activePeriod, user?.timezone, fetchOverallStats])
+  }, [accessibleProjectIds, activePeriod, user?.timezone, fetchOverallStats])
 
   const onSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(e.target.value)
@@ -539,6 +548,13 @@ const Dashboard = () => {
               </div>
             ) : null}
             {isLoading && !_isEmpty(projects) ? <LoadingBar /> : null}
+            {loaderData.organisationsRequiringTwoFactor.length > 0 ? (
+              <div className='mb-4'>
+                <TwoFactorRequiredNotice
+                  organisations={loaderData.organisationsRequiringTwoFactor}
+                />
+              </div>
+            ) : null}
             {_isEmpty(projects) ? (
               <NoProjects search={debouncedSearch} onClick={onNewProject} />
             ) : (
@@ -562,17 +578,24 @@ const Dashboard = () => {
                       // Single-cell grid so the card stretches to fill the row
                       className='grid'
                     >
-                      <ProjectCard
-                        project={project}
-                        live={
-                          liveStats[project.id] ??
-                          (_isEmpty(liveStats) ? null : 'N/A')
-                        }
-                        overallStats={overallStats[project.id]}
-                        activePeriod={activePeriod}
-                        viewMode={_viewMode}
-                        refetchProjects={refetchProjects}
-                      />
+                      {project.isTwoFactorAuthenticationRequired ? (
+                        <LockedProjectCard
+                          project={project}
+                          viewMode={_viewMode}
+                        />
+                      ) : (
+                        <ProjectCard
+                          project={project}
+                          live={
+                            liveStats[project.id] ??
+                            (_isEmpty(liveStats) ? null : 'N/A')
+                          }
+                          overallStats={overallStats[project.id]}
+                          activePeriod={activePeriod}
+                          viewMode={_viewMode}
+                          refetchProjects={refetchProjects}
+                        />
+                      )}
                     </motion.div>
                   ))}
                   {_size(projects) % 12 !== 0 ? (
@@ -650,7 +673,7 @@ const Dashboard = () => {
                 newProjectBeenSubmitted ? newProjectErrors.websiteUrl : null
               }
             />
-            {organisations.length > 1 ? (
+            {organisations.length > 1 || !matchedOrganisation ? (
               <div className='mt-4'>
                 <Select
                   items={organisations}
@@ -669,16 +692,24 @@ const Dashboard = () => {
                   }}
                   label={t('project.settings.organisation')}
                   hint={t('project.settings.organisationHint')}
-                  title={selectedNewProjectOrganisation?.name}
-                  selectedItem={selectedNewProjectOrganisation}
+                  title={organisationSelection.name}
+                  selectedItem={organisationSelection}
                 />
+                {!matchedOrganisation ? (
+                  <p
+                    role='alert'
+                    className='mt-2 text-sm text-red-700 dark:text-red-400'
+                  >
+                    {t('project.settings.organisationUnavailable')}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>
         }
         title={t('project.settings.create')}
         isOpened={newProjectModalOpen}
-        submitDisabled={!newProjectForm.name.trim()}
+        submitDisabled={!newProjectForm.name.trim() || !matchedOrganisation}
       />
     </>
   )

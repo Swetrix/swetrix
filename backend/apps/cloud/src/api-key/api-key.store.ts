@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { User } from '../user/entities/user.entity'
 import { redis } from '../common/constants'
+import { organisationTwoFactorAccessCondition } from '../organisation/organisation-access'
 import { ApiKeyRecord } from './api-key.types'
 
 const decode = (row: any): ApiKeyRecord =>
@@ -111,7 +112,9 @@ export class ApiKeyStore {
   }
   async ownedProjects(userId: string): Promise<{ id: string; name: string }[]> {
     return this.db.query(
-      'SELECT id, name FROM project WHERE adminId = ? ORDER BY name',
+      `SELECT p.id, p.name FROM project p WHERE p.adminId = ?
+       AND ${organisationTwoFactorAccessCondition('p.organisationId', 'p.adminId')}
+       ORDER BY p.name`,
       [userId],
     )
   }
@@ -127,9 +130,10 @@ export class ApiKeyStore {
           OR EXISTS (SELECT 1 FROM organisation_member om WHERE om.organisationId = p.organisationId AND om.userId = u.id AND om.confirmed = true AND om.role IN ('owner', 'admin'))) AS canWrite
         FROM user u
       JOIN project p ON p.id = ?
-      WHERE u.id = p.adminId
+      WHERE (u.id = p.adminId
         OR EXISTS (SELECT 1 FROM project_share ps WHERE ps.projectId = p.id AND ps.userId = u.id AND ps.confirmed = true)
-        OR EXISTS (SELECT 1 FROM organisation_member om WHERE om.organisationId = p.organisationId AND om.userId = u.id AND om.confirmed = true)`,
+        OR EXISTS (SELECT 1 FROM organisation_member om WHERE om.organisationId = p.organisationId AND om.userId = u.id AND om.confirmed = true))
+        AND ${organisationTwoFactorAccessCondition('p.organisationId', 'u.id')}`,
       [projectId],
     )
   }

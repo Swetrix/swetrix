@@ -9,7 +9,7 @@ import type { SitemapFunction } from 'remix-sitemap'
 
 import { getAuthenticatedUser, serverFetch } from '~/api/api.server'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
-import { Project } from '~/lib/models/Project'
+import type { DashboardProject, Project } from '~/lib/models/Project'
 import Dashboard from '~/pages/Dashboard'
 import { getDescription, getPreviewImage, getTitle } from '~/utils/seo'
 import {
@@ -40,8 +40,10 @@ export const sitemap: SitemapFunction = () => ({
 
 export interface DashboardLoaderData {
   viewMode: 'grid' | 'list'
+  organisationsRequiringTwoFactor: string[]
+  manageableOrganisations: { id: string; name: string }[]
   projects: {
-    results: Project[]
+    results: DashboardProject[]
     total: number
     page_total: number
   } | null
@@ -225,11 +227,16 @@ export async function loader({ request }: LoaderFunctionArgs) {
     return redirect('/onboarding')
   }
 
+  const confirmedMemberships =
+    user?.organisationMemberships?.filter(
+      (membership) => membership.confirmed,
+    ) || []
   if (
     !isSelfhosted &&
     user?.planCode === 'none' &&
     !user?.dashboardBlockReason &&
-    !user?.registeredViaInvitation
+    !user?.registeredViaInvitation &&
+    confirmedMemberships.length === 0
   ) {
     if (authCookies.length > 0) {
       return redirect('/subscribe', {
@@ -254,17 +261,41 @@ export async function loader({ request }: LoaderFunctionArgs) {
       | 'grid'
       | 'list') || 'grid'
 
-  const projectsResult = await serverFetch<{
-    results: Project[]
-    total: number
-    page_total: number
-  }>(
+  const projectsResult = await serverFetch<
+    NonNullable<DashboardLoaderData['projects']>
+  >(
     request,
     `/project?take=${pageSize}&skip=${skip}&search=${search}&period=${period}&sort=${sort}`,
   )
 
+  const organisationsRequiringTwoFactor = new Set<string>()
+  const manageableOrganisations: DashboardLoaderData['manageableOrganisations'] =
+    []
+  for (const { organisation, role } of confirmedMemberships) {
+    if (
+      organisation.requireTwoFactorAuthentication &&
+      !user?.isTwoFactorAuthenticationEnabled
+    ) {
+      organisationsRequiringTwoFactor.add(organisation.name)
+    } else if (role === 'admin' || role === 'owner') {
+      manageableOrganisations.push({
+        id: organisation.id,
+        name: organisation.name,
+      })
+    }
+  }
+  for (const project of projectsResult.data?.results || []) {
+    if (project.isTwoFactorAuthenticationRequired) {
+      organisationsRequiringTwoFactor.add(project.organisationName)
+    }
+  }
+
   const loaderData: DashboardLoaderData = {
     viewMode,
+    manageableOrganisations,
+    organisationsRequiringTwoFactor: Array.from(
+      organisationsRequiringTwoFactor,
+    ),
     projects: projectsResult.data,
   }
 

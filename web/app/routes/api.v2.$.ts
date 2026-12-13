@@ -33,8 +33,14 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     headers: password ? { 'x-password': password } : undefined,
   })
 
-  return data(result.data ?? { error: result.error }, {
-    status: result.status,
-    headers: createHeadersWithCookies(result.cookies),
-  })
+  return data(
+    result.data ?? {
+      error: result.error,
+      twoFactorRequiredBy: result.twoFactorRequiredBy,
+    },
+    {
+      status: result.status,
+      headers: createHeadersWithCookies(result.cookies),
+    },
+  )
 }

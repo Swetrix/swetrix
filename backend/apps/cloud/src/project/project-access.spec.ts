@@ -9,6 +9,7 @@ import {
   ActionTokenType,
 } from '../action-tokens/action-token.entity'
 import { redis } from '../common/constants'
+import { OrganisationTwoFactorRequiredException } from '../organisation/organisation-access'
 import { UpdateProjectDto } from './dto'
 import { Project, ProjectShare, Role } from './entity'
 import { ProjectController } from './project.controller'
@@ -52,6 +53,7 @@ function setup() {
       { id: 'share', confirmed: true, role: 'admin', user: { id: 'admin' } },
     ],
     organisation: {
+      id: 'org',
       members: [
         { confirmed: true, role: 'admin', user: { id: 'org-admin' } },
         { confirmed: true, role: 'owner', user: { id: 'org-owner' } },
@@ -141,6 +143,20 @@ it.each(['admin', 'org-admin', 'org-owner'])(
   },
 )
 
+it('requires an owner to meet the organisation policy before starting a transfer', async () => {
+  const { controller, service, manager, users } = setup()
+  const { organisation } = await service.getFullProject(pid)
+  organisation.requireTwoFactorAuthentication = true
+  organisation.members[1].user.id = 'owner'
+  organisation.members[1].user.isTwoFactorAuthenticationEnabled = false
+
+  await expect(
+    controller.transferProject(transfer, 'owner', headers, ''),
+  ).rejects.toBeInstanceOf(OrganisationTwoFactorRequiredException)
+  expect(users.findOne).not.toHaveBeenCalled()
+  expect(manager.update).not.toHaveBeenCalled()
+})
+
 it('only accepts whole retention days, zero or an omitted setting', () => {
   const errors = (analyticsRetentionDays: unknown) =>
     validateSync(
@@ -182,7 +198,13 @@ it('prevents API key writes and excludes retention from unrelated updates', asyn
     }),
   ).rejects.toBeInstanceOf(ForbiddenException)
   expect(manager.update).not.toHaveBeenCalled()
-  await controller.update(pid, { name: 'Site' }, 'admin', { user: {} })
+  const result = await controller.update(pid, { name: 'Site' }, 'admin', {
+    user: {},
+  })
+  expect(result.organisationId).toBe('org')
+  expect(result).not.toHaveProperty('organisation')
+  expect(result).not.toHaveProperty('passwordHash')
+  expect(manager.update.mock.calls[0][1]).not.toHaveProperty('organisation')
   expect(manager.update.mock.calls[0][1]).not.toHaveProperty(
     'analyticsRetentionDays',
   )
@@ -227,9 +249,26 @@ it('rejects old, changed-owner and superseded transfers', async () => {
   expect(redis.del).not.toHaveBeenCalled()
 })
 
-it('cancels the current transfer without changing the owner or shares', async () => {
-  const { controller, manager, token } = setup()
-  await controller.cancelTransferProject({ token: token.id })
+it('checks the recipient on confirmation and the caller on cancellation', async () => {
+  const { controller, manager, token, service } = setup()
+  const { organisation } = await service.getFullProject(pid)
+  organisation.requireTwoFactorAuthentication = true
+  organisation.members[0].user.id = token.user.id
+  organisation.members[0].user.isTwoFactorAuthenticationEnabled = false
+  organisation.members[1].user.id = 'owner'
+  organisation.members[1].user.isTwoFactorAuthenticationEnabled = true
+  const query = { token: token.id }
+
+  await expect(controller.confirmTransferProject(query)).rejects.toBeInstanceOf(
+    OrganisationTwoFactorRequiredException,
+  )
+  await expect(
+    controller.cancelTransferProject(query, token.user.id),
+  ).rejects.toBeInstanceOf(OrganisationTwoFactorRequiredException)
+  expect(manager.update).not.toHaveBeenCalled()
+  expect(manager.delete).not.toHaveBeenCalled()
+
+  await controller.cancelTransferProject(query, 'owner')
   expect(manager.update).toHaveBeenCalledWith(
     Project,
     { id: pid, admin: { id: 'owner' }, isTransferring: true },
@@ -237,6 +276,17 @@ it('cancels the current transfer without changing the owner or shares', async ()
   )
   expect(manager.delete).toHaveBeenCalledWith(ActionToken, { id: token.id })
   expect(manager.save).not.toHaveBeenCalled()
+})
+
+it('allows the recipient to decline a transfer but rejects unrelated callers', async () => {
+  const { controller, manager, token } = setup()
+  const query = { token: token.id }
+  await expect(
+    controller.cancelTransferProject(query, 'admin'),
+  ).rejects.toBeInstanceOf(ForbiddenException)
+  expect(manager.update).not.toHaveBeenCalled()
+  await controller.cancelTransferProject(query, token.user.id)
+  expect(manager.delete).toHaveBeenCalledWith(ActionToken, { id: token.id })
 })
 
 it('keeps project secrets out of public views while a share is pending', async () => {
@@ -281,14 +331,22 @@ it.each([true, false])(
 )
 
 it('limits channel visibility to owners and confirmed managers', async () => {
-  const find = jest.fn().mockResolvedValue([{ id: pid }])
+  const query = {
+    setFindOptions: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    getMany: jest.fn().mockResolvedValue([{ id: pid }]),
+  }
   const service: ProjectService = Object.assign(
     Object.create(ProjectService.prototype),
-    { projectsRepository: { find } },
+    { projectsRepository: { createQueryBuilder: () => query } },
   )
   const user = { id: 'manager' }
   expect(await service.getProjectIdsManageableByUser(user.id)).toEqual([pid])
-  const { where } = find.mock.calls[0][0]
+  expect(query.andWhere).toHaveBeenCalledWith(
+    expect.stringContaining('requireTwoFactorAuthentication'),
+    { userId: user.id },
+  )
+  const { where } = query.setFindOptions.mock.calls[0][0]
   expect(where).toEqual([
     { admin: user },
     { share: { user, confirmed: true, role: 'admin' } },

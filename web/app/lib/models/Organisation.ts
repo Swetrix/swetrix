@@ -8,6 +8,13 @@ export interface Organisation {
 export type Role = 'owner' | 'admin' | 'viewer'
 
 export interface DetailedOrganisation extends Organisation {
+  requireTwoFactorAuthentication: boolean
+  twoFactorPolicyChanges: {
+    id: string
+    required: boolean
+    created: string
+    actorEmail: string | null
+  }[]
   members: {
     id: string
     role: Role
@@ -15,6 +22,7 @@ export interface DetailedOrganisation extends Organisation {
     confirmed: boolean
     user: {
       email: string
+      isTwoFactorAuthenticationEnabled?: boolean
     }
   }[]
   projects: {
@@ -31,5 +39,5 @@ export interface OrganisationMembership {
   role: Role
   confirmed: boolean
   created: string
-  organisation: Organisation
+  organisation: Organisation & { requireTwoFactorAuthentication: boolean }
 }

@@ -17,6 +17,9 @@ export class Organisation {
   @Column('varchar', { length: 50 })
   name: string
 
+  @Column({ default: false })
+  requireTwoFactorAuthentication: boolean
+
   @OneToMany(() => OrganisationMember, (member) => member.organisation)
   members: OrganisationMember[]
 

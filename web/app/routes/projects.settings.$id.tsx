@@ -4,9 +4,11 @@ import type {
   LoaderFunctionArgs,
   MetaFunction,
 } from 'react-router'
-import { data, redirect, useParams } from 'react-router'
+import { data, redirect, useLoaderData, useParams } from 'react-router'
 
 import { serverFetch } from '~/api/api.server'
+import { TwoFactorRequiredPage } from '~/components/TwoFactorRequiredNotice'
+import { useProjectAccessRevalidation } from '~/hooks/useProjectAccessRevalidation'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
 import type { DataWarehouseConnection } from '~/lib/models/DataExport'
 import { Project, DataImport, ProxyDomain } from '~/lib/models/Project'
@@ -22,6 +24,9 @@ import {
 export const meta: MetaFunction<typeof loader> = ({ loaderData: data }) => {
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const { t } = useTranslation('common')
+  if (data && 'twoFactorRequiredBy' in data && data.twoFactorRequiredBy) {
+    return getTitle(t('dashboard.twoFactorRequired'))
+  }
   const projectName = data?.project?.name || 'Project'
   const title = `${t('project.settings.settings')} ${projectName}`
 
@@ -44,6 +49,12 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
   const result = await serverFetch<Project>(request, `project/${id}`)
 
   if (result.error) {
+    if (result.twoFactorRequiredBy) {
+      return data(
+        { project: null, twoFactorRequiredBy: result.twoFactorRequiredBy },
+        { status: 403, headers: createHeadersWithCookies(result.cookies) },
+      )
+    }
     return redirect('/dashboard')
   }
 
@@ -1222,6 +1233,11 @@ export async function action({ request, params }: ActionFunctionArgs) {
 }
 
 export default function Index() {
+  const result = useLoaderData<typeof loader>()
   const { id } = useParams()
+  useProjectAccessRevalidation(id)
+  if ('twoFactorRequiredBy' in result && result.twoFactorRequiredBy) {
+    return <TwoFactorRequiredPage organisation={result.twoFactorRequiredBy} />
+  }
   return <ProjectSettings key={id} />
 }

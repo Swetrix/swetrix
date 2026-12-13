@@ -70,6 +70,7 @@ import { UserGithubDTO } from './dto/user-github.dto'
 import { EMAIL_ACTION_ENCRYPTION_KEY, redis } from '../common/constants'
 import { ReportFrequency } from '../project/enums'
 import { OrganisationService } from '../organisation/organisation.service'
+import { organisationTwoFactorAccessCondition } from '../organisation/organisation-access'
 
 dayjs.extend(utc)
 
@@ -2644,6 +2645,7 @@ export class UserService {
         organisation: {
           id: true,
           name: true,
+          requireTwoFactorAuthentication: true,
         },
       },
     })
@@ -3346,11 +3348,17 @@ export class UserService {
     // Then fetch those users with their projects
     return this.usersRepository
       .createQueryBuilder('user')
-      .leftJoinAndSelect('user.projects', 'projects')
+      .innerJoinAndSelect('user.projects', 'projects')
       .select(['user.id', 'user.email', 'projects.id', 'projects.name'])
       .where('user.id IN (:...userIds)', {
         userIds: userIds.map((u) => u.id),
       })
+      .andWhere(
+        organisationTwoFactorAccessCondition(
+          'projects.organisationId',
+          'user.id',
+        ),
+      )
       .getMany()
   }
 

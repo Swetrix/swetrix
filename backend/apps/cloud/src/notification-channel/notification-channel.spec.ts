@@ -94,9 +94,8 @@ describe('notification channel list scope', () => {
       allowedToManage: jest.fn(),
     }
     const organisations = {
-      findMemberships: jest.fn(async () => [
-        { organisation: { id: 'organisation-id' } },
-      ]),
+      getManagedOrganisationIds: jest.fn(async () => ['organisation-id']),
+      canManageOrganisation: jest.fn(async () => true),
     }
     const service = new NotificationChannelService(
       source.getRepository(NotificationChannel),

@@ -6,6 +6,6 @@ export interface SharedProject {
   role: string
   created: string
   updated: string
-  project: Project
+  project: Pick<Project, 'id' | 'name'>
   uiHidden: boolean
 }

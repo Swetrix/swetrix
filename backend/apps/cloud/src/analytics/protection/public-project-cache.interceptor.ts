@@ -52,7 +52,7 @@ export class PublicProjectCacheInterceptor implements NestInterceptor {
   ): Promise<Observable<unknown>> {
     const req = context.switchToHttp().getRequest()
 
-    if (req.method !== 'GET') {
+    if (req.method !== 'GET' || req.user?.id || req.user?.sub) {
       return next.handle()
     }
 

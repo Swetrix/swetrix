@@ -53,9 +53,11 @@ import { getIdempotencyRequest } from '../common/idempotency'
 import { IdempotentCreateService } from './idempotent-create.service'
 import { parseBrandKeywords } from './gsc.service'
 import { Auth, Public } from '../auth/decorators'
+import { OrganisationTwoFactorRequiredException } from '../organisation/organisation-access'
 import { isValidDate } from '../analytics/analytics.service'
 import {
   ProjectService,
+  PRIVATE_PROJECT_FIELDS,
   getProjectAccess,
   deleteProjectRedis,
   LEGAL_PID_CHARACTERS,
@@ -1459,8 +1461,13 @@ export class ProjectController {
   @Auth()
   async cancelTransferProject(
     @Query() queries: CancelTransferProjectQueriesDto,
+    @CurrentUserId() userId: string,
   ) {
-    await this.projectService.resolveTransferProject(queries.token, 'cancel')
+    await this.projectService.resolveTransferProject(
+      queries.token,
+      'cancel',
+      userId,
+    )
   }
 
   @Delete(':projectId/subscribers/:subscriberId')
@@ -1984,7 +1991,12 @@ export class ProjectController {
     const changes: Partial<Project> =
       updateRetention && Object.keys(projectDTO).length === 1
         ? {}
-        : _omit(project, ['share', 'admin', 'analyticsRetentionDays'])
+        : _omit(project, [
+            'share',
+            'admin',
+            'organisation',
+            'analyticsRetentionDays',
+          ])
     if (updateRetention) {
       changes.analyticsRetentionDays = projectDTO.analyticsRetentionDays
       project.analyticsRetentionDays = projectDTO.analyticsRetentionDays
@@ -2000,10 +2012,16 @@ export class ProjectController {
 
     await deleteProjectRedis(id)
 
-    const result = _omit(project, ['admin', 'passwordHash', 'share']) as any
-    result.brandKeywords = parseBrandKeywords(result.brandKeywords)
-
-    return result
+    return {
+      ..._omit(project, [
+        'admin',
+        'share',
+        'organisation',
+        ...PRIVATE_PROJECT_FIELDS,
+      ]),
+      organisationId: project.organisation?.id,
+      brandKeywords: parseBrandKeywords(project.brandKeywords),
+    }
   }
 
   // The routes related to sharing projects feature
@@ -2068,27 +2086,19 @@ export class ProjectController {
       throw new NotFoundException('Project was not found in the database')
     }
 
-    let allowedToViewNoPassword = false
-
     try {
-      this.projectService.allowedToView(project, userId)
-      allowedToViewNoPassword = true
-    } catch {
-      allowedToViewNoPassword = false
-    }
-
-    if (
-      !allowedToViewNoPassword &&
-      project.isPasswordProtected &&
-      _isEmpty(headers['x-password'])
-    ) {
-      return {
-        isPasswordProtected: true,
-        id: project.id,
+      this.projectService.allowedToView(project, userId, headers['x-password'])
+    } catch (error) {
+      if (
+        error instanceof ForbiddenException &&
+        !(error instanceof OrganisationTwoFactorRequiredException) &&
+        project.isPasswordProtected &&
+        !headers['x-password']
+      ) {
+        return { isPasswordProtected: true, id: project.id }
       }
+      throw error
     }
-
-    this.projectService.allowedToView(project, userId, headers['x-password'])
 
     const [analyticsPIDs, errorPIDs, captchaPIDs, sessionReplayPIDs] =
       await Promise.all([
@@ -2115,13 +2125,8 @@ export class ProjectController {
     return {
       ..._omit(project, [
         'admin',
-        'passwordHash',
+        ...PRIVATE_PROJECT_FIELDS,
         'organisation',
-        'gscAccessTokenEnc',
-        'gscRefreshTokenEnc',
-        'gscTokenExpiry',
-        'gscScope',
-        'gscAccountEmail',
         !isManagerRole && !isViewerRole && 'share',
         !isManagerRole && 'captchaSecretKey',
       ]),
