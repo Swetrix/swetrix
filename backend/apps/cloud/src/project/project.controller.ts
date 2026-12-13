@@ -1284,7 +1284,9 @@ export class ProjectController {
 
       // Saving share into project
       project.share.push(share)
-      await this.projectService.create(project)
+      await this.projectService.create(
+        _omit(project, ['analyticsRetentionDays']),
+      )
 
       // Saving share into invitees shared projects
       invitee.sharedProjects.push(share)
@@ -1850,6 +1852,7 @@ export class ProjectController {
     @Param('id') id: string,
     @Body() projectDTO: UpdateProjectDto,
     @CurrentUserId() uid: string,
+    @Req() request: { user: { apiKeyAccess?: ApiKeyPrincipal } },
   ): Promise<any> {
     this.logger.log(
       { ..._omit(projectDTO, ['password']), uid, id },
@@ -1861,7 +1864,14 @@ export class ProjectController {
     }
 
     this.projectService.validateProject(projectDTO)
-    const project = await this.projectService.getFullProject(id)
+    const updateRetention = projectDTO.analyticsRetentionDays !== undefined
+    if (updateRetention && request.user.apiKeyAccess) {
+      throw new ForbiddenException('API keys cannot change analytics retention')
+    }
+
+    const project = updateRetention
+      ? await this.projectService.getOwnProject(id, uid)
+      : await this.projectService.getFullProject(id)
 
     if (_isEmpty(project)) {
       throw new NotFoundException()
@@ -1996,8 +2006,19 @@ export class ProjectController {
         trimmed.length > 0 ? JSON.stringify(trimmed) : null
     }
 
+    if (updateRetention) {
+      changes.analyticsRetentionDays = projectDTO.analyticsRetentionDays
+    }
+
     if (!_isEmpty(changes) || trackingSettings !== undefined) {
-      await this.projectService.update({ id }, changes, trackingSettings)
+      const result = await this.projectService.update(
+        updateRetention ? { id, admin: { id: uid } } : { id },
+        changes,
+        trackingSettings,
+      )
+      if (updateRetention && !result.affected) {
+        throw new ConflictException('Project ownership has changed')
+      }
       await deleteProjectRedis(id)
     }
 

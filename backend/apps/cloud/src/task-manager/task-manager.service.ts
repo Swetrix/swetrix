@@ -27,6 +27,11 @@ import { TelegramService } from '../integrations/telegram/telegram.service'
 import { MailerService } from '../mailer/mailer.service'
 import { UserService } from '../user/user.service'
 import { ProjectService } from '../project/project.service'
+import { MAX_ANALYTICS_RETENTION_DAYS } from '../project/entity/project.entity'
+import {
+  analyticsRetentionCommands,
+  RETENTION_BATCH_SIZE,
+} from './analytics-retention'
 import { ActionTokensService } from '../action-tokens/action-tokens.service'
 import { ActionTokenType } from '../action-tokens/action-token.entity'
 import { LetterTemplate } from '../mailer/letter'
@@ -55,7 +60,10 @@ import {
   PROJECT_INVITE_EXPIRE,
   JWT_REFRESH_TOKEN_LIFETIME,
 } from '../common/constants'
-import { clickhouse } from '../common/integrations/clickhouse'
+import {
+  clickhouse,
+  retentionClickhouse,
+} from '../common/integrations/clickhouse'
 import {
   PLAN_USAGE_GRACE_DAYS,
   REPEATED_OVERAGE_ALLOWED_PERCENTAGE,
@@ -2013,6 +2021,59 @@ export class TaskManagerService {
     }
 
     await this.userService.deleteRefreshTokensWhere(where)
+  }
+
+  @Cron('0 4 * * *', { timeZone: 'UTC', waitForCompletion: true })
+  async cleanupExpiredAnalytics() {
+    const now = Date.now()
+    let after = ''
+
+    while (true) {
+      const projects = await this.projectService.find({
+        select: ['id', 'analyticsRetentionDays'],
+        where: {
+          id: MoreThan(after),
+          analyticsRetentionDays: Between(1, MAX_ANALYTICS_RETENTION_DAYS),
+        },
+        order: { id: 'ASC' },
+        take: RETENTION_BATCH_SIZE,
+      })
+
+      for (const { table, ...command } of analyticsRetentionCommands(
+        projects,
+        now,
+      )) {
+        try {
+          await retentionClickhouse.command(command)
+        } catch (error) {
+          this.logger.error(
+            `Failed to clean up expired analytics in ${table}`,
+            error,
+          )
+          continue
+        }
+
+        if (table === 'events') {
+          // Usage covers this and the previous UTC calendar month, at most 62 days.
+          const affected = projects.filter(
+            ({ analyticsRetentionDays }) => analyticsRetentionDays < 62,
+          )
+          await mapLimit(affected, 5, async ({ id }) => {
+            try {
+              await this.projectService.refreshUsageAfterDeletion(id)
+            } catch (error) {
+              this.logger.error(
+                `Failed to refresh usage after analytics cleanup for ${id}`,
+                error,
+              )
+            }
+          })
+        }
+      }
+
+      if (projects.length < RETENTION_BATCH_SIZE) break
+      after = projects[projects.length - 1].id
+    }
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_1AM)

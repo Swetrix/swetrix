@@ -47,6 +47,7 @@ jest.mock(
 )
 
 const pid = 'test12345abc'
+const session = { user: {} }
 const requested = {
   pageviews: false,
   outboundLinks: true,
@@ -183,6 +184,7 @@ describe('Community tracking updates', () => {
   ) as CommunityController
   const command = jest.mocked(clickhouse.command)
   const patch = { trackingSettings: { pageviews: false } }
+  const response = { status: jest.fn() } as unknown as Response
   beforeEach(() => jest.clearAllMocks())
 
   it('normalises saved preferences only for owners and confirmed admins in the project list', async () => {
@@ -232,7 +234,7 @@ describe('Community tracking updates', () => {
   })
 
   it('waits for activation changes without rewriting unrelated columns', async () => {
-    await controller.update(pid, { active: false }, 'owner', {} as Response)
+    await controller.update(pid, { active: false }, 'owner', session, response)
     expect(command).toHaveBeenCalledWith({
       query: expect.stringContaining('UPDATE active={active:Int8} WHERE'),
       query_params: {
@@ -242,7 +244,13 @@ describe('Community tracking updates', () => {
       },
       clickhouse_settings: { mutations_sync: '2', wait_end_of_query: 1 },
     })
-    await controller.update(pid, { name: 'New name' }, 'owner', {} as Response)
+    await controller.update(
+      pid,
+      { name: 'New name' },
+      'owner',
+      session,
+      response,
+    )
     expect(command).toHaveBeenLastCalledWith({
       query: expect.stringContaining('UPDATE name={name:String} WHERE'),
       query_params: { id: pid, name: 'New name' },
@@ -256,12 +264,13 @@ describe('Community tracking updates', () => {
         pid,
         { trackingSettings: { sessionReplay } },
         'owner',
-        {} as Response,
+        session,
+        response,
       )
     await expect(save(true)).rejects.toThrow(ForbiddenException)
     expect(command).not.toHaveBeenCalled()
     await expect(
-      controller.update(pid, patch, 'owner', {} as Response),
+      controller.update(pid, patch, 'owner', session, response),
     ).resolves.toMatchObject({
       canTrackSessionReplay: false,
       sessionReplayRequested: true,
@@ -278,9 +287,8 @@ describe('Community tracking updates', () => {
 
   it('reports a timeout as unconfirmed', async () => {
     command.mockRejectedValueOnce(new Error('Timeout error.'))
-    const response = { status: jest.fn() }
     await expect(
-      controller.update(pid, patch, 'owner', response as unknown as Response),
+      controller.update(pid, patch, 'owner', session, response),
     ).resolves.toEqual({ status: 'unconfirmed' })
     expect(response.status).toHaveBeenCalledWith(202)
   })
@@ -288,7 +296,7 @@ describe('Community tracking updates', () => {
   it('propagates a rejected mutation', async () => {
     command.mockRejectedValueOnce(new Error('Unknown column'))
     await expect(
-      controller.update(pid, patch, 'owner', {} as Response),
+      controller.update(pid, patch, 'owner', session, response),
     ).rejects.toThrow('Unknown column')
   })
 
@@ -296,13 +304,13 @@ describe('Community tracking updates', () => {
     command.mockRejectedValueOnce(
       Object.assign(new Error('Mutation is still running'), { code: '341' }),
     )
-    const response = { status: jest.fn() }
     await expect(
       controller.update(
         pid,
         { ...patch, active: false },
         'owner',
-        response as unknown as Response,
+        session,
+        response,
       ),
     ).resolves.toEqual({ status: 'unconfirmed' })
     const [[key, marker]] = jest.mocked(redis.set).mock.calls
@@ -339,15 +347,9 @@ describe('Community tracking updates', () => {
   })
 
   it('distinguishes newer pending writes to the same project', async () => {
-    const response = { status: jest.fn() }
     for (const active of [false, true]) {
       command.mockRejectedValueOnce(new Error('Timeout error.'))
-      await controller.update(
-        pid,
-        { active },
-        'owner',
-        response as unknown as Response,
-      )
+      await controller.update(pid, { active }, 'owner', session, response)
     }
     const [[key, first], [secondKey, second]] = jest.mocked(redis.set).mock
       .calls
@@ -424,6 +426,8 @@ describe('Cloud project tracking settings', () => {
     logger: { log: jest.fn() },
   }) as CloudController
 
+  beforeEach(() => jest.clearAllMocks())
+
   it.each([
     ['owner', true],
     ['admin', true],
@@ -462,6 +466,7 @@ describe('Cloud project tracking settings', () => {
         pid,
         { trackingSettings: { sessionReplay: true } },
         'owner',
+        session,
       ),
     ).rejects.toThrow(ForbiddenException)
     expect(projects.update).not.toHaveBeenCalled()
@@ -473,6 +478,7 @@ describe('Cloud project tracking settings', () => {
         trackingSettings: { sessionReplay: false },
       },
       'owner',
+      session,
     )
     expect(projects.update).toHaveBeenCalledWith(
       { id: pid },
@@ -484,5 +490,20 @@ describe('Cloud project tracking settings', () => {
       sessionReplay: false,
     })
     expect(result).not.toHaveProperty('sessionReplayRequested')
+  })
+
+  it('keeps the owner condition when saving retention with a tracking patch', async () => {
+    const settings = {
+      analyticsRetentionDays: 7,
+      trackingSettings: { errors: true },
+    }
+    projects.update.mockResolvedValueOnce({ affected: 1 })
+    const result = await controller.update(pid, settings, 'owner', session)
+    expect(projects.update).toHaveBeenLastCalledWith(
+      { id: pid, admin: { id: 'owner' } },
+      { analyticsRetentionDays: 7 },
+      settings.trackingSettings,
+    )
+    expect(result).toMatchObject(settings)
   })
 })

@@ -280,6 +280,7 @@ export interface Project {
   trackingSettings?: TrackingSettings
   canTrackSessionReplay?: boolean
   sessionReplayRequested?: boolean
+  analyticsRetentionDays?: number
   sessionReplayRetentionDays?: number
   botsProtectionLevel: 'off' | 'basic' | 'strict'
   role?: Role

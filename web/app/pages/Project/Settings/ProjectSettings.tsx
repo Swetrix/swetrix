@@ -24,6 +24,7 @@ import {
   DownloadIcon,
   BellRingingIcon,
   GlobeIcon,
+  HourglassIcon,
   VideoCameraIcon,
   DatabaseIcon,
 } from '@phosphor-icons/react'
@@ -61,6 +62,7 @@ import Emails from './Emails'
 import People from './People'
 import AccessSettings from './tabs/AccessSettings'
 import DangerZone from './tabs/DangerZone'
+import DataRetention from './tabs/DataRetention'
 import General from './tabs/General'
 import Revenue from './tabs/Revenue'
 import SessionReplays from './tabs/SessionReplays'
@@ -244,6 +246,7 @@ const ProjectSettings = () => {
     | 'alerts'
     | 'channels'
     | 'revenue'
+    | 'dataRetention'
     | 'sessionReplays'
     | 'emails'
     | 'people'
@@ -335,6 +338,14 @@ const ProjectSettings = () => {
             icon: CurrencyDollarIcon,
             iconColor: 'text-green-500',
             visible: !isSelfhosted,
+          },
+          {
+            id: 'dataRetention',
+            label: t('project.settings.tabs.dataRetention'),
+            description: t('project.settings.tabs.dataRetentionDesc'),
+            icon: HourglassIcon,
+            iconColor: 'text-indigo-500',
+            visible: project?.role === 'owner',
           },
           {
             id: 'sessionReplays',
@@ -898,9 +909,11 @@ const ProjectSettings = () => {
       const autosave = activeAutosave.current
 
       if (updatedProject) {
-        setProject((prev) =>
-          prev ? { ...prev, ...updatedProject } : updatedProject,
-        )
+        setProject((prev) => ({
+          ...prev,
+          ...updatedProject,
+          analyticsRetentionDays: prev.analyticsRetentionDays,
+        }))
       }
 
       if (autosave) {
@@ -1253,6 +1266,30 @@ const ProjectSettings = () => {
                   iconColorClass={activeTabConfig.iconColor}
                 />
                 <ProxyDomainsTab projectId={id} />
+              </>
+            ) : null}
+            {activeTab === 'dataRetention' && activeTabConfig ? (
+              <>
+                <TabHeader
+                  icon={activeTabConfig.icon}
+                  label={activeTabConfig.label}
+                  description={activeTabConfig.description}
+                  iconColorClass={activeTabConfig.iconColor}
+                />
+                <DataRetention
+                  key={`${id}-${project.analyticsRetentionDays}`}
+                  retentionDays={project.analyticsRetentionDays ?? 0}
+                  isSaving={fetcher.state !== 'idle'}
+                  onSave={(days) =>
+                    fetcher.submit(
+                      {
+                        intent: 'update-project',
+                        analyticsRetentionDays: String(days),
+                      },
+                      { method: 'post' },
+                    )
+                  }
+                />
               </>
             ) : null}
             {activeTab === 'sessionReplays' && activeTabConfig ? (

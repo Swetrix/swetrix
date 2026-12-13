@@ -232,6 +232,7 @@ export class ProjectService {
           'project.captchaDifficulty',
           'project.captchaDifficultyMode',
           'project.sessionReplayRetentionDays',
+          'project.analyticsRetentionDays',
           'project.passwordHash',
           'project.isPasswordProtected',
           'admin.id',

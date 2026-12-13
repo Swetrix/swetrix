@@ -2429,6 +2429,8 @@
         "channelsDesc": "Canaux au niveau du projet pour l'envoi d'alertes.",
         "revenue": "Revenus",
         "revenueDesc": "Suivez les revenus et attribuez les ventes aux campagnes.",
+        "dataRetention": "Rétention des données",
+        "dataRetentionDesc": "Choisissez la durée de conservation des données analytiques pour ce projet.",
         "sessionReplays": "Replays de session",
         "sessionReplaysDesc": "Configurez la rétention des replays et les paramètres de replay du projet.",
         "import": "Importer des données",
@@ -2471,6 +2473,21 @@
           "description": "Transmettez les identifiants de visiteur et de session à votre prestataire de paiement afin d’attribuer les revenus aux canaux marketing.",
           "paddleExample": "Intégration de Paddle Checkout :"
         }
+      },
+      "dataRetention": {
+        "enabled": "Supprimer automatiquement les anciennes données analytiques",
+        "hint": "Chaque jour à 04:00 UTC, Swetrix commence à supprimer les événements et les données de profil des visiteurs datant d'avant cette période.",
+        "period": "Période de rétention (jours)",
+        "invalid": "Saisissez un nombre entier compris entre 1 et 3 650.",
+        "warning": "Cela inclut les données existantes et importées. Les données supprimées ne peuvent pas être récupérées.",
+        "disableHint": "Enregistrez pour arrêter les futurs nettoyages. Les données déjà supprimées ne peuvent pas être récupérées.",
+        "exclusions": "Les enregistrements de session ont leur propre période de rétention. Les historiques de paiement et les exports externes ne sont pas affectés.",
+        "learnMore": "Voir ce qui est supprimé",
+        "save": "Enregistrer les modifications",
+        "confirmTitle_one": "Supprimer les données analytiques datant de plus d'un jour ?",
+        "confirmTitle_many": "Supprimer les données analytiques datant de plus de {{count}} jours ?",
+        "confirmTitle_other": "Supprimer les données analytiques datant de plus de {{count}} jours ?",
+        "confirmMessage": "Si le nettoyage était exécuté maintenant, il supprimerait définitivement les données enregistrées avant {{cutoff}} UTC. La date limite avance chaque jour. Cette action est irréversible."
       },
       "sessionReplays": {
         "retentionTitle": "Rétention des replays",
@@ -3990,7 +4007,7 @@
       },
       "funnels": {
         "name": "Tunnels",
-        "description": "Lire les analyses de tunnels ou gérer les tunnels sauvegardés."
+        "description": "Lire ou gérer les entonnoirs enregistrés. Les rapports d'entonnoirs nécessitent également un accès en lecture aux données analytiques et aux événements."
       },
       "annotations": {
         "name": "Annotations",

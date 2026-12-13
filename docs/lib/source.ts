@@ -26,6 +26,7 @@ const SLUG_MAP: Record<string, string[]> = {
   // Site settings → flat URLs
   "sitesettings/how-to-access-site-settings": ["how-to-access-site-settings"],
   "sitesettings/project-configuration": ["project-configuration-and-security"],
+  "sitesettings/data-retention": ["data-retention"],
   "sitesettings/exclude-own-visits": ["exclude-own-visits"],
   "sitesettings/how-to-invite-users-to-your-website": ["how-to-invite-users-to-your-website"],
   "sitesettings/transfer-ownership": ["how-to-transfer-ownership-of-your-website"],

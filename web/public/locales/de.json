@@ -2428,6 +2428,8 @@
         "channelsDesc": "Projektbezogene Kanäle zum Senden von Warnungen.",
         "revenue": "Umsatz",
         "revenueDesc": "Verfolgen Sie Einnahmen und ordnen Sie Verkäufe Kampagnen zu.",
+        "dataRetention": "Datenaufbewahrung",
+        "dataRetentionDesc": "Wählen Sie, wie lange Analytics-Daten für dieses Projekt gespeichert werden sollen.",
         "sessionReplays": "Session-Replays",
         "sessionReplaysDesc": "Replay-Aufbewahrung und Projekt-Replay-Einstellungen konfigurieren.",
         "import": "Daten importieren",
@@ -2470,6 +2472,20 @@
           "description": "Übermitteln Sie Besucher- und Sitzungs-IDs an Ihren Zahlungsanbieter, um Umsätze Marketingkanälen zuzuordnen.",
           "paddleExample": "Paddle-Checkout-Integration:"
         }
+      },
+      "dataRetention": {
+        "enabled": "Alte Analytics-Daten automatisch löschen",
+        "hint": "Täglich um 04:00 UTC beginnt Swetrix damit, Ereignisse und Besucherprofildaten zu löschen, die älter als dieser Zeitraum sind.",
+        "period": "Aufbewahrungszeitraum (Tage)",
+        "invalid": "Geben Sie eine ganze Zahl von 1 bis 3.650 ein.",
+        "warning": "Dies gilt auch für bestehende und importierte Daten. Gelöschte Daten können nicht wiederhergestellt werden.",
+        "disableHint": "Speichern Sie, um zukünftige Bereinigungen zu stoppen. Bereits gelöschte Daten können nicht wiederhergestellt werden.",
+        "exclusions": "Session-Replays haben ihren eigenen Aufbewahrungszeitraum. Zahlungsdatensätze und externe Exporte sind nicht betroffen.",
+        "learnMore": "Anzeigen, was gelöscht wird",
+        "save": "Änderungen speichern",
+        "confirmTitle_one": "Analytics-Daten löschen, die älter als 1 Tag sind?",
+        "confirmTitle_other": "Analytics-Daten löschen, die älter als {{count}} Tage sind?",
+        "confirmMessage": "Wenn die Bereinigung jetzt ausgeführt würde, würden alle vor {{cutoff}} UTC aufgezeichneten Daten dauerhaft gelöscht. Der Stichtag verschiebt sich jeden Tag nach vorne. Dies kann nicht rückgängig gemacht werden."
       },
       "sessionReplays": {
         "retentionTitle": "Replay-Aufbewahrung",
@@ -3983,7 +3999,7 @@
       },
       "funnels": {
         "name": "Funnels",
-        "description": "Funnel-Analysen lesen oder gespeicherte Funnels verwalten."
+        "description": "Gespeicherte Funnels lesen oder verwalten. Funnel-Berichte erfordern außerdem Lesezugriff auf Analytics und Ereignisse."
       },
       "annotations": {
         "name": "Anmerkungen",

@@ -1,5 +1,7 @@
 import type { TrackingSettings } from '../tracking-settings'
 
+export const MAX_ANALYTICS_RETENTION_DAYS = 3650
+
 export enum BotsProtectionLevel {
   OFF = 'off',
   BASIC = 'basic',
@@ -17,6 +19,7 @@ export class Project {
   ipWhitelist: string[]
   countryBlacklist: string[]
   sessionReplayRetentionDays: number
+  analyticsRetentionDays = 0
   trackingSettings?: string | Partial<TrackingSettings>
   active: boolean
   public: boolean

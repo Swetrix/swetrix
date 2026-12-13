@@ -422,6 +422,7 @@ const updateProjectClickhouse = async (
   project: any,
   options: {
     ignoreAllowedKeys?: boolean
+    ownerId?: string
     trackingPatch?: Partial<TrackingSettings>
   } = {},
 ) => {
@@ -437,6 +438,10 @@ const updateProjectClickhouse = async (
     },
     {},
   )
+
+  if (options.ownerId) {
+    filtered['analyticsRetentionDays'] = project.analyticsRetentionDays
+  }
 
   const columns = _keys(filtered)
   if (_isEmpty(columns) && options.trackingPatch === undefined) {
@@ -461,7 +466,10 @@ const updateProjectClickhouse = async (
     let type = 'String'
     if (INT8_COLUMNS.includes(col)) {
       type = 'Int8'
-    } else if (col === 'sessionReplayRetentionDays') {
+    } else if (
+      col === 'sessionReplayRetentionDays' ||
+      col === 'analyticsRetentionDays'
+    ) {
       type = 'UInt16'
     } else if (UINT8_COLUMNS.includes(col)) {
       type = 'UInt8'
@@ -476,6 +484,10 @@ const updateProjectClickhouse = async (
   const affectsTracker =
     options.trackingPatch !== undefined || columns.includes('active')
   let predicate = 'id={id:FixedString(12)}'
+  if (options.ownerId) {
+    predicate += ' AND adminId={ownerId:String}'
+    params.ownerId = options.ownerId
+  }
   if (affectsTracker) {
     params.trackingMutation = trackingMutationMarker(project.id)
     // system.mutations retains this predicate so readers can find the project's pending update.
@@ -494,7 +506,9 @@ const updateProjectClickhouse = async (
       query_params: params,
       clickhouse_settings: affectsTracker
         ? { mutations_sync: '2', wait_end_of_query: 1 }
-        : undefined,
+        : options.ownerId
+          ? { mutations_sync: '2' }
+          : undefined,
     })
   } catch (error) {
     if (!affectsTracker || !isTrackingUpdateUnconfirmed(error)) {

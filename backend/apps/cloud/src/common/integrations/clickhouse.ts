@@ -1,4 +1,5 @@
 import type {
+  ClickHouseClientConfigOptions,
   Logger as _CHLogger,
   LogParams,
   ErrorLogParams,
@@ -55,7 +56,7 @@ class CHLogger implements _CHLogger {
   }
 }
 
-const clickhouse = createClient({
+const config: ClickHouseClientConfigOptions = {
   url: `${process.env.CLICKHOUSE_HOST}:${process.env.CLICKHOUSE_PORT}`,
   username: process.env.CLICKHOUSE_USER,
   password: process.env.CLICKHOUSE_PASSWORD,
@@ -85,6 +86,11 @@ const clickhouse = createClient({
     LoggerClass: CHLogger,
     level: ClickHouseLogLevel.ERROR,
   },
-})
+}
 
-export { clickhouse }
+export const clickhouse = createClient(config)
+export const retentionClickhouse = createClient({
+  ...config,
+  request_timeout: 30 * 60 * 1000,
+  max_open_connections: 1,
+})
