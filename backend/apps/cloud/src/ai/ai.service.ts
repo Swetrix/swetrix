@@ -17,6 +17,7 @@ import { ProjectService } from '../project/project.service'
 import {
   AnalyticsService,
   getLowestPossibleTimeBucket,
+  getTimeBucketOptions,
 } from '../analytics/analytics.service'
 import { GoalService } from '../goal/goal.service'
 import { FeatureFlagService } from '../feature-flag/feature-flag.service'
@@ -32,6 +33,14 @@ const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1'
 
 const PRIMARY_MODEL = 'openai/gpt-6-luna'
 const TITLE_MODEL = 'google/gemini-3.1-flash-lite-preview'
+
+const EVENT_TYPES = {
+  analytics: 'pageview',
+  performance: 'performance',
+  captcha: 'captcha',
+  errors: 'error',
+  customEvents: 'custom_event',
+} as const
 
 const ALLOWED_FILTER_COLUMNS = new Set([
   'pg',
@@ -753,7 +762,9 @@ Filter modifiers:
           timeBucket: z
             .enum(['minute', 'hour', 'day', 'month'])
             .optional()
-            .describe('Time bucket for chart aggregation'),
+            .describe(
+              'Preferred chart interval. Omit to select automatically. Use hour for today and yesterday.',
+            ),
           filters: z
             .array(
               z.object({
@@ -1119,12 +1130,7 @@ Filter modifiers:
   private async getData(
     pid: string,
     params: {
-      dataType:
-        | 'analytics'
-        | 'performance'
-        | 'captcha'
-        | 'errors'
-        | 'customEvents'
+      dataType: keyof typeof EVENT_TYPES
       period?: string
       from?: string
       to?: string
@@ -1142,12 +1148,11 @@ Filter modifiers:
     const {
       dataType,
       period = '7d',
-      from,
-      to,
       timeBucket: requestedTimeBucket,
       filters: rawFilters = [],
       measure = 'median',
     } = params
+    let { from, to } = params
 
     // Filter out invalid filter entries
     const filters = rawFilters.filter(
@@ -1163,9 +1168,18 @@ Filter modifiers:
 
     try {
       const safeTimezone = this.analyticsService.getSafeTimezone(timezone)
+      if (period === 'all' && !from && !to) {
+        const firstEvent = await this.analyticsService.getFirstEventDate(
+          pid,
+          EVENT_TYPES[dataType],
+        )
+        to = new Date().toISOString()
+        from = firstEvent?.toISOString() ?? to
+      }
+
+      const buckets = getTimeBucketOptions(period, from, to)
       const timeBucket =
-        (requestedTimeBucket as TimeBucketType) ||
-        getLowestPossibleTimeBucket(period, from, to)
+        buckets.find((bucket) => bucket === requestedTimeBucket) ?? buckets[0]
 
       const { groupFromUTC, groupToUTC } = this.analyticsService.getGroupFromTo(
         from,

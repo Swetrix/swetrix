@@ -7,7 +7,6 @@ import _size from 'lodash/size'
 import _includes from 'lodash/includes'
 import _map from 'lodash/map'
 import _toUpper from 'lodash/toUpper'
-import _head from 'lodash/head'
 import _join from 'lodash/join'
 import _isArray from 'lodash/isArray'
 import _startsWith from 'lodash/startsWith'
@@ -522,11 +521,7 @@ export const isValidDate = (date: string, format = 'YYYY-MM-DD'): boolean => {
   return dayjs(date, format).format(format) === date
 }
 
-const checkIfTBAllowed = (
-  timeBucket: TimeBucketType,
-  from: string,
-  to: string,
-): void => {
+const getRangeTimeBuckets = (from: string, to: string): TimeBucketType[] => {
   const diff = dayjs(to).diff(dayjs(from), 'days')
 
   const tbMap = _find(timeBucketToDays, ({ lt }) => diff <= lt)
@@ -537,12 +532,48 @@ const checkIfTBAllowed = (
     )
   }
 
-  const { tb } = tbMap
+  return tbMap.tb
+}
 
-  if (!_includes(tb, timeBucket)) {
+const checkIfTBAllowed = (
+  timeBucket: TimeBucketType,
+  from: string,
+  to: string,
+): void => {
+  if (!getRangeTimeBuckets(from, to).includes(timeBucket)) {
     throw new PreconditionFailedException(
       "The specified 'timeBucket' parameter cannot be applied to the date range",
     )
+  }
+}
+
+export const getTimeBucketOptions = (
+  period?: string,
+  from?: string,
+  to?: string,
+): readonly TimeBucketType[] => {
+  if (from || to) {
+    return getRangeTimeBuckets(from, to)
+  }
+
+  switch (period) {
+    case '1h':
+      return [TimeBucketType.MINUTE]
+    case 'today':
+    case 'yesterday':
+    case '1d':
+      return [TimeBucketType.HOUR]
+    case '7d':
+      return [TimeBucketType.HOUR, TimeBucketType.DAY]
+    case '4w':
+      return [TimeBucketType.DAY]
+    case '3M':
+    case '12M':
+      return [TimeBucketType.DAY, TimeBucketType.MONTH]
+    case '24M':
+      return [TimeBucketType.MONTH]
+    default:
+      return [TimeBucketType.YEAR]
   }
 }
 
@@ -550,47 +581,7 @@ export const getLowestPossibleTimeBucket = (
   period?: string,
   from?: string,
   to?: string,
-): TimeBucketType => {
-  if (!from && !to) {
-    if (period === '1h') {
-      return TimeBucketType.MINUTE
-    }
-
-    if (
-      period === 'today' ||
-      period === 'yesterday' ||
-      period === '1d' ||
-      period === '7d'
-    ) {
-      return TimeBucketType.HOUR
-    }
-
-    // The finest buckets must match the frontend's per-period options
-    // (tbPeriodPairs), otherwise summary cards and the chart cover
-    // different boundaries
-    if (period === '4w' || period === '3M' || period === '12M') {
-      return TimeBucketType.DAY
-    }
-
-    if (period === '24M') {
-      return TimeBucketType.MONTH
-    }
-
-    return TimeBucketType.YEAR
-  }
-
-  const diff = dayjs(to).diff(dayjs(from), 'days')
-
-  const tbMap = _find(timeBucketToDays, ({ lt }) => diff <= lt)
-
-  if (_isEmpty(tbMap)) {
-    throw new PreconditionFailedException(
-      "The difference between 'from' and 'to' is greater than allowed",
-    )
-  }
-
-  return _head(tbMap.tb)
-}
+): TimeBucketType => getTimeBucketOptions(period, from, to)[0]
 
 // getAnalyticsSummary may be called without an explicit timeBucket (the v2
 // traffic summary endpoint never sends one). getGroupFromTo rounds the
@@ -1796,13 +1787,10 @@ export class AnalyticsService {
     }
   }
 
-  async calculateTimeBucketForAllTime(
+  async getFirstEventDate(
     pid: string,
     eventTypes: EventsAllTimeType | readonly EventsAllTimeType[],
-  ): Promise<{
-    timeBucket: TimeBucketType[]
-    diff: number
-  }> {
+  ): Promise<dayjs.Dayjs | null> {
     const types = Array.isArray(eventTypes) ? [...eventTypes] : [eventTypes]
 
     const { data: fromData } = await clickhouse
@@ -1813,8 +1801,19 @@ export class AnalyticsService {
       .then((res) => res.json<{ firstCreated?: string }>())
 
     const firstCreated = fromData?.[0]?.firstCreated
+    return firstCreated ? dayjs.utc(firstCreated) : null
+  }
 
-    if (!firstCreated) {
+  async calculateTimeBucketForAllTime(
+    pid: string,
+    eventTypes: EventsAllTimeType | readonly EventsAllTimeType[],
+  ): Promise<{
+    timeBucket: TimeBucketType[]
+    diff: number
+  }> {
+    const firstCreatedUtc = await this.getFirstEventDate(pid, eventTypes)
+
+    if (!firstCreatedUtc) {
       return {
         timeBucket: [TimeBucketType.DAY],
         diff: 0,
@@ -1822,7 +1821,6 @@ export class AnalyticsService {
     }
 
     const nowUtc = dayjs.utc()
-    const firstCreatedUtc = dayjs.utc(firstCreated)
     const diff = nowUtc.diff(firstCreatedUtc, 'days')
 
     const tbMap = _find(timeBucketToDays, ({ lt }) => diff <= lt)
