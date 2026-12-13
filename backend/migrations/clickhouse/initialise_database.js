@@ -1,6 +1,8 @@
 // This script initialises the Swetrix cloud edition database and tables if they're absent
 const { queriesRunner, dbName, databaselessQueriesRunner } = require('./setup')
 
+const { botAnalyticsColumns } = require('./2026_12_08_bot_analytics')
+
 const CLICKHOUSE_DB_INIT_QUERIES = [`CREATE DATABASE IF NOT EXISTS ${dbName}`]
 
 const CLICKHOUSE_INIT_QUERIES = [
@@ -159,6 +161,8 @@ const CLICKHOUSE_INIT_QUERIES = [
   PARTITION BY toYYYYMM(created)
   ORDER BY (pid, created)
   TTL created + INTERVAL 90 DAY;`,
+
+  ...botAnalyticsColumns,
 
   // Revenue table for storing payment/transaction data from payment providers
   `CREATE TABLE IF NOT EXISTS ${dbName}.revenue

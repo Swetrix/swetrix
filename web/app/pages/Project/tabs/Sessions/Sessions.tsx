@@ -213,9 +213,9 @@ export const Session = ({
             {!hideUserDetails && (
               <div className='relative shrink-0'>
                 {session.profileId ? (
-                  <ProfileAvatar profileId={session.profileId} size={32} />
+                  <ProfileAvatar profileId={session.profileId} size={36} />
                 ) : (
-                  <div className='flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 ring-1 ring-gray-200/50 dark:bg-slate-800 dark:ring-slate-700/50'>
+                  <div className='flex size-9 items-center justify-center rounded-full bg-gray-100 ring-1 ring-gray-200/50 dark:bg-slate-800 dark:ring-slate-700/50'>
                     <Text size='xs' weight='medium' colour='secondary'>
                       ?
                     </Text>

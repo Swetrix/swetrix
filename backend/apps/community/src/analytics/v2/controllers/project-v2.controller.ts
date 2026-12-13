@@ -52,7 +52,10 @@ export class ProjectV2Controller {
 
   @Get('funnel')
   @Auth(true, true)
-  @ApiKeyAccess('funnels:read', 'params', 'pid')
+  @ApiKeyAccess('funnels:read', 'params', 'pid', [
+    'analytics:read',
+    'events:read',
+  ])
   @CacheableAnalytics()
   @ApiOperation({
     summary: 'Funnel analysis',

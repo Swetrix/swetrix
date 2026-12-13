@@ -105,7 +105,7 @@ const ProfileRow = ({ profile, timeFormat }: ProfileRowProps) => {
         <div className='relative flex cursor-pointer items-center justify-between gap-x-4 overflow-hidden rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 transition-colors hover:bg-gray-200/70 sm:px-5 dark:border-slate-800/60 dark:bg-slate-900/25 dark:hover:bg-slate-900/60'>
           <div className='flex min-w-0 flex-1 items-center gap-x-3.5'>
             <div className='relative shrink-0'>
-              <ProfileAvatar profileId={profile.profileId} size={32} />
+              <ProfileAvatar profileId={profile.profileId} size={36} />
               {onlineStatus !== 'offline' && (
                 <Tooltip
                   text={t('project.lastSeenAgo', { time: lastSeenAgo })}

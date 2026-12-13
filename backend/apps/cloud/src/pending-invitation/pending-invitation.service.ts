@@ -19,10 +19,6 @@ export class PendingInvitationService {
     return this.repository.findOne({ where: { id } })
   }
 
-  async findByEmail(email: string): Promise<PendingInvitation[]> {
-    return this.repository.find({ where: { email } })
-  }
-
   async findByEmailAndProject(
     email: string,
     projectId: string,
@@ -39,9 +35,5 @@ export class PendingInvitationService {
 
   async delete(id: string): Promise<void> {
     await this.repository.delete(id)
-  }
-
-  async deleteAllByEmail(email: string): Promise<void> {
-    await this.repository.delete({ email })
   }
 }

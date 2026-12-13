@@ -184,6 +184,46 @@ it('bypasses the receipt table entirely for requests without a key', async () =>
   expect(command).not.toHaveBeenCalled()
 })
 
+it('strips project details from a previous funnel receipt', async () => {
+  setup()
+  const body = {
+    pid: target.projectId,
+    name: 'Buy',
+    steps: ['/cart', '/checkout'],
+  }
+  const req = getIdempotencyRequest('owner', 'create_funnel', 'retry', body)
+  const project = {
+    id: target.projectId,
+    captchaSecretKey: 'secret',
+    share: ['owner'],
+  }
+  await createIdempotently(
+    req,
+    { table: 'funnel', projectId: target.projectId },
+    { id: 'original', project },
+    async () => {},
+  )
+  const service = {
+    getFullProject: async () => project,
+    allowedToManage() {},
+    formatFunnelToClickhouse: jest.fn(),
+  }
+  const controller = new ProjectController(
+    service as any,
+    null,
+    null,
+    { log() {} } as any,
+    null,
+    null,
+  )
+  await expect(
+    controller.createFunnel(body, 'owner', 'retry'),
+  ).resolves.toEqual({
+    id: 'original',
+    project: { id: target.projectId },
+  })
+})
+
 it('checks current project management permissions before replaying an annotation or funnel', async () => {
   const service = {
     getFullProject: jest.fn(async () => ({ id: target.projectId })),
@@ -193,6 +233,7 @@ it('checks current project management permissions before replaying an annotation
   }
   const controller = new ProjectController(
     service as any,
+    null,
     null,
     { log() {} } as any,
     null,

@@ -273,8 +273,8 @@ const People = ({ project }: PeopleProps) => {
 
     if (fetcher.data.intent === 'share-project') {
       if (fetcher.data.success) {
-        if (fetcher.data.project?.share) {
-          setMembers(fetcher.data.project.share)
+        if (fetcher.data.share) {
+          setMembers(fetcher.data.share)
         }
         toast.success(t('apiNotifications.userInvited'))
         setTimeout(() => {

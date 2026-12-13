@@ -75,7 +75,7 @@ const ICON_COLORS: Record<string, string> = {
   goals: 'text-purple-500',
   experiments: 'text-pink-500',
   featureFlags: 'text-orange-500',
-  // CAPTCHA
+  bots: 'text-rose-600 dark:text-rose-400',
   captcha: 'text-emerald-500',
   // Settings
   misc: 'text-gray-900 dark:text-gray-50',
@@ -460,7 +460,7 @@ const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
     }
 
     const securityTabs = tabs.filter(
-      (tab) => PROJECT_TABS.captcha && tab.id === PROJECT_TABS.captcha,
+      (tab) => tab.id === PROJECT_TABS.bots || tab.id === PROJECT_TABS.captcha,
     )
     if (securityTabs.length > 0) {
       groups.push({

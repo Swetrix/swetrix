@@ -75,6 +75,7 @@
   "common": {
     "status": "Status",
     "connect": "Verbinden",
+    "select": "Auswählen",
     "disconnect": "Trennen",
     "docs": "Dokumentation",
     "bookACall": "Ein Telefonat mit dem Gründer buchen",
@@ -1165,6 +1166,7 @@
     "add": "Alert hinzufügen",
     "delete": "Alarm löschen",
     "noNameError": "Bitte benennen Sie die Benachrichtigung.",
+    "noCustomEventError": "Bitte geben Sie einen Namen für das benutzerdefinierte Ereignis ein.",
     "queryValueError": "Bitte geben Sie den Grenzwert ein und der Abfragewert muss eine Zahl sein.",
     "noIntegration": "Sie haben noch keine Integration konfiguriert. Erstellen Sie eine in Ihren <url>Kontoeinstellungen</url>.",
     "noNotificationChannel": "Sie haben keinen Benachrichtigungskanal eingerichtet. Bitte richten Sie ihn ein, um benachrichtigt zu werden, wenn einer Ihrer Alarme ausgelöst wird.",
@@ -1695,6 +1697,91 @@
     "unknownError": "Unbekannter Fehler"
   },
   "project": {
+    "bots": {
+      "title": "Bots",
+      "openReport": "Bot-Traffic anzeigen",
+      "activity": "Bot-Aktivität",
+      "referrals": "Von KI weitergeleitete Sitzungen",
+      "referralsHint": "Sitzungen mit einem Seitenaufruf, der von einem erkannten KI-Dienst weitergeleitet wurde. Eine Sitzung kann unter jedem Anbieter erscheinen, der sie weitergeleitet hat.",
+      "noReferrals": "Keine Sitzungen mit einem erkannten KI-Referrer in dieser Auswahl.",
+      "scopes": {
+        "all": "Alle Bots",
+        "ai": "KI-Traffic",
+        "blocked": "Blockiert"
+      },
+      "metrics": {
+        "total": "Bot-Anfragen",
+        "ai": "KI-Anfragen",
+        "allowed": "Von Shields zugelassen",
+        "blocked": "Von Shields blockiert"
+      },
+      "requests": "Anfragen",
+      "allowed": "Zugelassen",
+      "blocked": "Blockiert",
+      "panels": {
+        "providers": "Anbieter",
+        "bots": "Bots",
+        "purposes": "Zweck",
+        "reasons": "Blockiergründe",
+        "pages": "Angeforderte Seiten",
+        "countries": "Länder"
+      },
+      "dimensions": {
+        "providers": "Betreiber",
+        "bots": "Bot-Name",
+        "purposes": "Zweck",
+        "reasons": "Grund",
+        "pages": "Seitenpfad",
+        "countries": "Land"
+      },
+      "purposes": {
+        "ai_answer": "KI-Antworten",
+        "ai_search": "KI-Suchindexierung",
+        "ai_training": "KI-Training",
+        "ai_other": "Sonstige KI-Aktivität",
+        "search_index": "Suchindexierung",
+        "crawler": "Web-Crawling",
+        "fetcher": "Abruf",
+        "automation": "Automatisierung",
+        "other": "Sonstiges"
+      },
+      "filterBy": "Filtern nach {{value}}",
+      "clearFilter": "Filter {{value}} entfernen",
+      "coverageTitle": "Was zählt Swetrix?",
+      "docs": "Anleitung zur Bot-Analyse",
+      "coverage": "Dies sind Anfragen an Swetrix. Der Browser-Tracker erkennt Bots, die JavaScript ausführen. Um Crawler einzubeziehen, die nur HTML abrufen, senden Sie Seitenaufrufe von Ihrem Server mit dem ursprünglichen User-Agent. Anbieter und Zweck werden aus der gemeldeten Bot-Identität abgeleitet.",
+      "retention": "Erlaubte Anfragen zählen erfasste Seitenaufrufe, benutzerdefinierte Events, ausgehende Klicks und Fehler. Shields zählt auch Blockierungen bei unterstützenden Anfragen wie Heartbeats und Replay-Uploads. Blockierte Einträge werden 90 Tage lang gespeichert. Ältere Einträge enthalten nur Zeit, Land und Grund.",
+      "emptyState": {
+        "all": {
+          "title": "Kein Bot-Traffic in diesem Zeitraum",
+          "description": "Wenn Swetrix einen Bot erkennt, sehen Sie, wer ihn betreibt und welche Seiten er angefordert hat."
+        },
+        "ai": {
+          "title": "Keine KI-Anfragen in diesem Zeitraum",
+          "description": "Viele KI-Crawler rufen nur HTML ab. Sie können deren Besuche erfassen, indem Sie Seitenaufrufe von Ihrem Server mit dem ursprünglichen User-Agent des Crawlers senden."
+        },
+        "blocked": {
+          "title": "Keine Anfragen von Shields blockiert",
+          "description": "Wenn Shields eine Anfrage filtert, erscheint hier der Erkennungsgrund. Erlaubter Traffic lässt sich unter „Alle Bots“ einsehen."
+        },
+        "filtered": {
+          "title": "Keine passenden Bot-Anfragen",
+          "description": "Bot-Filter zurücksetzen, um Aktivitäten nach Anbietern und Zwecken für diesen Zeitraum anzuzeigen."
+        },
+        "clearFilters": "Bot-Filter zurücksetzen",
+        "showAll": "Alle Bots anzeigen",
+        "changeDates": "Zeitraum ändern",
+        "guide": "Anleitung zum Crawler-Tracking"
+      },
+      "emptyPanels": {
+        "providers": "Für diese Anfragen wurde kein Anbieter identifiziert.",
+        "bots": "Für diese Anfragen wurde kein Bot-Name identifiziert.",
+        "purposes": "Für diese Anfragen wurde kein Zweck erfasst.",
+        "reasons": "Es wurden keine Blockierungsgründe erfasst.",
+        "pages": "Für diese Anfragen wurde kein Seitenpfad erfasst.",
+        "countries": "Für diese Anfragen wurde kein Land erfasst."
+      }
+    },
     "seo": {
       "title": "SEO",
       "desc": "Suchleistung für {{url}}",
@@ -3704,7 +3791,8 @@
     "gaAlternative": "Cookie-freie Alternative zu Google Analytics",
     "agencies": "Datenschutzfreundliche Analytics für Agenturen",
     "projectWithPassword": "Website-Analytics – Passwort erforderlich",
-    "subscribe": "Starten Sie Ihre kostenlose Testversion"
+    "subscribe": "Starten Sie Ihre kostenlose Testversion",
+    "unsubscribe": "E-Mail-Berichte abbestellen"
   },
   "description": {
     "default": "Swetrix ist eine datenschutzorientierte, cookielose Alternative zu Google Analytics mit Echtzeit-Analysen, ohne Sampling sowie integrierter Performance- und Fehlerüberwachung.",

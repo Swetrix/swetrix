@@ -1,0 +1,26 @@
+---
+title: Bot analytics
+description: "See which bots and AI crawlers reach your site, what pages they request, and which tracking requests Shields filters."
+---
+
+Open **Security → Bots** in your project dashboard. Choose **All bots** for overall activity, **AI traffic** to investigate AI operators, or **Blocked** to review Shields decisions. The date picker and chart interval control the report.
+
+## Reading the numbers
+
+The timeline counts accepted bot events and tracking requests blocked by Shields. Accepted events include pageviews, custom events, outbound clicks, and errors. Shields can also block supporting requests such as heartbeats and replay uploads. Each block contributes once even when several detection rules could apply. Your website controls whether a crawler can access the page.
+
+Select a provider to see which of its agents requested your pages and where those requests came from. Select a purpose to narrow the timeline and rankings further. Older Shields records contribute to the totals, reasons, and countries. Provider and page rankings begin when those fields are first collected. Blocked records expire after 90 days.
+
+Select a path in **Requested pages** to see activity for that exact page. For example, `/pricing` includes requests to `/pricing?plan=team` and excludes `/pricing/compare`. Select a country in **Countries** to see requests originating there. You can combine country, page, provider, and purpose filters and remove them individually above the chart.
+
+## AI traffic
+
+The purpose describes how the operator identifies its agent. For example, OpenAI uses ChatGPT-User to retrieve pages in response to user actions, OAI-SearchBot for search, and GPTBot for potential model training. Amazonbot has multiple documented uses, so it appears under **Other AI activity**. A crawler request alone cannot establish whether an answer cited the page or a model used its content. [OpenAI crawler documentation](https://developers.openai.com/api/docs/bots) · [Amazon crawler documentation](https://developer.amazon.com/docs/amazonbot/amazonbot)
+
+The AI view also shows sessions referred by recognised AI assistants. A person can click through from an AI answer even when Swetrix has never observed the crawler. Conversely, an assistant can request a page many times without sending a visitor. Referral counts depend on the referring service passing a referrer.
+
+## Capturing crawler requests
+
+The browser tracker observes requests from clients that run it. A crawler that only downloads HTML can visit your site without contacting Swetrix. For coverage of those requests, report pageviews from your server or edge using the Events API. Forward the original user agent, the visitor IP resolved by your trusted proxy, the tracked page path, and your site's origin. When using both browser and server tracking, send each pageview through one collection path. [Events API request headers and pageview example](/events-api)
+
+User agents are self-reported. A provider name reflects the identity Swetrix recognised from that string. Bots detected by a Shields rule alone can therefore have a country and a detection reason without a known operator. Configure filtering and trusted IPs in [Project Settings → Shields](/bot-protection).

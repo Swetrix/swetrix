@@ -813,7 +813,7 @@ export const ProfileDetails = ({
           <div className='pb-1'>
             <div className='flex items-start gap-3'>
               <div className='relative mt-2 shrink-0'>
-                <ProfileAvatar profileId={details.profileId} size={42} />
+                <ProfileAvatar profileId={details.profileId} size={46} />
               </div>
               <div className='min-w-0 flex-1'>
                 <div className='mb-0.5 flex min-w-0 items-center gap-2'>

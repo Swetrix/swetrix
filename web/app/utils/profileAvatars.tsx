@@ -1,4 +1,4 @@
-import Avatar from 'boring-avatars'
+import { Blobatar } from '@blobatar/react'
 
 const ADJECTIVES = [
   'Amber',
@@ -162,8 +162,6 @@ const NOUNS = [
   'Zebra',
 ]
 
-const AVATAR_COLORS = ['#0a0310', '#49007e', '#ff005b', '#ff7d10', '#ffb238']
-
 /**
  * Generate a deterministic display name from profileId
  */
@@ -205,22 +203,16 @@ interface ProfileAvatarProps {
   className?: string
 }
 
-/**
- * Avatar component for user profiles using boring-avatars
- */
 export const ProfileAvatar = ({
   profileId,
   size = 40,
   className,
-}: ProfileAvatarProps) => {
-  return (
-    <div className={className}>
-      <Avatar
-        size={size}
-        name={profileId}
-        variant='beam'
-        colors={AVATAR_COLORS}
-      />
-    </div>
-  )
-}
+}: ProfileAvatarProps) => (
+  <Blobatar
+    name={profileId}
+    normalize={false}
+    size={size}
+    background='circle'
+    className={className}
+  />
+)

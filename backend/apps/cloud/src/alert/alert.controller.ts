@@ -20,7 +20,6 @@ import {
 import { In } from 'typeorm'
 import { ApiTags, ApiResponse, ApiBearerAuth } from '@nestjs/swagger'
 import _isEmpty from 'lodash/isEmpty'
-import _map from 'lodash/map'
 import _omit from 'lodash/omit'
 import _pick from 'lodash/pick'
 
@@ -49,6 +48,17 @@ import {
 import { NotificationChannelType } from '../notification-channel/entity/notification-channel.entity'
 
 const ALERTS_MAXIMUM = ACCOUNT_PLANS[PlanCode.free].maxAlerts
+
+function serialiseAlert(
+  { project, channels, ...alert }: Alert,
+  pid = project.id,
+) {
+  return {
+    ...alert,
+    pid,
+    channels: channels.map(({ id }) => ({ id })),
+  }
+}
 
 @ApiTags('Alert')
 @Controller('alert')
@@ -98,7 +108,7 @@ export class AlertController {
 
     this.projectService.allowedToView(project, userId)
 
-    return _omit(alert, ['project'])
+    return serialiseAlert(alert)
   }
 
   @ApiBearerAuth()
@@ -133,13 +143,10 @@ export class AlertController {
       ['project', 'channels'],
     )
 
-    // @ts-expect-error
-    result.results = _map(result.results, (alert) => ({
-      ..._omit(alert, ['project']),
-      pid: alert.project.id,
-    }))
-
-    return result
+    return {
+      ...result,
+      results: result.results.map((alert) => serialiseAlert(alert)),
+    }
   }
 
   @ApiBearerAuth()
@@ -281,10 +288,7 @@ export class AlertController {
         },
       })
 
-      return {
-        ...newAlert,
-        pid: alertDTO.pid,
-      }
+      return serialiseAlert(newAlert, alertDTO.pid)
     } catch (reason) {
       this.logger.error(
         { uid, reason },
@@ -381,10 +385,7 @@ export class AlertController {
     if (!updatedAlert)
       throw new NotFoundException('Alert not found after update')
 
-    return {
-      ..._omit(updatedAlert, ['project']),
-      pid: alert.project.id,
-    }
+    return serialiseAlert(updatedAlert, alert.project.id)
   }
 
   @ApiBearerAuth()

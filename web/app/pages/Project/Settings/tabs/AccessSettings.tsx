@@ -61,6 +61,7 @@ const AccessSettings = ({
         name='public'
         classes={{
           label: 'mt-4',
+          hint: 'whitespace-pre-line',
         }}
         label={t('project.settings.public')}
         hint={t('project.settings.publicHint')}

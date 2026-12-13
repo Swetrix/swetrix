@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger'
-import { IsNotEmpty, IsOptional, IsEnum, Matches } from 'class-validator'
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsEnum,
+  IsString,
+  Matches,
+} from 'class-validator'
 import { DEFAULT_TIMEZONE } from '../../user/entities/user.entity'
 import { ValidatePeriod } from '../decorators/validate-period.decorator'
 import { PID_REGEX } from '../../common/constants'
@@ -48,7 +54,9 @@ export class GetDataDto {
       'A stringified array of properties to filter [{ column, filter, isExclusive, isContains }]',
     required: false,
   })
-  filters: string
+  @IsOptional()
+  @IsString()
+  filters?: string
 
   @ApiProperty({
     description: 'Timezone to display data in',

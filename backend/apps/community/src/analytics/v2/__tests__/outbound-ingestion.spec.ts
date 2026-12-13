@@ -20,7 +20,7 @@ describe('Outbound ingestion', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     analytics = {
-      checkBot: jest.fn().mockResolvedValue({ isBot: false }),
+      checkBot: jest.fn().mockResolvedValue({ blocked: false }),
       validate: jest.fn().mockResolvedValue({}),
       checkCountryBlacklist: jest.fn(),
       getRequestInformation: jest
@@ -71,6 +71,27 @@ describe('Outbound ingestion', () => {
     expect(analytics.recordSessionActivity).toHaveBeenCalled()
   })
 
+  it('keeps allowed bot attributes on the persisted event', async () => {
+    const bot = {
+      botReason: 'user_agent',
+      botProvider: 'OpenAI',
+      botName: 'GPTBot',
+      botPurpose: 'ai_training',
+    }
+    analytics.checkBot.mockResolvedValueOnce({ blocked: false, bot })
+    await controller.logOutbound(
+      { pid: 'testproject1', url: 'https://example.org' } as OutboundDto,
+      {},
+      '',
+    )
+    expect(clickhouse.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        table: 'events',
+        values: [expect.objectContaining({ type: 'outbound', ...bot })],
+      }),
+    )
+  })
+
   it('does not let an extra URL field change a custom event into outbound', async () => {
     await controller.logCustom(
       {
@@ -100,7 +121,7 @@ describe('Outbound ingestion', () => {
   })
 
   it('applies bot and project validation to outbound clicks', async () => {
-    analytics.checkBot.mockResolvedValueOnce({ isBot: true })
+    analytics.checkBot.mockResolvedValueOnce({ blocked: true })
     await controller.logOutbound(
       { pid: 'testproject1', url: 'https://example.org' } as OutboundDto,
       {},

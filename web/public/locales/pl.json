@@ -75,6 +75,7 @@
   "common": {
     "status": "Status",
     "connect": "Połącz",
+    "select": "Wybierz",
     "disconnect": "Odłącz",
     "docs": "Dokumentacja",
     "bookACall": "Umów się na rozmowę z założycielem",
@@ -1165,6 +1166,7 @@
     "add": "Dodaj alert",
     "delete": "Usuń alert",
     "noNameError": "Proszę podać nazwę alertu.",
+    "noCustomEventError": "Wpisz nazwę zdarzenia niestandardowego.",
     "queryValueError": "Proszę wypełnić próg, a wartość zapytania musi być liczbą.",
     "noIntegration": "Nie skonfigurowałeś jeszcze integracji. Utwórz ją w swoich <url>ustawieniach konta</url>.",
     "noNotificationChannel": "Nie masz skonfigurowanego kanału powiadomień, ustaw go, aby być powiadamianym, gdy jedno z Twoich alertów zostanie wywołane.",
@@ -1697,6 +1699,91 @@
     "unknownError": "Nieznany błąd"
   },
   "project": {
+    "bots": {
+      "title": "Boty",
+      "openReport": "Zobacz ruch botów",
+      "activity": "Aktywność botów",
+      "referrals": "Sesje przekierowane przez AI",
+      "referralsHint": "Sesje z odsłoną przekierowaną z rozpoznanej usługi AI. Sesja może pojawić się pod każdym dostawcą, który ją przekierował.",
+      "noReferrals": "Brak sesji z rozpoznanym źródłem AI w tym wyborze.",
+      "scopes": {
+        "all": "Wszystkie boty",
+        "ai": "Ruch AI",
+        "blocked": "Zablokowane"
+      },
+      "metrics": {
+        "total": "Żądania botów",
+        "ai": "Żądania AI",
+        "allowed": "Dozwolone przez Shields",
+        "blocked": "Zablokowane przez Shields"
+      },
+      "requests": "Żądania",
+      "allowed": "Dozwolone",
+      "blocked": "Zablokowane",
+      "panels": {
+        "providers": "Dostawcy",
+        "bots": "Boty",
+        "purposes": "Cel",
+        "reasons": "Powody blokady",
+        "pages": "Żądane strony",
+        "countries": "Kraje"
+      },
+      "dimensions": {
+        "providers": "Operator",
+        "bots": "Nazwa bota",
+        "purposes": "Cel",
+        "reasons": "Powód",
+        "pages": "Ścieżka strony",
+        "countries": "Kraj"
+      },
+      "purposes": {
+        "ai_answer": "Odpowiedzi AI",
+        "ai_search": "Indeksowanie wyszukiwania AI",
+        "ai_training": "Trenowanie AI",
+        "ai_other": "Inna aktywność AI",
+        "search_index": "Indeksowanie wyszukiwania",
+        "crawler": "Przeszukiwanie sieci",
+        "fetcher": "Pobieranie",
+        "automation": "Automatyzacja",
+        "other": "Inne"
+      },
+      "filterBy": "Filtruj według {{value}}",
+      "clearFilter": "Usuń filtr {{value}}",
+      "coverageTitle": "Co zlicza Swetrix?",
+      "docs": "Przewodnik po analityce botów",
+      "coverage": "Są to żądania do Swetrix. Skrypt śledzący w przeglądarce widzi boty uruchamiające JavaScript. Aby uwzględnić roboty pobierające tylko HTML, wysyłaj odsłony z serwera, używając oryginalnego nagłówka User-Agent. Dostawca i cel są określane na podstawie zgłoszonej tożsamości bota.",
+      "retention": "Dozwolone żądania zliczają zarejestrowane odsłony, zdarzenia niestandardowe, kliknięcia wychodzące i błędy. Shields zlicza również blokady żądań pomocniczych, takich jak sygnały aktywności (heartbeats) i przesyłanie nagrań sesji. Zablokowane wpisy są przechowywane przez 90 dni. Starsze wpisy zawierają tylko czas, kraj i powód.",
+      "emptyState": {
+        "all": {
+          "title": "Brak ruchu botów w tym okresie",
+          "description": "Gdy Swetrix wykryje bota, zobaczysz, kto nim zarządza i jakich stron żądał."
+        },
+        "ai": {
+          "title": "Brak żądań AI w tym okresie",
+          "description": "Wiele robotów AI pobiera tylko HTML. Możesz śledzić ich wizyty, wysyłając odsłony ze swojego serwera z oryginalnym nagłówkiem User-Agent robota."
+        },
+        "blocked": {
+          "title": "Brak żądań zablokowanych przez Shields",
+          "description": "Gdy Shields odfiltruje żądanie, tutaj pojawi się powód jego wykrycia. Dozwolony ruch możesz przeglądać w sekcji Wszystkie boty."
+        },
+        "filtered": {
+          "title": "Brak pasujących żądań botów",
+          "description": "Wyczyść filtry botów, aby zobaczyć aktywność według dostawców i celów w tym okresie."
+        },
+        "clearFilters": "Wyczyść filtry botów",
+        "showAll": "Zobacz wszystkie boty",
+        "changeDates": "Zmień zakres dat",
+        "guide": "Przewodnik po śledzeniu crawlerów"
+      },
+      "emptyPanels": {
+        "providers": "Nie zidentyfikowano dostawcy dla tych żądań.",
+        "bots": "Nie zidentyfikowano nazwy bota dla tych żądań.",
+        "purposes": "Nie zarejestrowano celu dla tych żądań.",
+        "reasons": "Nie zarejestrowano powodów blokady.",
+        "pages": "Nie zarejestrowano ścieżki strony dla tych żądań.",
+        "countries": "Nie zarejestrowano kraju dla tych żądań."
+      }
+    },
     "seo": {
       "title": "SEO",
       "desc": "Wydajność wyszukiwania dla {{url}}",
@@ -3714,7 +3801,8 @@
     "gaAlternative": "Alternatywa dla Google Analytics bez plików cookie",
     "agencies": "Analityka chroniąca prywatność dla agencji",
     "projectWithPassword": "Analityka strony – wymagane hasło",
-    "subscribe": "Rozpocznij darmowy okres próbny"
+    "subscribe": "Rozpocznij darmowy okres próbny",
+    "unsubscribe": "Zrezygnuj z raportów e-mail"
   },
   "description": {
     "default": "Swetrix to alternatywa dla Google Analytics, stawiająca prywatność na pierwszym miejscu i niewymagająca plików cookie, z analizą w czasie rzeczywistym, bez próbkowania oraz z wbudowanym monitorowaniem wydajności i błędów.",

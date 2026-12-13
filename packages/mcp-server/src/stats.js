@@ -302,7 +302,7 @@ export function registerStatsTools(tool, api) {
   )
   report(
     'get_funnel',
-    'Analyze conversion and drop-off for a saved funnel or an ordered list of page paths and custom event names. Supply exactly one of funnelId and steps.',
+    'Analyze conversion and drop-off for a saved funnel or an ordered list of page paths and custom event names. Supply exactly one of funnelId and steps. Requires funnels:read, analytics:read and events:read.',
     rangeSchema({
       funnelId: z.string().min(1).optional(),
       steps: z.array(z.string().min(1)).min(2).max(10).optional(),

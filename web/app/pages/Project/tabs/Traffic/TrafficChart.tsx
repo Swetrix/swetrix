@@ -15,7 +15,6 @@ interface TrafficChartProps {
   chartData: any
   timeBucket: string
   activeChartMetrics: Record<string, boolean>
-  applyRegions: boolean
   timeFormat: string
   rotateXAxis: boolean
   chartType: string
@@ -35,7 +34,6 @@ export const TrafficChart = ({
   chartData,
   timeBucket,
   activeChartMetrics,
-  applyRegions,
   timeFormat,
   rotateXAxis,
   chartType,
@@ -67,7 +65,6 @@ export const TrafficChart = ({
       chartData,
       timeBucket,
       activeChartMetrics,
-      applyRegions,
       timeFormat,
       rotateXAxis,
       chartType,
@@ -85,7 +82,6 @@ export const TrafficChart = ({
     chartData,
     timeBucket,
     activeChartMetrics,
-    applyRegions,
     timeFormat,
     rotateXAxis,
     chartType,
@@ -104,7 +100,6 @@ export const TrafficChart = ({
       chartData,
       timeBucket,
       activeChartMetrics,
-      applyRegions,
       timeFormat,
       rotateXAxis,
       chartType,
@@ -121,7 +116,6 @@ export const TrafficChart = ({
       chartData,
       timeBucket,
       activeChartMetrics,
-      applyRegions,
       timeFormat,
       rotateXAxis,
       chartType,

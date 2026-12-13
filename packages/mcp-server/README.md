@@ -46,7 +46,7 @@ Start with “List my Swetrix projects.” Then pick a project and ask:
 - “How many visitors did we have each day this month?”
 - “Which countries sent the most visitors to our pricing page?”
 
-For questions about custom events, saved funnels or JavaScript errors, grant read access to **Events**, **Funnels** or **Errors** respectively. [API key permissions](https://swetrix.com/docs/settings/api-keys)
+For questions about custom events, saved funnels or JavaScript errors, grant read access to **Events**, **Funnels** or **Errors** respectively. Funnel analysis requires **Funnels**, **Analytics** and **Events**. [API key permissions](https://swetrix.com/docs/settings/api-keys)
 
 ## Configuration
 

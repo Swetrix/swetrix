@@ -167,6 +167,20 @@
     }
   }
 
+  .panel-bar-rounded {
+    clip-path: inset(
+      0 calc(100% * (1 - var(--panel-bar-scale, 0))) 0 0 round var(--radius-lg)
+    );
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: clip-path 220ms var(--ease-out-quint);
+
+      @starting-style {
+        clip-path: inset(0 100% 0 0 round var(--radius-lg));
+      }
+    }
+  }
+
   /* Subscribe trial timeline: gentle, staggered fade-up on first paint.
      Per-step delay is set inline via animation-delay. `both` fill keeps the
      from-state during the delay so steps don't flash before animating. */

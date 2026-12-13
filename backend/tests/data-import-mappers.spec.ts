@@ -251,6 +251,30 @@ describe.each([
     expect(rows.map((row) => row.type)).toEqual(['pageview', 'custom_event'])
   })
 
+  it('normalises Umami Windows versions with long whitespace and preserves mobile names', async () => {
+    const names = [
+      'Windows',
+      'windows   11  ',
+      'Windows Phone',
+      'windows' + ' '.repeat(8192) + '\n',
+    ]
+    const file = archive({
+      'website_event.csv': [
+        'session_id,created_at,event_type,os',
+        ...names.map((name) => 's1,2024-01-01 00:00:00,1,"' + name + '"'),
+      ].join('\n'),
+    })
+    const rows = await collect(
+      new Umami().createRowStream(file, 'testproject1', 1),
+    )
+    expect(rows.map(({ data }) => [data.os, data.osv])).toEqual([
+      ['Windows', null],
+      ['Windows', '11'],
+      ['Windows Phone', null],
+      ['Windows', null],
+    ])
+  })
+
   it('imports Umami BOM CSV and reports invalid ZIPs', async () => {
     const file = archive({
       'session.csv': 'ignored\n'.repeat(10000),

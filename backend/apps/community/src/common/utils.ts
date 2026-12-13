@@ -146,7 +146,6 @@ const ALLOWED_KEYS = [
 
 const CLICKHOUSE_PROJECT_UPDATABLE_KEYS = [
   ...ALLOWED_KEYS,
-  'adminId',
   'gscPropertyUri',
   'gscAccessTokenEnc',
   'gscRefreshTokenEnc',
@@ -775,6 +774,7 @@ const updateProjectShareClickhouse = async (
 
   await clickhouse.command({
     query: `ALTER TABLE project_share UPDATE ${assignments}, updated={updated:String} WHERE id={id:FixedString(36)}`,
+    clickhouse_settings: { mutations_sync: '2' },
     query_params: {
       ...params,
       id,
@@ -783,10 +783,11 @@ const updateProjectShareClickhouse = async (
   })
 }
 
-const deleteProjectShareClickhouse = async (id: string) => {
+const deleteProjectShareClickhouse = async (id: string, projectId: string) => {
   await clickhouse.command({
-    query: `ALTER TABLE project_share DELETE WHERE id={id:FixedString(36)}`,
-    query_params: { id },
+    query: `ALTER TABLE project_share DELETE WHERE id={id:FixedString(36)} AND projectId={projectId:FixedString(12)}`,
+    query_params: { id, projectId },
+    clickhouse_settings: { mutations_sync: '2' },
   })
 }
 

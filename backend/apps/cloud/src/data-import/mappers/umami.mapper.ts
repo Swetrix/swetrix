@@ -85,7 +85,7 @@ function mapOS(raw: string | null): {
 } {
   if (!raw) return { name: null, version: null }
 
-  const windowsMatch = raw.match(/^windows(?:\s+(.+))?$/i)
+  const windowsMatch = raw.trimEnd().match(/^windows(?:\s+(\S.*))?$/i)
   const windowsVersion = windowsMatch?.[1]?.trim() || null
   const windowsVersionKey = windowsVersion?.toLowerCase()
 

@@ -20,6 +20,7 @@
     "translate": "node scripts/translate.js"
   },
   "dependencies": {
+    "@blobatar/react": "^2.7.0",
     "@calcom/embed-react": "^1.5.3",
     "@headlessui/react": "^2.2.10",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
@@ -37,7 +38,7 @@
     "@tanstack/react-virtual": "^3.14.21",
     "@ua-parser-js/pro-business": "^2.0.10",
     "billboard.js": "^4.1.3",
-    "boring-avatars": "^2.0.4",
+    "blobatar": "^2.7.0",
     "clsx": "^2.1.1",
     "d3": "^7.9.0",
     "d3-scale": "^4.0.2",

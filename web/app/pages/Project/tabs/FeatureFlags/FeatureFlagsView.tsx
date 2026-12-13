@@ -145,7 +145,7 @@ const FeatureFlagProfileRow = ({
           {/* Avatar */}
           <ProfileAvatar
             profileId={profile.profileId}
-            size={32}
+            size={36}
             className='shrink-0'
           />
 

@@ -40,7 +40,7 @@ function respond(data: unknown[]) {
 beforeEach(() => query.mockReset())
 
 it('exposes directory with just projects:read and passes the authenticated key and bounded defaults', async () => {
-  const controller = new ProjectController(null, null, null, null, null)
+  const controller = new ProjectController(null, null, null, null, null, null)
   expect(
     Reflect.getMetadata(API_KEY_ACCESS, controller.projectDirectory),
   ).toMatchObject({
