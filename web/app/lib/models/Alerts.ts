@@ -15,7 +15,7 @@ export interface Alerts {
   alertOnNewErrorsOnly?: boolean
   alertOnEveryCustomEvent?: boolean
   created: string
-  channels?: NotificationChannel[]
+  channels?: Pick<NotificationChannel, 'id'>[]
   channelIds?: string[]
   messageTemplate?: string | null
   emailSubjectTemplate?: string | null

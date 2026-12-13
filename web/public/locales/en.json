@@ -3983,7 +3983,7 @@
       },
       "funnels": {
         "name": "Funnels",
-        "description": "Read funnel analysis or manage saved funnels."
+        "description": "Read or manage saved funnels. Funnel reports also require read access to Analytics and Events."
       },
       "annotations": {
         "name": "Annotations",

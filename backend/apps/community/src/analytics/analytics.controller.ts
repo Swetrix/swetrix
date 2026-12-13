@@ -408,7 +408,10 @@ export class AnalyticsController {
 
   @Get('funnel')
   @Auth(true, true)
-  @ApiKeyAccess('funnels:read', 'query', 'pid')
+  @ApiKeyAccess('funnels:read', 'query', 'pid', [
+    'analytics:read',
+    'events:read',
+  ])
   async getFunnel(
     @Query() data: GetFunnelsDto,
     @CurrentUserId() uid: string,
@@ -425,12 +428,6 @@ export class AnalyticsController {
       filters,
     } = data
 
-    const pagesArr = await this.analyticsService.getPagesArray(
-      pages,
-      funnelId,
-      pid,
-    )
-
     await this.analyticsService.checkProjectAccess(
       pid,
       uid,
@@ -438,6 +435,12 @@ export class AnalyticsController {
     )
 
     this.logger.log(`pid: ${pid}, period: ${period}`, 'GET /analytics/funnel')
+
+    const pagesArr = await this.analyticsService.getPagesArray(
+      pages,
+      funnelId,
+      pid,
+    )
 
     let diff
 
@@ -2357,7 +2360,7 @@ export class AnalyticsController {
 
   // Update error(s) status
   @Patch('error-status')
-  @Auth(true, true)
+  @Auth(true)
   @ApiKeyAccess('errors:write', 'body', 'pid')
   async patchStatus(
     @Body() statusDTO: PatchStatusDto,
@@ -2370,11 +2373,7 @@ export class AnalyticsController {
 
     await checkRateLimit(ip, 'error-status', 100, 1800)
 
-    await this.analyticsService.checkProjectAccess(
-      pid,
-      uid,
-      headers['x-password'],
-    )
+    await this.analyticsService.checkManageAccess(pid, uid)
 
     const eids = getEIDsArray(unprocessedEids, eid)
 

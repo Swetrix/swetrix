@@ -82,7 +82,9 @@ export class NotificationChannelController {
         projectId,
         userId,
       )
-      return channels.map((c) => this.serialise(c))
+      return channels
+        .map((c) => this.serialise(c, c.project?.id !== projectId))
+        .filter((c) => !scope || c.scope === scope)
     }
     if (organisationId) {
       const channels = await this.channelService.getChannelsForOrganisation(
@@ -320,12 +322,17 @@ export class NotificationChannelController {
     return true
   }
 
-  private serialise(channel: NotificationChannel) {
+  private serialise(channel: NotificationChannel, inherited = false) {
     return {
       id: channel.id,
       name: channel.name,
       type: channel.type,
-      config: this.redactConfig(channel),
+      config: inherited
+        ? {
+            unsubscribed:
+              'unsubscribed' in channel.config && channel.config.unsubscribed,
+          }
+        : this.redactConfig(channel),
       isVerified: channel.isVerified,
       disabledReason: channel.disabledReason,
       created: channel.created,

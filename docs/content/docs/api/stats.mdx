@@ -1025,7 +1025,7 @@ When revenue tracking is enabled and transactions are attributed to the session,
 
 ### GET /v1/log/funnel
 
-Returns a funnel analysis for a specific set of pages or a saved funnel.
+Returns a funnel analysis for a list of pages and custom events or a saved funnel. Scoped keys need `funnels:read`, `analytics:read`, and `events:read`.
 
 ```bash
 curl 'https://api.swetrix.com/v1/log/funnel?pid=YOUR_PROJECT_ID&pages=["/","/pricing","/signup"]&period=7d'\

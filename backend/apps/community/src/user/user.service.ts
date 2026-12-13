@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
-import { randomUUID } from 'crypto'
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common'
+import { createHash, randomUUID } from 'crypto'
 import _omit from 'lodash/omit'
 import _isEmpty from 'lodash/isEmpty'
 import _size from 'lodash/size'
+import { redis } from '../common/constants'
 import { clickhouse } from '../common/integrations/clickhouse'
 import { User, type ClickhouseInputUser } from '../common/types'
 import {
@@ -39,6 +44,9 @@ export class UserService {
     for (const [key, value] of entries) {
       if (value === null) {
         conditions.push(`${String(key)} IS NULL`)
+      } else if (key === 'email') {
+        conditions.push('lowerUTF8(email) = lowerUTF8({email:String})')
+        queryParams.email = value
       } else {
         conditions.push(`${String(key)} = {${String(key)}:${paramTypes[key]}}`)
         queryParams[String(key)] = value
@@ -47,9 +55,13 @@ export class UserService {
 
     const where = conditions.length > 0 ? conditions.join(' AND ') : '1'
 
+    const order = queryParams.email
+      ? 'ORDER BY email = {email:String} DESC'
+      : ''
+
     const { data } = await clickhouse
       .query({
-        query: `SELECT * FROM user WHERE ${where}`,
+        query: `SELECT * FROM user WHERE ${where} ${order} LIMIT 1`,
         query_params: queryParams,
       })
       .then((resultSet) => resultSet.json<ClickhouseInputUser>())
@@ -59,7 +71,6 @@ export class UserService {
 
   async update(userId: string, update: Partial<ClickhouseInputUser>) {
     const allowedKeys: Array<keyof ClickhouseInputUser> = [
-      'email',
       'password',
       'timezone',
       'timeFormat',
@@ -144,29 +155,68 @@ export class UserService {
     })
   }
 
+  private async withAvailableEmail<T>(email: string, write: () => Promise<T>) {
+    const lock = `user:email:${createHash('sha256').update(email).digest('hex')}`
+    const owner = randomUUID()
+    if (!(await redis.set(lock, owner, 'EX', 300, 'NX'))) {
+      throw new ConflictException(
+        'This email address is being changed. Try again.',
+      )
+    }
+
+    try {
+      if (await this.findOne({ email })) {
+        throw new ConflictException('Email already used.')
+      }
+      return await write()
+    } finally {
+      await redis.eval(
+        'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) end',
+        1,
+        lock,
+        owner,
+      )
+    }
+  }
+
+  async changeEmail(user: Pick<User, 'id' | 'email'>, newEmail: string) {
+    const email = newEmail.toLowerCase()
+    await this.withAvailableEmail(email, () =>
+      clickhouse.command({
+        query:
+          'ALTER TABLE user UPDATE email = {email:String} WHERE id = {id:FixedString(36)} AND email = {previous:String}',
+        query_params: { id: user.id, email, previous: user.email },
+        clickhouse_settings: { mutations_sync: '2' },
+      }),
+    )
+  }
+
   async create(user: Pick<ClickhouseInputUser, 'email' | 'password'>) {
     const id = randomUUID()
+    const email = user.email.toLowerCase()
 
-    await clickhouse.insert({
-      table: 'user',
-      format: 'JSONEachRow',
-      values: [
-        {
-          id,
-          email: user.email || '',
-          password: user.password || '',
-          timezone: DEFAULT_TIMEZONE,
-          timeFormat: TimeFormat['24-hour'],
-          showLiveVisitorsInTitle: 0,
-          onboardingStep: OnboardingStep.LANGUAGE,
-          hasCompletedOnboarding: 0,
-          apiKey: null,
-          twoFactorAuthenticationSecret: null,
-          twoFactorRecoveryCode: null,
-          isTwoFactorAuthenticationEnabled: 0,
-        },
-      ],
-    })
+    await this.withAvailableEmail(email, () =>
+      clickhouse.insert({
+        table: 'user',
+        format: 'JSONEachRow',
+        values: [
+          {
+            id,
+            email,
+            password: user.password || '',
+            timezone: DEFAULT_TIMEZONE,
+            timeFormat: TimeFormat['24-hour'],
+            showLiveVisitorsInTitle: 0,
+            onboardingStep: OnboardingStep.LANGUAGE,
+            hasCompletedOnboarding: 0,
+            apiKey: null,
+            twoFactorAuthenticationSecret: null,
+            twoFactorRecoveryCode: null,
+            isTwoFactorAuthenticationEnabled: 0,
+          },
+        ],
+      }),
+    )
 
     return this.findOne({ id })
   }

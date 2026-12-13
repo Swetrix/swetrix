@@ -38,19 +38,26 @@ export class ApiKeyGuard implements CanActivate {
       throw new ForbiddenException('This API key requires errors:read')
     if (!key.scopes.includes('events:read') && request.method !== 'POST') {
       let filters = query.filters
-      if (typeof filters === 'string') {
+      if (filters !== undefined) {
+        if (typeof filters !== 'string')
+          throw new ForbiddenException('Invalid filters')
         try {
           filters = JSON.parse(filters)
         } catch {
           throw new ForbiddenException('Invalid filters')
         }
       }
-      const eventDimension = (value: unknown) =>
-        typeof value === 'string' &&
-        (value === 'ev' ||
+      const eventDimension = (value: unknown) => {
+        if (value === undefined) return false
+        if (typeof value !== 'string')
+          throw new ForbiddenException('Invalid dimension')
+        return (
+          value === 'ev' ||
           value.startsWith('ev:') ||
           value === 'event' ||
-          value === 'event_metadata')
+          value === 'event_metadata'
+        )
+      }
       if (
         eventDimension(query.type) ||
         eventDimension(request.params?.dimension) ||

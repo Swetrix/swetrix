@@ -37,7 +37,10 @@ import { compareSync } from 'bcrypt'
 
 import { UserService } from '../user/user.service'
 import { ActionTokensService } from '../action-tokens/action-tokens.service'
-import { ActionTokenType } from '../action-tokens/action-token.entity'
+import {
+  ActionToken,
+  ActionTokenType,
+} from '../action-tokens/action-token.entity'
 import { MailerService } from '../mailer/mailer.service'
 import { LetterTemplate } from '../mailer/letter'
 import { Pagination, PaginationOptionsInterface } from '../common/pagination'
@@ -125,7 +128,24 @@ const deleteProjectsRedis = async (ids: string[]) => {
   await Promise.all(_map(ids, deleteProjectRedis))
 }
 
-export const processProjectUser = (
+export const getProjectAccess = (project: Project, userId: string | null) => {
+  if (!userId) return { role: undefined, isAccessConfirmed: true }
+  if (project.admin?.id === userId) {
+    return { role: 'owner', isAccessConfirmed: true }
+  }
+
+  const share = project.share?.find((entry) => entry.user?.id === userId)
+  const member = project.organisation?.members?.find(
+    (entry) => entry.user?.id === userId,
+  )
+  const access = share ?? member
+  return {
+    role: access?.role === OrganisationRole.owner ? Role.admin : access?.role,
+    isAccessConfirmed: access?.confirmed ?? true,
+  }
+}
+
+const processProjectUser = (
   project: Project,
   properties: Array<'share' | 'organisation.members'> = ['share'],
 ): Project => {
@@ -536,31 +556,25 @@ export class ProjectService {
     return _map(projects, 'id')
   }
 
-  async getProjectIdsViewableByUser(userId: string): Promise<string[]> {
-    const projects = await this.projectsRepository
-      .createQueryBuilder('project')
-      .select('project.id', 'id')
-      .distinct(true)
-      .leftJoin('project.admin', 'admin')
-      .leftJoin('project.share', 'share')
-      .leftJoin('share.user', 'sharedUser')
-      .leftJoin('project.organisation', 'organisation')
-      .leftJoin('organisation.members', 'organisationMembers')
-      .leftJoin('organisationMembers.user', 'organisationUser')
-      .where(
-        new Brackets((qb) => {
-          qb.where('project.public = true')
-            .orWhere('admin.id = :userId')
-            .orWhere('sharedUser.id = :userId AND share.confirmed = true')
-            .orWhere(
-              'organisationUser.id = :userId AND organisationMembers.confirmed = true',
-            )
-        }),
-      )
-      .setParameter('userId', userId)
-      .getRawMany<{ id: string }>()
-
-    return _map(projects, 'id')
+  async getProjectIdsManageableByUser(userId: string): Promise<string[]> {
+    const user = { id: userId }
+    const projects = await this.projectsRepository.find({
+      select: ['id'],
+      where: [
+        { admin: user },
+        { share: { user, confirmed: true, role: Role.admin } },
+        {
+          organisation: {
+            members: {
+              user,
+              confirmed: true,
+              role: In([OrganisationRole.owner, OrganisationRole.admin]),
+            },
+          },
+        },
+      ],
+    })
+    return projects.map(({ id }) => id)
   }
 
   async create(project: DeepPartial<Project>, manager?: EntityManager) {
@@ -1683,7 +1697,9 @@ export class ProjectService {
       return project
     }
 
-    this.allowedToManage(project, userId)
+    if (!userId || project.admin?.id !== userId) {
+      throw new ForbiddenException('Only the project owner can do this')
+    }
 
     return project
   }
@@ -1710,22 +1726,32 @@ export class ProjectService {
   }
 
   async transferProject(
-    projectId: string,
-    name: string,
+    project: Project,
     userId: string,
     email: string,
     origin: string,
   ) {
-    const actionToken = await this.actionTokens.createActionToken(
-      userId,
-      ActionTokenType.TRANSFER_PROJECT,
-      projectId,
-    )
-
-    await this.projectsRepository.update(
-      { id: projectId },
-      {
-        isTransferring: true,
+    const newValue = `${project.id}:${project.admin.id}`
+    const action = ActionTokenType.TRANSFER_PROJECT
+    const actionToken = await this.projectsRepository.manager.transaction(
+      async (manager) => {
+        const updated = await manager.update(
+          Project,
+          { id: project.id, admin: { id: project.admin.id } },
+          { isTransferring: true },
+        )
+        if (!updated.affected) {
+          throw new ConflictException('Project ownership has changed')
+        }
+        await manager.delete(ActionToken, {
+          action,
+          newValue: In([project.id, newValue]),
+        })
+        return manager.save(ActionToken, {
+          user: { id: userId },
+          action,
+          newValue,
+        })
       },
     )
 
@@ -1739,37 +1765,48 @@ export class ProjectService {
     await this.mailerService.sendEmail(email, LetterTemplate.ProjectTransfer, {
       confirmUrl,
       cancelUrl,
-      name,
+      name: project.name,
     })
   }
 
-  async confirmTransferProject(
-    projectId: string,
-    userId: string,
-    oldAdminId: string,
-    token: string,
-  ) {
-    await this.projectsRepository.update(
-      { id: projectId },
-      { admin: { id: userId }, isTransferring: false },
-    )
-    await this.projectShareRepository.save({
-      user: { id: oldAdminId },
-      project: { id: projectId },
-      confirmed: true,
-      role: Role.admin,
-    })
-    await this.actionTokens.deleteActionToken(token)
+  async resolveTransferProject(token: string, decision: 'confirm' | 'cancel') {
+    const actionToken = await this.actionTokens.getActionToken(token)
+    const [projectId, ownerId] = actionToken?.newValue?.split(':') ?? []
+    if (
+      actionToken?.action !== ActionTokenType.TRANSFER_PROJECT ||
+      !projectId ||
+      !ownerId ||
+      !actionToken.user?.id
+    ) {
+      throw new BadRequestException('Invalid token.')
+    }
 
+    await this.projectsRepository.manager.transaction(async (manager) => {
+      const updated = await manager.update(
+        Project,
+        { id: projectId, admin: { id: ownerId }, isTransferring: true },
+        {
+          isTransferring: false,
+          ...(decision === 'confirm' && { admin: { id: actionToken.user.id } }),
+        },
+      )
+      if (!updated.affected) {
+        throw new BadRequestException('Invalid token.')
+      }
+      const consumed = await manager.delete(ActionToken, { id: token })
+      if (!consumed.affected) {
+        throw new BadRequestException('Invalid token.')
+      }
+      if (decision === 'confirm') {
+        await manager.save(ProjectShare, {
+          user: { id: ownerId },
+          project: { id: projectId },
+          confirmed: true,
+          role: Role.admin,
+        })
+      }
+    })
     await deleteProjectRedis(projectId)
-  }
-
-  async cancelTransferProject(token: string, projectId: string) {
-    await this.projectsRepository.update(
-      { id: projectId },
-      { isTransferring: false },
-    )
-    await this.actionTokens.deleteActionToken(token)
   }
 
   async getProjectsByUserId(userId: string) {
@@ -1852,36 +1889,15 @@ export class ProjectService {
     const pinnedProjectIds = await this.getPinnedProjectIds(userId)
 
     paginated.results = _map(paginated.results, (project) => {
-      const userShare = project.share?.find(
-        (share) => share.user?.id === userId,
-      )
-      const organisationMembership = project.organisation?.members?.find(
-        (member) => member.user?.id === userId,
-      )
-
-      let role
-      let isAccessConfirmed = true
-
-      if (project.admin?.id === userId) {
-        role = 'owner'
-      } else if (userShare) {
-        role = userShare.role
-        isAccessConfirmed = userShare.confirmed
-      } else if (organisationMembership) {
-        role = organisationMembership.role
-        isAccessConfirmed = organisationMembership.confirmed
-      }
-
       return {
         ...project,
-        isAccessConfirmed,
+        ...getProjectAccess(project, userId),
         isLocked: !!project.admin?.dashboardBlockReason,
         featureAccess: this.getProjectFeatureAccess(project),
         isDataExists: _includes(pidsWithData, project?.id),
         isErrorDataExists: _includes(pidsWithErrorData, project?.id),
         organisationId: project?.organisation?.id,
         isPinned: _includes(pinnedProjectIds, project?.id),
-        role,
         passwordHash: undefined,
         admin: undefined,
         captchaSecretKey: undefined,

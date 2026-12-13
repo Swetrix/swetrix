@@ -87,6 +87,7 @@ export interface ProjectSettingsActionData {
     sessionReplayRetentionDays?: string
   }
   project?: Project
+  share?: Project['share']
   subscriber?: Subscriber
   subscribers?: Subscriber[]
   subscribersCount?: number
@@ -579,7 +580,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
         )
       }
 
-      const result = await serverFetch<Project>(
+      const result = await serverFetch<Pick<Project, 'id' | 'share'>>(
         request,
         `project/${id}/share`,
         {
@@ -596,7 +597,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
       }
 
       return data<ProjectSettingsActionData>(
-        { intent, success: true, project: result.data as Project },
+        { intent, success: true, share: result.data?.share },
         { headers: createHeadersWithCookies(result.cookies) },
       )
     }

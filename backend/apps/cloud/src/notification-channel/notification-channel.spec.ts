@@ -83,7 +83,9 @@ describe('notification channel list scope', () => {
     } as unknown as QueryRunner)
 
     const projects = {
-      getProjectIdsViewableByUser: jest.fn(async () => ['project-id']),
+      getProjectIdsManageableByUser: jest.fn(async (id) =>
+        id === 'user-id' ? ['project-id'] : [],
+      ),
       getFullProject: jest.fn(async () => ({
         id: 'project-id',
         admin: { id: 'user-id' },
@@ -151,10 +153,20 @@ describe('notification channel list scope', () => {
     )
   })
 
+  it('omits project channels from the unfiltered list for viewers', async () => {
+    const channels = await controller.list('viewer-id')
+    expect(channels.some((channel) => channel.projectId)).toBe(false)
+  })
+
   it('preserves ownership for project and inherited channels', async () => {
     const channels = await controller.list('user-id', 'project-id')
 
     expect(channels).toHaveLength(3)
+    for (const channel of channels) {
+      if (channel.scope !== 'project') {
+        expect(channel.config).toEqual({ unsubscribed: false })
+      }
+    }
     expect(channels).toEqual(
       expect.arrayContaining(
         ['user', 'organisation', 'project'].map((scope) =>
@@ -162,6 +174,17 @@ describe('notification channel list scope', () => {
         ),
       ),
     )
+  })
+
+  it('limits project settings to channels managed from that project', async () => {
+    const channels = await controller.list(
+      'user-id',
+      'project-id',
+      undefined,
+      'project',
+    )
+    expect(channels).toHaveLength(1)
+    expect(channels[0]).toMatchObject(expectedChannel('project'))
   })
 
   it('preserves ownership for organisation settings', async () => {

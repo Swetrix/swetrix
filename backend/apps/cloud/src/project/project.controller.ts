@@ -56,7 +56,7 @@ import { Auth, Public } from '../auth/decorators'
 import { isValidDate } from '../analytics/analytics.service'
 import {
   ProjectService,
-  processProjectUser,
+  getProjectAccess,
   deleteProjectRedis,
   LEGAL_PID_CHARACTERS,
   PID_LENGTH,
@@ -1141,18 +1141,34 @@ export class ProjectController {
     await this.projectService.deleteByFilters(pid, type, filters)
   }
 
+  private async shareResponse(pid: string) {
+    const share = await this.projectService.findShare({
+      where: { project: { id: pid } },
+      relations: ['user'],
+      select: {
+        id: true,
+        role: true,
+        confirmed: true,
+        created: true,
+        updated: true,
+        user: { id: true, email: true },
+      },
+    })
+    return { id: pid, share }
+  }
+
   @ApiBearerAuth()
   @Post('/:pid/share')
   @HttpCode(200)
   @Auth()
-  @ApiResponse({ status: 200, type: Project })
+  @ApiResponse({ status: 200 })
   async share(
     @Param('pid') pid: string,
     @Body() shareDTO: ShareDTO,
     @CurrentUserId() userId: string,
     @Headers() headers,
     @Ip() requestIp: string,
-  ): Promise<Project> {
+  ): Promise<Pick<Project, 'id' | 'share'>> {
     this.logger.log({ userId, pid, shareDTO }, 'POST /project/:pid/share')
 
     const ip = getIPFromHeaders(headers) || requestIp || ''
@@ -1226,12 +1242,7 @@ export class ProjectController {
           },
         )
 
-        const updatedProject = await this.projectService.findOne({
-          where: { id: pid },
-          relations: ['share', 'share.user'],
-        })
-
-        return processProjectUser(updatedProject)
+        return this.shareResponse(pid)
       } catch (reason) {
         console.error(
           `[ERROR] Could not create pending invitation for project (pid: ${project.id}, email: ${shareDTO.email}): ${reason}`,
@@ -1289,13 +1300,8 @@ export class ProjectController {
         },
       )
 
-      const updatedProject = await this.projectService.findOne({
-        where: { id: pid },
-        relations: ['share', 'share.user'],
-      })
-
       await deleteProjectRedis(pid)
-      return processProjectUser(updatedProject)
+      return this.shareResponse(pid)
     } catch (reason) {
       console.error(
         `[ERROR] Could not share project (pid: ${project.id}, invitee ID: ${invitee.id}): ${reason}`,
@@ -1379,7 +1385,7 @@ export class ProjectController {
 
       const share = await this.projectService.findOneShare({
         where: { id: shareId },
-        relations: ['user'],
+        relations: ['user', 'project'],
       })
 
       if (_isEmpty(share)) {
@@ -1390,9 +1396,8 @@ export class ProjectController {
         throw new ForbiddenException('You are not allowed to manage this share')
       }
 
-      share.confirmed = true
-
-      await this.projectService.updateShare(shareId, share)
+      await this.projectService.updateShare(shareId, { confirmed: true })
+      await deleteProjectRedis(share.project.id)
       await this.actionTokensService.delete(tokenID)
     }
   }
@@ -1434,8 +1439,7 @@ export class ProjectController {
     }
 
     await this.projectService.transferProject(
-      body.projectId,
-      project.name,
+      project,
       user.id,
       user.email,
       headers.origin,
@@ -1446,34 +1450,7 @@ export class ProjectController {
   async confirmTransferProject(
     @Query() queries: ConfirmTransferProjectQueriesDto,
   ) {
-    this.logger.log({ queries }, 'GET /project/transfer')
-
-    const actionToken = await this.actionTokensService.getActionToken(
-      queries.token,
-    )
-
-    if (
-      !actionToken ||
-      actionToken.action !== ActionTokenType.TRANSFER_PROJECT
-    ) {
-      throw new BadRequestException('Invalid token.')
-    }
-
-    const project = await this.projectService.findOne({
-      where: { id: actionToken.newValue },
-      relations: ['admin'],
-    })
-
-    if (!project) {
-      throw new NotFoundException('Project not found.')
-    }
-
-    await this.projectService.confirmTransferProject(
-      actionToken.newValue,
-      actionToken.user.id,
-      project.admin.id,
-      actionToken.id,
-    )
+    await this.projectService.resolveTransferProject(queries.token, 'confirm')
   }
 
   @Delete('transfer')
@@ -1481,28 +1458,7 @@ export class ProjectController {
   async cancelTransferProject(
     @Query() queries: CancelTransferProjectQueriesDto,
   ) {
-    this.logger.log({ queries }, 'DELETE /project/transfer')
-
-    const actionToken = await this.actionTokensService.getActionToken(
-      queries.token,
-    )
-
-    if (
-      !actionToken ||
-      actionToken.action !== ActionTokenType.TRANSFER_PROJECT
-    ) {
-      throw new BadRequestException('Invalid token.')
-    }
-
-    const project = await this.projectService.findOne({
-      where: { id: actionToken.newValue },
-    })
-
-    if (!project) {
-      throw new NotFoundException('Project not found.')
-    }
-
-    await this.projectService.cancelTransferProject(actionToken.id, project.id)
+    await this.projectService.resolveTransferProject(queries.token, 'cancel')
   }
 
   @Delete(':projectId/subscribers/:subscriberId')
@@ -2060,8 +2016,8 @@ export class ProjectController {
       )
     }
 
-    await deleteProjectRedis(pid)
     await this.projectService.deleteShare(shareId)
+    await deleteProjectRedis(pid)
   }
 
   @ApiBearerAuth()
@@ -2126,30 +2082,10 @@ export class ProjectController {
       (pids) => !_isEmpty(pids),
     )
 
-    let role
-    let isAccessConfirmed = true
-
-    if (userId) {
-      const userShare = project.share?.find(
-        (share) => share.user?.id === userId,
-      )
-      const organisationMembership = project.organisation?.members?.find(
-        (member) => member.user?.id === userId,
-      )
-
-      if (project.admin?.id === userId) {
-        role = 'owner'
-      } else if (userShare) {
-        role = userShare.role
-        isAccessConfirmed = userShare.confirmed
-      } else if (organisationMembership) {
-        role = organisationMembership.role
-        isAccessConfirmed = organisationMembership.confirmed
-      }
-    }
-
-    const isManagerRole = role === 'owner' || role === 'admin'
-    const isViewerRole = role === 'viewer'
+    const { role, isAccessConfirmed } = getProjectAccess(project, userId)
+    const isManagerRole =
+      isAccessConfirmed && (role === 'owner' || role === 'admin')
+    const isViewerRole = isAccessConfirmed && role === 'viewer'
 
     return {
       ..._omit(project, [

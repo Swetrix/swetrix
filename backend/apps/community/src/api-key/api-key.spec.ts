@@ -460,6 +460,11 @@ describe('API key authorization', () => {
   it('cannot use custom event filters or discovery to bypass event permissions', async () => {
     for (const query of [
       { pid: projectA, type: 'ev' },
+      { pid: projectA, filters: ['[]', '[]'] },
+      {
+        pid: projectA,
+        filters: JSON.stringify([{ column: ['ev:key:plan'], filter: 'pro' }]),
+      },
       {
         pid: projectA,
         filters: JSON.stringify([{ column: 'ev', filter: 'signup' }]),
@@ -471,7 +476,15 @@ describe('API key authorization', () => {
         ]),
       },
     ])
-      await expect(run(read, scoped(), { query })).rejects.toThrow()
+      await expect(run(read, scoped(), { query })).rejects.toThrow(
+        ForbiddenException,
+      )
+  })
+  it('allows traffic filters with multiple values without event access', async () => {
+    const filters = JSON.stringify([{ column: 'cc', filter: ['GB', 'IE'] }])
+    expect(
+      (await run(read, scoped(), { query: { pid: projectA, filters } })).result,
+    ).toBe(true)
   })
 })
 

@@ -132,17 +132,7 @@ export class AuthController {
       body.password,
     )
 
-    const redeemedCount =
-      await this.authService.redeemPendingInvitations(newUser)
-
-    if (redeemedCount > 0) {
-      await this.userService.updateUser(newUser.id, {
-        registeredViaInvitation: true,
-        hasCompletedOnboarding: true,
-      })
-    } else {
-      await this.authService.sendCustomerSignupEmail(newUser.email)
-    }
+    await this.authService.sendCustomerSignupEmail(newUser.email)
 
     await trackCustom(ip, headers['user-agent'], {
       ev: 'SIGNUP',
@@ -153,24 +143,9 @@ export class AuthController {
 
     const jwtTokens = await this.authService.generateJwtTokens(newUser.id, true)
 
-    const updatedUser =
-      redeemedCount > 0
-        ? await this.userService.findUserById(newUser.id)
-        : newUser
-
-    if (redeemedCount > 0) {
-      const [sharedProjects, organisationMemberships] = await Promise.all([
-        this.authService.getSharedProjectsForUser(newUser.id),
-        this.userService.getOrganisationsForUser(newUser.id),
-      ])
-
-      updatedUser.sharedProjects = sharedProjects
-      updatedUser.organisationMemberships = organisationMemberships
-    }
-
     return {
       ...jwtTokens,
-      user: this.userService.omitSensitiveData(updatedUser),
+      user: this.userService.omitSensitiveData(newUser),
       totalMonthlyEvents: 0,
     }
   }
@@ -551,13 +526,7 @@ export class AuthController {
       throw new UnauthorizedException()
     }
 
-    if (invitation.email !== user.email) {
-      throw new BadRequestException(
-        'This invitation was sent to a different email address',
-      )
-    }
-
-    await this.authService.redeemPendingInvitations(user)
+    await this.authService.redeemPendingInvitation(user, invitation)
 
     return { success: true }
   }
@@ -651,7 +620,7 @@ export class AuthController {
       registeredViaInvitation: true,
     })
 
-    await this.authService.redeemPendingInvitations(newUser)
+    await this.authService.redeemPendingInvitation(newUser, invitation)
 
     await trackCustom(ip, headers['user-agent'], {
       ev: 'SIGNUP',
