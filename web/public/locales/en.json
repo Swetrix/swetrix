@@ -2428,6 +2428,8 @@
         "channelsDesc": "Project-scoped channels for sending alerts.",
         "revenue": "Revenue",
         "revenueDesc": "Track revenue and attribute sales to campaigns.",
+        "dataRetention": "Data retention",
+        "dataRetentionDesc": "Choose how long to keep analytics for this project.",
         "sessionReplays": "Session replays",
         "sessionReplaysDesc": "Configure replay retention and project replay settings.",
         "import": "Import data",
@@ -2470,6 +2472,20 @@
           "description": "Pass visitor and session IDs to your payment provider to attribute revenue to marketing channels.",
           "paddleExample": "Paddle Checkout Integration:"
         }
+      },
+      "dataRetention": {
+        "enabled": "Automatically delete old analytics data",
+        "hint": "At 04:00 UTC each day, Swetrix starts deleting events and visitor profile data older than this period.",
+        "period": "Retention period (days)",
+        "invalid": "Enter a whole number from 1 to 3,650.",
+        "warning": "This includes existing and imported data. Deleted data cannot be recovered.",
+        "disableHint": "Save to stop future cleanups. Data already deleted cannot be recovered.",
+        "exclusions": "Session replays have their own retention period. Payment records and external exports are unaffected.",
+        "learnMore": "See what gets deleted",
+        "save": "Save changes",
+        "confirmTitle_one": "Delete analytics older than 1 day?",
+        "confirmTitle_other": "Delete analytics older than {{count}} days?",
+        "confirmMessage": "If cleanup ran now, it would permanently delete data recorded before {{cutoff}} UTC. The cutoff moves forward each day. This cannot be undone."
       },
       "sessionReplays": {
         "retentionTitle": "Replay retention",

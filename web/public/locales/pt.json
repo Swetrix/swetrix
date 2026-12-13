@@ -2429,6 +2429,8 @@
         "channelsDesc": "Canais no escopo do projeto para envio de alertas.",
         "revenue": "Receita",
         "revenueDesc": "Acompanhe a receita e atribua vendas a campanhas.",
+        "dataRetention": "Retenção de dados",
+        "dataRetentionDesc": "Escolha por quanto tempo manter os dados de analytics deste projeto.",
         "sessionReplays": "Replays de sessão",
         "sessionReplaysDesc": "Configure a retenção de replays e as configurações de replay do projeto.",
         "import": "Importar dados",
@@ -2471,6 +2473,21 @@
           "description": "Passe as IDs de visitante e sessão para o seu provedor de pagamentos para atribuir receita a canais de marketing.",
           "paddleExample": "Integração do Paddle Checkout:"
         }
+      },
+      "dataRetention": {
+        "enabled": "Excluir dados de analytics antigos automaticamente",
+        "hint": "Às 04:00 UTC de cada dia, o Swetrix começa a excluir eventos e dados de perfil de visitantes mais antigos que este período.",
+        "period": "Período de retenção (dias",
+        "invalid": "Insira um número inteiro de 1 a 3.650.",
+        "warning": "Isso inclui dados existentes e importados. Dados excluídos não podem ser recuperados.",
+        "disableHint": "Salve para interromper limpezas futuras. Dados já excluídos não podem ser recuperados.",
+        "exclusions": "Replays de sessão têm seu próprio período de retenção. Registros de pagamento e exportações externas não são afetados.",
+        "learnMore": "Veja o que é excluído",
+        "save": "Salvar alterações",
+        "confirmTitle_one": "Excluir dados de analytics mais antigos que 1 dia?",
+        "confirmTitle_many": "Excluir dados de analytics mais antigos que {{count}} dias?",
+        "confirmTitle_other": "Excluir dados de analytics mais antigos que {{count}} dias?",
+        "confirmMessage": "Se a limpeza fosse executada agora, ela excluiria permanentemente os dados registrados antes de {{cutoff}} UTC. A data limite avança a cada dia. Isso não pode ser desfeito."
       },
       "sessionReplays": {
         "retentionTitle": "Retenção de replays",
@@ -3990,7 +4007,7 @@
       },
       "funnels": {
         "name": "Funis",
-        "description": "Ler a análise de funil ou gerenciar funis salvos."
+        "description": "Ler ou gerenciar funis salvos. Relatórios de funil também exigem acesso de leitura a Analytics e Eventos."
       },
       "annotations": {
         "name": "Anotações",

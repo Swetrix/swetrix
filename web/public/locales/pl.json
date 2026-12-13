@@ -2430,6 +2430,8 @@
         "channelsDesc": "Kanały w ramach projektu do wysyłania alertów.",
         "revenue": "Przychody",
         "revenueDesc": "Śledź przychody i przypisuj sprzedaż do kampanii.",
+        "dataRetention": "Przechowywanie danych",
+        "dataRetentionDesc": "Wybierz, jak długo przechowywać dane analityczne dla tego projektu.",
         "sessionReplays": "Powtórki sesji",
         "sessionReplaysDesc": "Skonfiguruj przechowywanie powtórek i ustawienia powtórek projektu.",
         "import": "Importuj dane",
@@ -2472,6 +2474,22 @@
           "description": "Przekaż identyfikatory odwiedzającego i sesji do dostawcy płatności, aby przypisywać przychody do kanałów marketingowych.",
           "paddleExample": "Integracja Paddle Checkout:"
         }
+      },
+      "dataRetention": {
+        "enabled": "Automatycznie usuwaj stare dane analityczne",
+        "hint": "Codziennie o 04:00 UTC Swetrix rozpoczyna usuwanie zdarzeń i danych profili odwiedzających starszych niż ten okres.",
+        "period": "Okres przechowywania (dni)",
+        "invalid": "Wprowadź liczbę całkowitą od 1 do 3650.",
+        "warning": "Dotyczy to istniejących i zaimportowanych danych. Usuniętych danych nie można odzyskać.",
+        "disableHint": "Zapisz, aby zatrzymać przyszłe czyszczenia. Danych już usuniętych nie można odzyskać.",
+        "exclusions": "Nagrania sesji mają własny okres przechowywania. Dane o płatnościach i eksporty zewnętrzne pozostają nienaruszone.",
+        "learnMore": "Zobacz, co jest usuwane",
+        "save": "Zapisz zmiany",
+        "confirmTitle_one": "Usunąć dane analityczne starsze niż 1 dzień?",
+        "confirmTitle_few": "Usunąć dane analityczne starsze niż {{count}} dni?",
+        "confirmTitle_many": "Usunąć dane analityczne starsze niż {{count}} dni?",
+        "confirmTitle_other": "Usunąć dane analityczne starsze niż {{count}} dni?",
+        "confirmMessage": "Gdyby czyszczenie zostało uruchomione teraz, trwale usunęłoby dane zarejestrowane przed {{cutoff}} UTC. Data graniczna przesuwa się każdego dnia. Tej operacji nie można cofnąć."
       },
       "sessionReplays": {
         "retentionTitle": "Przechowywanie powtórek",
@@ -3997,7 +4015,7 @@
       },
       "funnels": {
         "name": "Lejki",
-        "description": "Odczytuj analizy lejków lub zarządzaj zapisanymi lejkami."
+        "description": "Odczytuj lub zarządzaj zapisanymi lejkami. Raporty lejków wymagają również dostępu do odczytu dla Analityki i Zdarzeń."
       },
       "annotations": {
         "name": "Adnotacje",

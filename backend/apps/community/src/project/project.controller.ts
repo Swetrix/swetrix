@@ -15,6 +15,7 @@ import {
   BadRequestException,
   HttpCode,
   NotFoundException,
+  ForbiddenException,
   Headers,
   UnauthorizedException,
   Patch,
@@ -74,6 +75,7 @@ import { AppLoggerService } from '../logger/logger.service'
 import { isValidPID, CAPTCHA_SECRET_KEY_LENGTH } from '../common/constants'
 import { clickhouse } from '../common/integrations/clickhouse'
 import {
+  getProjectClickhouse,
   getProjectsClickhouse,
   createProjectClickhouse,
   updateProjectClickhouse,
@@ -1158,11 +1160,19 @@ export class ProjectController {
     @Param('id') id: string,
     @Body() projectDTO: UpdateProjectDto,
     @CurrentUserId() userId: string,
+    @Req() request: { user: { apiKeyAccess?: ApiKeyPrincipal } },
   ): Promise<any> {
     this.logger.log({ projectDTO, userId, id }, 'PUT /project/:id')
     this.projectService.validateProject(projectDTO)
 
-    const project = await this.projectService.getFullProject(id)
+    const updateRetention = projectDTO.analyticsRetentionDays !== undefined
+    if (updateRetention && request.user.apiKeyAccess) {
+      throw new ForbiddenException('API keys cannot change analytics retention')
+    }
+
+    const project = updateRetention
+      ? await this.projectService.getOwnProject(id, userId)
+      : await this.projectService.getFullProject(id)
 
     if (_isEmpty(project)) {
       throw new NotFoundException('Project was not found in the database')
@@ -1290,11 +1300,30 @@ export class ProjectController {
       project.brandKeywords = projectDTO.brandKeywords
     }
 
+    if (updateRetention) {
+      project.analyticsRetentionDays = projectDTO.analyticsRetentionDays
+    }
+
     await updateProjectClickhouse(
-      this.projectService.formatToClickhouse(project),
+      updateRetention && Object.keys(projectDTO).length === 1
+        ? { id, analyticsRetentionDays: project.analyticsRetentionDays }
+        : this.projectService.formatToClickhouse(project),
+      { ownerId: updateRetention ? userId : undefined },
     )
 
     await deleteProjectRedis(id)
+
+    if (updateRetention) {
+      const saved = await getProjectClickhouse(id)
+      if (
+        saved.adminId !== userId ||
+        saved.analyticsRetentionDays !== projectDTO.analyticsRetentionDays
+      ) {
+        throw new ConflictException(
+          'Project ownership or retention has changed',
+        )
+      }
+    }
 
     return _omit(project, ['passwordHash'])
   }

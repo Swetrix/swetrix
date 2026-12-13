@@ -1,9 +1,15 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common'
+import { validateSync } from 'class-validator'
 import {
   ActionToken,
   ActionTokenType,
 } from '../action-tokens/action-token.entity'
 import { redis } from '../common/constants'
+import { UpdateProjectDto } from './dto'
 import { Project, ProjectShare, Role } from './entity'
 import { ProjectController } from './project.controller'
 import { getProjectAccess, ProjectService } from './project.service'
@@ -39,6 +45,7 @@ function setup() {
   const project = {
     id: pid,
     admin: { id: 'owner' },
+    analyticsRetentionDays: 90,
     passwordHash: 'hash',
     captchaSecretKey: 'secret',
     share: [
@@ -65,7 +72,10 @@ function setup() {
   const service: ProjectService = Object.assign(
     Object.create(ProjectService.prototype),
     {
-      projectsRepository: { manager: { transaction: (fn) => fn(manager) } },
+      projectsRepository: {
+        manager: { transaction: (fn) => fn(manager) },
+        update: manager.update,
+      },
       getFullProject: async () => project,
       findShare: jest.fn().mockResolvedValue(project.share),
       create: jest.fn(),
@@ -121,12 +131,62 @@ it.each(['admin', 'org-admin', 'org-owner'])(
       ForbiddenException,
     )
     await expect(
+      controller.update(pid, { analyticsRetentionDays: 1 }, user, { user: {} }),
+    ).rejects.toBeInstanceOf(ForbiddenException)
+    await expect(
       controller.delete(pid, user, headers, ''),
     ).rejects.toBeInstanceOf(ForbiddenException)
     expect(users.findOne).not.toHaveBeenCalled()
     expect(manager.update).not.toHaveBeenCalled()
   },
 )
+
+it('only accepts whole retention days, zero or an omitted setting', () => {
+  const errors = (analyticsRetentionDays: unknown) =>
+    validateSync(
+      Object.assign(new UpdateProjectDto(), { analyticsRetentionDays }),
+    )
+  for (const days of [undefined, 0, 1, 3650]) expect(errors(days)).toEqual([])
+  for (const days of [null, false, '90', -1, 1.5, 3651]) {
+    expect(errors(days)[0].property).toBe('analyticsRetentionDays')
+  }
+})
+
+it.each([30, 0])('lets the owner save %i retention days', async (days) => {
+  const { controller, manager } = setup()
+  const settings = { analyticsRetentionDays: days }
+  const result = await controller.update(pid, settings, 'owner', { user: {} })
+  expect(result).toMatchObject(settings)
+  expect(manager.update).toHaveBeenCalledWith(
+    { id: pid, admin: { id: 'owner' } },
+    settings,
+  )
+  expect(redis.del).toHaveBeenCalledWith(pid)
+})
+
+it('does not acknowledge a retention change after an ownership transfer', async () => {
+  const { controller, manager } = setup()
+  manager.update.mockResolvedValueOnce({ affected: 0 })
+  await expect(
+    controller.update(pid, { analyticsRetentionDays: 0 }, 'owner', {
+      user: {},
+    }),
+  ).rejects.toBeInstanceOf(ConflictException)
+})
+
+it('prevents API key writes and excludes retention from unrelated updates', async () => {
+  const { controller, manager } = setup()
+  await expect(
+    controller.update(pid, { analyticsRetentionDays: 1 }, 'owner', {
+      user: { apiKeyAccess: { scopes: ['projects:write'] } as any },
+    }),
+  ).rejects.toBeInstanceOf(ForbiddenException)
+  expect(manager.update).not.toHaveBeenCalled()
+  await controller.update(pid, { name: 'Site' }, 'admin', { user: {} })
+  expect(manager.update.mock.calls[0][1]).not.toHaveProperty(
+    'analyticsRetentionDays',
+  )
+})
 
 it('binds Cloud transfer links to the initiating owner and consumes them on confirmation', async () => {
   const { controller, manager, token } = setup()

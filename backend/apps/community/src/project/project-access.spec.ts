@@ -1,7 +1,13 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common'
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common'
+import { validateSync } from 'class-validator'
 import { redis } from '../common/constants'
 import { clickhouse } from '../common/integrations/clickhouse'
 import { UserController } from '../user/user.controller'
+import { UpdateProjectDto } from './dto'
 import { ProjectController } from './project.controller'
 import { ProjectService } from './project.service'
 
@@ -24,6 +30,7 @@ const query = jest.mocked(clickhouse.query)
 const project = {
   id: pid,
   adminId: 'owner',
+  analyticsRetentionDays: 90,
   passwordHash: 'hash',
   captchaSecretKey: 'secret',
   share: [
@@ -33,7 +40,7 @@ const project = {
 
 function setup() {
   const service = new ProjectService()
-  jest.spyOn(service, 'getFullProject').mockResolvedValue(project as any)
+  jest.spyOn(service, 'getFullProject').mockResolvedValue({ ...project } as any)
   const users = {
     findOne: jest.fn(async ({ id, email }) => ({
       id: id ?? 'recipient',
@@ -61,6 +68,11 @@ it('reserves transfer, reset and deletion for the project owner', async () => {
   await expect(controller.reset(pid, 'admin')).rejects.toBeInstanceOf(
     ForbiddenException,
   )
+  await expect(
+    controller.update(pid, { analyticsRetentionDays: 1 }, 'admin', {
+      user: {},
+    }),
+  ).rejects.toBeInstanceOf(ForbiddenException)
   await expect(controller.delete(pid, 'admin')).rejects.toBeInstanceOf(
     ForbiddenException,
   )
@@ -82,6 +94,66 @@ it('reserves transfer, reset and deletion for the project owner', async () => {
     }),
   )
   expect(redis.del).toHaveBeenCalledWith(pid)
+})
+
+it('only accepts whole retention days, zero or an omitted setting', () => {
+  const errors = (analyticsRetentionDays: unknown) =>
+    validateSync(
+      Object.assign(new UpdateProjectDto(), { analyticsRetentionDays }),
+    )
+  for (const days of [undefined, 0, 1, 3650]) expect(errors(days)).toEqual([])
+  for (const days of [null, false, '90', -1, 1.5, 3651]) {
+    expect(errors(days)[0].property).toBe('analyticsRetentionDays')
+  }
+})
+
+it.each([30, 0])(
+  'synchronously saves %i retention days for the owner',
+  async (days) => {
+    const { controller } = setup()
+    const settings = { analyticsRetentionDays: days }
+    query.mockResolvedValueOnce({
+      json: async () => ({ data: [{ ...project, ...settings }] }),
+    } as any)
+    const result = await controller.update(pid, settings, 'owner', { user: {} })
+    expect(result).toMatchObject(settings)
+    const update = command.mock.calls[0][0]
+    expect(update.query).toContain(
+      'analyticsRetentionDays={analyticsRetentionDays:UInt16}',
+    )
+    expect(update.query).toContain('AND adminId={ownerId:String}')
+    expect(update.query_params).toEqual({
+      ...settings,
+      id: pid,
+      ownerId: 'owner',
+    })
+    expect(update.clickhouse_settings).toEqual({ mutations_sync: '2' })
+    expect(redis.del).toHaveBeenCalledWith(pid)
+  },
+)
+
+it('does not acknowledge a retention change after an ownership transfer', async () => {
+  const { controller } = setup()
+  query.mockResolvedValueOnce({
+    json: async () => ({ data: [{ ...project, adminId: 'new-owner' }] }),
+  } as any)
+  await expect(
+    controller.update(pid, { analyticsRetentionDays: 0 }, 'owner', {
+      user: {},
+    }),
+  ).rejects.toBeInstanceOf(ConflictException)
+})
+
+it('prevents API key writes and excludes retention from unrelated updates', async () => {
+  const { controller } = setup()
+  await expect(
+    controller.update(pid, { analyticsRetentionDays: 1 }, 'owner', {
+      user: { apiKeyAccess: { scopes: ['projects:write'] } as any },
+    }),
+  ).rejects.toBeInstanceOf(ForbiddenException)
+  expect(command).not.toHaveBeenCalled()
+  await controller.update(pid, { name: 'Site' }, 'admin', { user: {} })
+  expect(command.mock.calls[0][0].query).not.toContain('analyticsRetentionDays')
 })
 
 it('only returns the project ID and collaborators when sharing', async () => {

@@ -14,6 +14,8 @@ import { CAPTCHA_SECRET_KEY_LENGTH } from '../../common/constants'
 import { ProjectViewEntity } from './project-view.entity'
 import { Organisation } from '../../organisation/entity/organisation.entity'
 
+export const MAX_ANALYTICS_RETENTION_DAYS = 3650
+
 export enum BotsProtectionLevel {
   OFF = 'off',
   BASIC = 'basic',
@@ -200,6 +202,10 @@ export class Project {
 
   @Column('int', { unsigned: true, default: 30 })
   sessionReplayRetentionDays: number
+
+  @ApiProperty({ default: 0 })
+  @Column('smallint', { unsigned: true, default: 0 })
+  analyticsRetentionDays: number
 
   @ApiProperty()
   @Column('varchar', { nullable: true, default: null, length: 512 })
