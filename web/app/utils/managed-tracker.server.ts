@@ -10,15 +10,20 @@ export const managedTrackerVersion: string = require(
   join(dist, '..', 'package.json'),
 ).version
 
-const tracker = readFileSync(join(dist, 'swetrix.js'), 'utf8').replace(
-  /^\/\/# sourceMappingURL=.*$/m,
-  '',
-)
+function readBundle(file: string) {
+  return readFileSync(join(dist, file), 'utf8').replace(
+    /^\/\/# sourceMappingURL=.*$/gm,
+    '',
+  )
+}
 
+const tracker = readBundle('swetrix.js')
 let recorder: string | undefined
 
 export function readManagedRecorder(): string {
-  return (recorder ??= readFileSync(join(dist, 'replaylibrary.min.js'), 'utf8'))
+  return (recorder ??= `(function (define, module, exports) {
+${readBundle('replaylibrary.min.js')}
+}).call(window);`)
 }
 
 export function renderManagedTracker({

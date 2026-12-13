@@ -14,18 +14,25 @@ const pid = 'AbCdEf123456'
 
 function browser(settings, { hostname = 'shop.example', currentScript } = {}) {
   const scripts = []
-  const listeners = []
+  const listeners = new Map()
+  const addEventListener = (event, handler) => {
+    assert.ok(!listeners.has(event))
+    listeners.set(event, handler)
+  }
   const requests = []
   const context = createContext({
     location: new URL(`https://${hostname}/`),
     URL,
     navigator: { language: 'en' },
-    addEventListener: (event) => listeners.push(event),
+    addEventListener,
+    setInterval() {},
+    setTimeout() {},
+    Element: class {},
     document: {
       readyState: 'loading',
       currentScript,
       baseURI: `https://${hostname}/`,
-      addEventListener: (event) => listeners.push(event),
+      addEventListener,
       createElement: () => ({}),
       head: { appendChild: (script) => scripts.push(script) },
     },
@@ -52,7 +59,12 @@ test('the managed tag initializes the installed SDK only once and includes only 
   const sdk = context.swetrix
   load()
   assert.equal(context.swetrix, sdk)
-  assert.deepEqual(listeners.sort(), ['auxclick', 'click', 'error', 'load'])
+  assert.deepEqual([...listeners.keys()].sort(), [
+    'auxclick',
+    'click',
+    'error',
+    'load',
+  ])
   assert.equal(scripts.length, 0)
   assert.ok(!code.includes('private-project-secret'))
   await sdk.track({ ev: 'demo' })
@@ -67,8 +79,36 @@ test('disabled features attach no listeners and load no recorder', () => {
     errors: false,
     sessionReplay: false,
   })
-  assert.deepEqual(listeners, [])
+  assert.equal(listeners.size, 0)
   assert.deepEqual(scripts, [])
+})
+
+test('outbound links and errors work independently of automatic pageviews', () => {
+  for (const pageviews of [false, true]) {
+    const { context, listeners, requests } = browser({
+      pageviews,
+      outboundLinks: true,
+      errors: true,
+    })
+    listeners.get('load')?.()
+    listeners.get('error')({ message: 'Example' })
+    const target = Object.assign(new context.Element(), {
+      matches: () => true,
+      hasAttribute: () => false,
+      getAttribute: () => 'https://shop-other.example/cart?item=3#checkout',
+    })
+    listeners.get('click')({ type: 'click', button: 0, target })
+    assert.deepEqual(
+      requests.map(({ url }) => url),
+      [
+        ...(pageviews ? [`${apiURL}/`] : []),
+        `${apiURL}/error`,
+        `${apiURL}/outbound`,
+      ],
+    )
+    assert.ok(requests.every(({ body }) => body.pid === pid))
+    assert.equal(requests.at(-1).body.url, 'https://shop-other.example/cart')
+  }
 })
 
 test('replay loads the versioned recorder only for eligible browsers', async () => {
@@ -86,6 +126,30 @@ test('replay loads the versioned recorder only for eligible browsers', async () 
   assert.equal(requests[0].url, `${apiURL}/session-replay/start`)
   assert.equal(requests[0].body.pid, pid)
   assert.equal(requests[0].body.privacy, 'total')
+})
+
+test('the recorder loads in the browser even when the site uses a module loader', async () => {
+  for (const loader of ['amd', 'commonjs']) {
+    const { context, scripts, requests } = browser({ sessionReplay: true })
+    const hostExports = {}
+    if (loader === 'amd') {
+      context.define = Object.assign(
+        () => assert.fail('registered an AMD module'),
+        { amd: {} },
+      )
+    } else {
+      context.exports = hostExports
+      context.module = { exports: hostExports }
+    }
+    const recorder = readManagedRecorder()
+    assert.ok(!recorder.includes('sourceMappingURL='))
+    runInContext(recorder, context)
+    assert.equal(typeof context.rrwebRecord.record, 'function')
+    if (loader === 'commonjs') assert.equal(context.module.exports, hostExports)
+    scripts[0].onload()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(requests[0].url, `${apiURL}/session-replay/start`)
+  }
 })
 
 test('a proxied project tag can keep ingestion and the recorder first-party', async () => {

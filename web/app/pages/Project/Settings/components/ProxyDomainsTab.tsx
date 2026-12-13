@@ -28,6 +28,7 @@ import {
 } from '~/ui/icons/Cloudflare'
 import Input from '~/ui/Input'
 import Loader from '~/ui/Loader'
+import ManagedTrackingSnippet from '~/ui/ManagedTrackingSnippet'
 import Modal from '~/ui/Modal'
 import { Text } from '~/ui/Text'
 
@@ -540,6 +541,16 @@ export default function ProxyDomainsTab({ projectId }: ProxyDomainsTabProps) {
     <div className='space-y-4'>
       <Text as='h4' size='sm' weight='semibold' colour='primary'>
         {t('project.settings.proxy.installSnippetTitle')}
+      </Text>
+      <Text as='p' size='sm' colour='secondary'>
+        {t('project.settings.proxy.managedSnippet')}
+      </Text>
+      <ManagedTrackingSnippet
+        projectId={projectId}
+        proxyHostname={domain.hostname}
+      />
+      <Text as='h4' size='sm' weight='semibold' colour='primary'>
+        {t('project.settings.proxy.manualSnippet')}
       </Text>
       <Text as='p' size='sm' colour='secondary'>
         {t('project.settings.proxy.installSnippetDescription')}

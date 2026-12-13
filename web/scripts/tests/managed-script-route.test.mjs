@@ -9,25 +9,43 @@ import {
 
 const internalAPI = 'http://swetrix-api:5005/'
 const publicSite = 'https://analytics.example'
-const previousBaseURL = process.env.BASE_URL
-process.env.BASE_URL = publicSite
-const hooks = registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier === '~/lib/constants') {
-      const config = `export const API_URL = ${JSON.stringify(internalAPI)}, isSelfhosted = true, isStaging = false, isBrowser = false, MAIN_URL = 'https://swetrix.com';`
-      return next(`data:text/javascript,${encodeURIComponent(config)}`, context)
-    }
-    if (specifier.startsWith('~/utils/')) {
-      const path = `../../app/${specifier.slice(2)}.ts`
-      return next(new URL(path, import.meta.url).href, context)
-    }
-    return next(specifier, context)
-  },
-})
-const { loader } = await import('../../app/routes/p.$file.ts')
-hooks.deregister()
-if (previousBaseURL === undefined) delete process.env.BASE_URL
-else process.env.BASE_URL = previousBaseURL
+
+async function instance(
+  baseURL,
+  { selfhosted = true, staging = false, apiURL = internalAPI } = {},
+) {
+  const previousBaseURL = process.env.BASE_URL
+  process.env.BASE_URL = baseURL
+  const key = encodeURIComponent(
+    `${selfhosted}:${staging}:${baseURL}:${apiURL}`,
+  )
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === '~/lib/constants') {
+        const config = `export const API_URL = ${JSON.stringify(apiURL)}, isSelfhosted = ${selfhosted}, isStaging = ${staging}, isBrowser = false, MAIN_URL = 'https://swetrix.com';`
+        return next(
+          `data:text/javascript,${encodeURIComponent(config)}`,
+          context,
+        )
+      }
+      if (specifier.startsWith('~/utils/')) {
+        const path = `../../app/${specifier.slice(2)}.ts?${key}`
+        return next(new URL(path, import.meta.url).href, context)
+      }
+      return next(specifier, context)
+    },
+  })
+  try {
+    const { loader } = await import(`../../app/routes/p.$file.ts?${key}`)
+    return { loader, ...(await import('~/utils/managed-tracker')) }
+  } finally {
+    hooks.deregister()
+    if (previousBaseURL === undefined) delete process.env.BASE_URL
+    else process.env.BASE_URL = previousBaseURL
+  }
+}
+
+const { loader } = await instance(publicSite)
 
 const settings = {
   pageviews: true,
@@ -42,6 +60,63 @@ const load = (file, headers) =>
       headers,
     }),
   })
+
+test('unconfigured instances never send analytics to the visitor’s own site', async (t) => {
+  const upstream = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json(settings),
+  )
+  for (const base of [
+    '',
+    'relative',
+    'ftp://analytics.example',
+    'https://*.example',
+    'https://user@analytics.example',
+    'https://analytics.example?q=1',
+  ]) {
+    const instanceConfig = await instance(base)
+    assert.equal(instanceConfig.getManagedTrackingSnippet('Alpha0123456'), null)
+    const response = await instanceConfig.loader({
+      params: { file: 'Alpha0123456.js' },
+      request: new Request('https://shop.example/p/Alpha0123456.js'),
+    })
+    assert.equal(response.status, 503)
+    assert.equal(response.headers.get('Cache-Control'), 'no-store')
+    assert.equal(await response.text(), '')
+  }
+  assert.equal(upstream.mock.callCount(), 0)
+})
+
+test('snippets use the public instance and only send events through a configured proxy', async () => {
+  const ce = await instance(' https://analytics.example:8443/ ')
+  assert.equal(
+    ce.getManagedTrackingSnippet('Alpha0123456'),
+    '<script defer crossorigin="anonymous" src="https://analytics.example:8443/p/Alpha0123456.js"></script>',
+  )
+  const cloud = await instance('', { selfhosted: false })
+  assert.equal(
+    cloud.getManagedTrackingSnippet('Alpha0123456', 't.shop.example'),
+    '<script defer crossorigin="anonymous" src="https://swetrix.com/p/Alpha0123456.js" data-api-url="https://t.shop.example/log"></script>',
+  )
+  assert.equal(
+    cloud.getManagedTrackingSnippet('Alpha0123456', 'invalid/path'),
+    null,
+  )
+})
+
+test('staging needs a public API base before offering a managed snippet', async () => {
+  const config = { selfhosted: false, staging: true }
+  const missing = await instance(publicSite, {
+    ...config,
+    apiURL: 'undefined/',
+  })
+  assert.equal(missing.getManagedTrackingSnippet('Alpha0123456'), null)
+  const staging = await instance(publicSite, {
+    ...config,
+    apiURL: 'http://localhost:5005/',
+  })
+  assert.equal(staging.PUBLIC_TRACKER_LOG_URL, 'http://localhost:5005/log')
+  assert.equal(staging.TRACKER_SCRIPT_ORIGIN, publicSite)
+})
 
 test('serves the project script with public CE URLs, caches it, and revalidates by ETag', async (t) => {
   const upstream = t.mock.method(globalThis, 'fetch', async () =>

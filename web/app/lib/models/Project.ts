@@ -265,6 +265,7 @@ export interface Project {
   funnels: Funnel[]
   isPublic?: boolean
   isTransferring?: boolean
+  isArchived?: boolean
   isPasswordProtected?: boolean
   isAccessConfirmed?: boolean
   organisationId?: string
@@ -278,6 +279,7 @@ export interface Project {
   featureAccess?: ProjectFeatureAccess
   trackingSettings?: TrackingSettings
   canTrackSessionReplay?: boolean
+  sessionReplayRequested?: boolean
   sessionReplayRetentionDays?: number
   botsProtectionLevel: 'off' | 'basic' | 'strict'
   role?: Role

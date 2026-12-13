@@ -920,9 +920,16 @@ const ProjectSettings = () => {
       return
     }
 
+    if (activeAutosave.current?.updates.active !== undefined) {
+      const active = initialProject.active !== false
+      lastSavedForm.current.active = active
+      setForm((prev) => ({ ...prev, active }))
+    }
     activeAutosave.current = null
 
-    if (autosaveFetcher.data.fieldErrors) {
+    if (autosaveFetcher.data.trackingSaveUnconfirmed) {
+      toast.warning(t('project.settings.tracking.unconfirmed'))
+    } else if (autosaveFetcher.data.fieldErrors) {
       setErrors(autosaveFetcher.data.fieldErrors)
       setBeenSubmitted(true)
     } else if (autosaveFetcher.data.error) {
@@ -931,7 +938,13 @@ const ProjectSettings = () => {
     if (pendingAutosave.current) {
       flushProjectAutosave()
     }
-  }, [autosaveFetcher.data, autosaveFetcher.state, flushProjectAutosave, t])
+  }, [
+    autosaveFetcher.data,
+    autosaveFetcher.state,
+    flushProjectAutosave,
+    initialProject.active,
+    t,
+  ])
 
   const handleInput = (event: React.ChangeEvent<HTMLInputElement>) => {
     const { target } = event
@@ -1067,7 +1080,10 @@ const ProjectSettings = () => {
                   description={activeTabConfig.description}
                   iconColorClass={activeTabConfig.iconColor}
                 />
-                <TrackingScript project={initialProject} />
+                <TrackingScript
+                  key={initialProject.id}
+                  project={initialProject}
+                />
               </>
             ) : null}
             {['general', 'shields', 'access'].includes(activeTab) &&
@@ -1617,6 +1633,7 @@ const ProjectSettings = () => {
                 />
                 <DangerZone
                   isActive={Boolean(form.active)}
+                  isSavingStatus={autosaveFetcher.state !== 'idle'}
                   onToggleActive={(active) =>
                     handleFieldAutosave(
                       { active },

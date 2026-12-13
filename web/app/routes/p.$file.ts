@@ -64,6 +64,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     })
 
   try {
+    if (!TRACKER_SCRIPT_ORIGIN) throw new Error('Missing public tracker URL')
     const { body, etag, maxAge } = await getCachedManagedScript(pid, () =>
       loadScript(pid),
     )

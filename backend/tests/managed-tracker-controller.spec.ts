@@ -1,4 +1,8 @@
-import { NotFoundException, ServiceUnavailableException } from '@nestjs/common'
+import {
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common'
 import type { Response } from 'express'
 import { ProjectController as CloudController } from '../apps/cloud/src/project/project.controller'
 import { ProjectController as CommunityController } from '../apps/community/src/project/project.controller'
@@ -38,6 +42,7 @@ jest.mock(
       del() {}
       get = jest.fn()
       set = jest.fn()
+      eval = jest.fn()
     },
 )
 
@@ -156,20 +161,120 @@ describe('public tracker config', () => {
 })
 
 describe('Community tracking updates', () => {
+  const replayStorage = { isConfigured: jest.fn(() => false) }
   const controller = Object.assign(
     Object.create(CommunityController.prototype),
     {
       projectService: {
-        getFullProject: async () => ({ id: pid, adminId: 'owner' }),
+        getFullProject: async () => ({
+          id: pid,
+          adminId: 'owner',
+          active: 1,
+          passwordHash: 'private',
+          trackingSettings: JSON.stringify(requested),
+        }),
         validateProject: jest.fn(),
         allowedToManage: jest.fn(),
-        formatToClickhouse: (project: unknown) => project,
+        formatToClickhouse: CommunityProjects.prototype.formatToClickhouse,
       },
+      replayStorage,
       logger: { log: jest.fn() },
     },
   ) as CommunityController
   const command = jest.mocked(clickhouse.command)
   const patch = { trackingSettings: { pageviews: false } }
+  beforeEach(() => jest.clearAllMocks())
+
+  it('normalises saved preferences only for owners and confirmed admins in the project list', async () => {
+    const projects = Object.assign(Object.create(CommunityProjects.prototype), {
+      getPIDsWhereAnalyticsDataExists: async () => [],
+      getPIDsWhereErrorsDataExists: async () => [],
+    })
+    const list = Object.assign(Object.create(CommunityController.prototype), {
+      projectService: projects,
+      logger: { log: jest.fn() },
+    }) as CommunityController
+    const shared = {
+      projectTrackingSettings: JSON.stringify(requested),
+      confirmed: 1,
+      role: 'admin',
+    }
+    for (const rows of [
+      [
+        {
+          id: pid,
+          adminId: 'owner',
+          trackingSettings: JSON.stringify(requested),
+        },
+      ],
+      [
+        { ...shared, projectId: 'managed' },
+        { ...shared, projectId: 'pending', confirmed: 0 },
+        { ...shared, projectId: 'readonly', role: 'viewer' },
+      ],
+      [],
+    ]) {
+      jest.mocked(clickhouse.query).mockResolvedValueOnce({
+        json: async () => ({ data: rows }),
+      } as never)
+    }
+    const page = await list.get({}, 'owner')
+    expect(page).toHaveProperty('results')
+    if (!('results' in page)) throw new Error('Expected a project list')
+    for (const project of page.results) {
+      if ([pid, 'managed'].includes(project.id)) {
+        expect(project.trackingSettings).toEqual(requested)
+      } else {
+        expect(project).not.toHaveProperty('trackingSettings')
+      }
+    }
+    expect(page.results).toHaveLength(4)
+  })
+
+  it('waits for activation changes without rewriting unrelated columns', async () => {
+    await controller.update(pid, { active: false }, 'owner', {} as Response)
+    expect(command).toHaveBeenCalledWith({
+      query: expect.stringContaining('UPDATE active={active:Int8} WHERE'),
+      query_params: {
+        id: pid,
+        active: 0,
+        trackingMutation: expect.any(String),
+      },
+      clickhouse_settings: { mutations_sync: '2', wait_end_of_query: 1 },
+    })
+    await controller.update(pid, { name: 'New name' }, 'owner', {} as Response)
+    expect(command).toHaveBeenLastCalledWith({
+      query: expect.stringContaining('UPDATE name={name:String} WHERE'),
+      query_params: { id: pid, name: 'New name' },
+      clickhouse_settings: undefined,
+    })
+  })
+
+  it('allows opting out of an existing replay preference while storage is unavailable', async () => {
+    const save = (sessionReplay: boolean) =>
+      controller.update(
+        pid,
+        { trackingSettings: { sessionReplay } },
+        'owner',
+        {} as Response,
+      )
+    await expect(save(true)).rejects.toThrow(ForbiddenException)
+    expect(command).not.toHaveBeenCalled()
+    await expect(
+      controller.update(pid, patch, 'owner', {} as Response),
+    ).resolves.toMatchObject({
+      canTrackSessionReplay: false,
+      sessionReplayRequested: true,
+      trackingSettings: { ...requested, sessionReplay: false },
+    })
+    const result = await save(false)
+    expect(result.trackingSettings).toEqual({
+      ...requested,
+      sessionReplay: false,
+    })
+    expect(result).not.toHaveProperty('sessionReplayRequested')
+    expect(result).not.toHaveProperty('passwordHash')
+  })
 
   it('reports a timeout as unconfirmed', async () => {
     command.mockRejectedValueOnce(new Error('Timeout error.'))
@@ -207,11 +312,47 @@ describe('Community tracking updates', () => {
     const projects = Object.assign(Object.create(CommunityProjects.prototype), {
       getFullProject: async () => ({ id: pid, active: 0 }),
     })
+    jest.mocked(clickhouse.query).mockResolvedValueOnce({
+      json: async () => ({ data: [{}] }),
+    } as never)
     await expect(projects.getRedisProject(pid)).resolves.toMatchObject({
       active: false,
     })
     expect(redis.get).toHaveBeenCalledWith(key)
     expect(redis.set).not.toHaveBeenCalled()
+    expect(redis.eval).not.toHaveBeenCalled()
+
+    jest.mocked(redis.get).mockResolvedValueOnce(String(marker))
+    jest.mocked(clickhouse.query).mockResolvedValueOnce({
+      json: async () => ({ data: [] }),
+    } as never)
+    const updated = await projects.getRedisProject(pid)
+    expect(redis.eval).toHaveBeenCalledWith(
+      expect.stringContaining('redis.call("get", KEYS[1]) == ARGV[1]'),
+      1,
+      key,
+      marker,
+      JSON.stringify(updated),
+      3600,
+    )
+    expect(redis.set).not.toHaveBeenCalled()
+  })
+
+  it('distinguishes newer pending writes to the same project', async () => {
+    const response = { status: jest.fn() }
+    for (const active of [false, true]) {
+      command.mockRejectedValueOnce(new Error('Timeout error.'))
+      await controller.update(
+        pid,
+        { active },
+        'owner',
+        response as unknown as Response,
+      )
+    }
+    const [[key, first], [secondKey, second]] = jest.mocked(redis.set).mock
+      .calls
+    expect(key).toBe(secondKey)
+    expect(first).not.toBe(second)
   })
 })
 
@@ -257,10 +398,13 @@ describe('Cloud project tracking settings', () => {
       { user: { id: 'admin' }, role: 'admin', confirmed: true },
       { user: { id: 'invitee' }, role: 'admin', confirmed: false },
       { user: { id: 'viewer' }, role: 'viewer', confirmed: true },
+      { user: { id: 'org-admin' }, role: 'viewer', confirmed: true },
+      { user: { id: 'org-owner' }, role: 'admin', confirmed: false },
     ],
     organisation: {
       members: [
         { user: { id: 'org-owner' }, role: 'owner', confirmed: true },
+        { user: { id: 'org-admin' }, role: 'admin', confirmed: true },
         { user: { id: 'org-invitee' }, role: 'admin', confirmed: false },
       ],
     },
@@ -272,6 +416,7 @@ describe('Cloud project tracking settings', () => {
     getPIDsWhereErrorsDataExists: async () => [],
     getPIDsWhereCaptchaDataExists: async () => [],
     getPIDsWhereSessionReplayDataExists: async () => [],
+    update: jest.fn(),
   })
   const controller = Object.assign(Object.create(CloudController.prototype), {
     projectService: projects,
@@ -283,6 +428,7 @@ describe('Cloud project tracking settings', () => {
     ['owner', true],
     ['admin', true],
     ['org-owner', true],
+    ['org-admin', true],
     ['invitee', false],
     ['viewer', false],
     ['org-invitee', false],
@@ -299,12 +445,44 @@ describe('Cloud project tracking settings', () => {
         expect(list.results[0].trackingSettings).toEqual(requested)
         expect(detail).toMatchObject({
           canTrackSessionReplay: false,
+          sessionReplayRequested: true,
           trackingSettings: { ...requested, sessionReplay: false },
         })
       } else {
         expect(list.results[0]).not.toHaveProperty('trackingSettings')
         expect(detail).not.toHaveProperty('trackingSettings')
+        expect(detail).not.toHaveProperty('sessionReplayRequested')
       }
     },
   )
+
+  it('allows opt-out after a downgrade without overwriting unrelated project fields', async () => {
+    await expect(
+      controller.update(
+        pid,
+        { trackingSettings: { sessionReplay: true } },
+        'owner',
+      ),
+    ).rejects.toThrow(ForbiddenException)
+    expect(projects.update).not.toHaveBeenCalled()
+    const result = await controller.update(
+      pid,
+      {
+        name: 'New name',
+        origins: ['example.org'],
+        trackingSettings: { sessionReplay: false },
+      },
+      'owner',
+    )
+    expect(projects.update).toHaveBeenCalledWith(
+      { id: pid },
+      { name: 'New name', origins: ['example.org'] },
+      { sessionReplay: false },
+    )
+    expect(result.trackingSettings).toEqual({
+      ...requested,
+      sessionReplay: false,
+    })
+    expect(result).not.toHaveProperty('sessionReplayRequested')
+  })
 })

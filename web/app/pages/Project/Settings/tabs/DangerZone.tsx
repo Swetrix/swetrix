@@ -27,6 +27,7 @@ const DangerAction = ({ title, description, action }: DangerActionProps) => (
 
 interface DangerZoneProps {
   isActive: boolean
+  isSavingStatus: boolean
   onToggleActive: (active: boolean) => void
   setShowTransfer: (show: boolean) => void
   setShowReset: (show: boolean) => void
@@ -37,6 +38,7 @@ interface DangerZoneProps {
 
 const DangerZone = ({
   isActive,
+  isSavingStatus,
   onToggleActive,
   setShowTransfer,
   setShowReset,
@@ -55,6 +57,7 @@ const DangerZone = ({
         <div className='mt-2'>
           <Checkbox
             checked={isActive}
+            disabled={isSavingStatus}
             onChange={onToggleActive}
             name='active'
             label={t('project.settings.enabled')}

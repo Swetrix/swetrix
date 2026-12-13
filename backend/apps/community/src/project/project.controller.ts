@@ -65,6 +65,7 @@ import {
 import { Pagination } from '../common/pagination/pagination'
 import { SessionReplayS3Service } from '../analytics/session-replay-s3.service'
 import {
+  getTrackingPreferences,
   readTrackingSettings,
   isValidTrackingSettings,
 } from './tracking-settings'
@@ -240,6 +241,7 @@ export class ProjectController {
           public: row.projectPublic,
           isPasswordProtected: row.projectIsPasswordProtected,
           botsProtectionLevel: row.projectBotsProtectionLevel,
+          trackingSettings: row.projectTrackingSettings,
           created: row.projectCreated,
           // These fields are not needed for the dashboard list, set to null
           adminId: null,
@@ -370,7 +372,15 @@ export class ProjectController {
         : undefined
 
       return {
-        ..._omit(project, ['passwordHash', 'captchaSecretKey']),
+        ..._omit(project, [
+          'passwordHash',
+          'captchaSecretKey',
+          'trackingSettings',
+        ]),
+        ...(isAccessConfirmed &&
+          (role === 'owner' || role === 'admin') && {
+            trackingSettings: readTrackingSettings(project.trackingSettings),
+          }),
         share: projectShare,
         funnels: funnelsMap[project.id],
         isDataExists: _includes(pidsWithData, project?.id),
@@ -1203,17 +1213,18 @@ export class ProjectController {
       }
     }
 
+    const changes: Partial<Project> = {}
     if (_isBoolean(projectDTO.public)) {
-      project.public = projectDTO.public
+      changes.public = projectDTO.public
     }
 
     if (_isBoolean(projectDTO.active)) {
-      project.active = projectDTO.active
+      changes.active = projectDTO.active
     }
 
     if (projectDTO.origins !== undefined) {
       if (!projectDTO.origins) {
-        project.origins = []
+        changes.origins = []
       } else {
         if (!Array.isArray(projectDTO.origins)) {
           throw new BadRequestException('origins must be an array')
@@ -1224,13 +1235,13 @@ export class ProjectController {
           throw new BadRequestException('origins is too large')
         }
 
-        project.origins = _map(projectDTO.origins, _trim) as string[]
+        changes.origins = _map(projectDTO.origins, _trim) as string[]
       }
     }
 
     if (projectDTO.ipBlacklist !== undefined) {
       if (!projectDTO.ipBlacklist) {
-        project.ipBlacklist = []
+        changes.ipBlacklist = []
       } else {
         if (!Array.isArray(projectDTO.ipBlacklist)) {
           throw new BadRequestException('ipBlacklist must be an array')
@@ -1241,13 +1252,13 @@ export class ProjectController {
           throw new BadRequestException('ipBlacklist is too large')
         }
 
-        project.ipBlacklist = _map(projectDTO.ipBlacklist, _trim) as string[]
+        changes.ipBlacklist = _map(projectDTO.ipBlacklist, _trim) as string[]
       }
     }
 
     if (projectDTO.ipWhitelist !== undefined) {
       if (!projectDTO.ipWhitelist) {
-        project.ipWhitelist = []
+        changes.ipWhitelist = []
       } else {
         if (!Array.isArray(projectDTO.ipWhitelist)) {
           throw new BadRequestException('ipWhitelist must be an array')
@@ -1258,7 +1269,7 @@ export class ProjectController {
           throw new BadRequestException('ipWhitelist is too large')
         }
 
-        project.ipWhitelist = _map(projectDTO.ipWhitelist, _trim) as string[]
+        changes.ipWhitelist = _map(projectDTO.ipWhitelist, _trim) as string[]
       }
     }
 
@@ -1272,79 +1283,76 @@ export class ProjectController {
           throw new BadRequestException('countryBlacklist is too large')
         }
 
-        project.countryBlacklist = _map(
+        changes.countryBlacklist = _map(
           projectDTO.countryBlacklist,
           _trim,
         ) as string[]
       } else {
-        project.countryBlacklist = []
+        changes.countryBlacklist = []
       }
     }
 
     if (projectDTO.botsProtectionLevel) {
-      project.botsProtectionLevel = projectDTO.botsProtectionLevel
+      changes.botsProtectionLevel = projectDTO.botsProtectionLevel
     }
 
     if (projectDTO.name) {
-      project.name = _trim(projectDTO.name)
+      changes.name = _trim(projectDTO.name)
     }
 
     if (_isBoolean(projectDTO.isPasswordProtected)) {
       if (projectDTO.isPasswordProtected) {
         if (projectDTO.password) {
-          project.isPasswordProtected = true
-          project.passwordHash = await hash(projectDTO.password, 10)
+          changes.isPasswordProtected = true
+          changes.passwordHash = await hash(projectDTO.password, 10)
         }
       } else {
-        project.isPasswordProtected = false
-        project.passwordHash = null
+        changes.isPasswordProtected = false
+        changes.passwordHash = null
       }
     }
 
     if (projectDTO.websiteUrl !== undefined) {
-      project.websiteUrl = projectDTO.websiteUrl
+      changes.websiteUrl = projectDTO.websiteUrl
         ? _trim(projectDTO.websiteUrl)
         : null
     }
 
     if (projectDTO.captchaDifficulty !== undefined) {
-      project.captchaDifficulty = projectDTO.captchaDifficulty
+      changes.captchaDifficulty = projectDTO.captchaDifficulty
     }
 
     if (projectDTO.captchaDifficultyMode !== undefined) {
-      project.captchaDifficultyMode = projectDTO.captchaDifficultyMode
+      changes.captchaDifficultyMode = projectDTO.captchaDifficultyMode
     }
 
     if (projectDTO.sessionReplayRetentionDays !== undefined) {
-      project.sessionReplayRetentionDays = projectDTO.sessionReplayRetentionDays
+      changes.sessionReplayRetentionDays = projectDTO.sessionReplayRetentionDays
     }
 
     if (projectDTO.brandKeywords !== undefined) {
-      project.brandKeywords = projectDTO.brandKeywords
+      changes.brandKeywords = projectDTO.brandKeywords
     }
 
-    const hasProjectChanges =
-      trackingSettings === undefined || Object.keys(projectDTO).length > 1
-    const changes = hasProjectChanges
-      ? this.projectService.formatToClickhouse(project)
-      : { id }
-
-    const outcome = await updateProjectClickhouse(changes, {
-      trackingPatch: trackingSettings,
-    })
+    const outcome = await updateProjectClickhouse(
+      this.projectService.formatToClickhouse({ id, ...changes }),
+      { trackingPatch: trackingSettings },
+    )
     if (outcome === 'unconfirmed') {
-      if (hasProjectChanges) await markProjectTrackingMutationUnconfirmed(id)
+      if (!_isEmpty(changes)) await markProjectTrackingMutationUnconfirmed(id)
       response.status(HttpStatus.ACCEPTED)
       return { status: 'unconfirmed' }
     }
-    project.trackingSettings = {
-      ...readTrackingSettings(project.trackingSettings),
-      ...trackingSettings,
-    }
-
     await deleteProjectRedis(id)
 
-    return _omit(project, ['passwordHash'])
+    return {
+      ..._omit({ ...project, ...changes }, ['passwordHash']),
+      ...getTrackingPreferences(
+        project.trackingSettings,
+        this.replayStorage.isConfigured(),
+        trackingSettings,
+      ),
+    }
   }
 
   @Get('/:id')
@@ -1426,10 +1434,10 @@ export class ProjectController {
       ]),
       funnels: this.projectService.formatFunnelsFromClickhouse(funnels),
       ...(isManagerRole &&
-        isAccessConfirmed && {
-          trackingSettings: readTrackingSettings(project.trackingSettings),
-          canTrackSessionReplay: this.replayStorage.isConfigured(),
-        }),
+        getTrackingPreferences(
+          project.trackingSettings,
+          this.replayStorage.isConfigured(),
+        )),
       isDataExists,
       isErrorDataExists,
       isCaptchaDataExists,

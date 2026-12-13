@@ -67,6 +67,7 @@ interface ClickhouseProjectShareWithProject {
   projectPublic: number
   projectIsPasswordProtected: number
   projectBotsProtectionLevel: number
+  projectTrackingSettings: string
   projectCreated: string
 }
 
@@ -472,11 +473,15 @@ const updateProjectClickhouse = async (
     return `${col}={${col}:${type}}`
   })
 
+  const affectsTracker =
+    options.trackingPatch !== undefined || columns.includes('active')
   let predicate = 'id={id:FixedString(12)}'
-  if (options.trackingPatch !== undefined) {
+  if (affectsTracker) {
     params.trackingMutation = trackingMutationMarker(project.id)
     // system.mutations retains this predicate so readers can find the project's pending update.
     predicate += ' AND notEmpty({trackingMutation:String})'
+  }
+  if (options.trackingPatch !== undefined) {
     params.trackingPatch = JSON.stringify(options.trackingPatch)
     assignments.push(
       'trackingSettings = jsonMergePatch(trackingSettings, {trackingPatch:String})',
@@ -487,16 +492,12 @@ const updateProjectClickhouse = async (
     await clickhouse.command({
       query: `ALTER TABLE project UPDATE ${assignments.join(', ')} WHERE ${predicate}`,
       query_params: params,
-      clickhouse_settings:
-        options.trackingPatch !== undefined
-          ? { mutations_sync: '2', wait_end_of_query: 1 }
-          : undefined,
+      clickhouse_settings: affectsTracker
+        ? { mutations_sync: '2', wait_end_of_query: 1 }
+        : undefined,
     })
   } catch (error) {
-    if (
-      options.trackingPatch === undefined ||
-      !isTrackingUpdateUnconfirmed(error)
-    ) {
+    if (!affectsTracker || !isTrackingUpdateUnconfirmed(error)) {
       throw error
     }
     return 'unconfirmed' as const
@@ -667,6 +668,7 @@ const findProjectSharesByUserClickhouse = async (
             p.public AS projectPublic,
             p.isPasswordProtected AS projectIsPasswordProtected,
             p.botsProtectionLevel AS projectBotsProtectionLevel,
+            p.trackingSettings AS projectTrackingSettings,
             p.created AS projectCreated
           FROM project_share ps
           LEFT JOIN project p ON ps.projectId = p.id

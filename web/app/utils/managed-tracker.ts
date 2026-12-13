@@ -6,21 +6,49 @@ import {
   MAIN_URL,
 } from '~/lib/constants'
 
-const instanceURL = isBrowser
-  ? window.REMIX_ENV?.BASE_URL
-  : process.env.BASE_URL
-export const TRACKER_SCRIPT_ORIGIN: string =
+function publicBaseURL(value?: string): string {
+  if (!value) return ''
+  try {
+    const url = new URL(value)
+    if (
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.hostname.includes('*') ||
+      url.search ||
+      url.hash
+    )
+      return ''
+    return url.origin + url.pathname.replace(/\/+$/, '')
+  } catch {
+    return ''
+  }
+}
+
+const scriptBase =
   isSelfhosted || isStaging
-    ? (instanceURL?.trim() || '').replace(/\/$/, '')
+    ? publicBaseURL(
+        isBrowser ? window.REMIX_ENV?.BASE_URL : process.env.BASE_URL,
+      )
     : MAIN_URL
 
-export const PUBLIC_TRACKER_LOG_URL = isSelfhosted
-  ? `${TRACKER_SCRIPT_ORIGIN}/backend/v1/log`
+const apiBase = isSelfhosted
+  ? scriptBase && `${scriptBase}/backend/v1`
   : isStaging
-    ? `${API_URL}log`
-    : 'https://api.swetrix.com/log'
+    ? publicBaseURL(API_URL)
+    : 'https://api.swetrix.com'
 
-export const getManagedTrackingSnippet = (pid: string) =>
-  TRACKER_SCRIPT_ORIGIN
-    ? `<script defer crossorigin="anonymous" src="${TRACKER_SCRIPT_ORIGIN}/p/${encodeURIComponent(pid)}.js"></script>`
-    : null
+export const TRACKER_SCRIPT_ORIGIN = apiBase ? scriptBase : ''
+export const PUBLIC_TRACKER_LOG_URL = apiBase ? `${apiBase}/log` : ''
+
+export function getManagedTrackingSnippet(pid: string, proxyHostname?: string) {
+  if (!TRACKER_SCRIPT_ORIGIN) return null
+  let proxy = ''
+  if (proxyHostname !== undefined) {
+    if (!/^[a-z0-9.-]+(?::\d+)?$/i.test(proxyHostname)) return null
+    const origin = publicBaseURL(`https://${proxyHostname}`)
+    if (!origin) return null
+    proxy = ` data-api-url="${origin}/log"`
+  }
+  return `<script defer crossorigin="anonymous" src="${TRACKER_SCRIPT_ORIGIN}/p/${encodeURIComponent(pid)}.js"${proxy}></script>`
+}

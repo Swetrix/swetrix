@@ -8,6 +8,7 @@ import {
   type TrackingSettings,
 } from '~/lib/models/Project'
 import type { ProjectSettingsActionData } from '~/routes/projects.settings.$id'
+import Button from '~/ui/Button'
 import { Link } from '~/ui/Link'
 import ManagedTrackingSnippet from '~/ui/ManagedTrackingSnippet'
 import { Switch } from '~/ui/Switch'
@@ -21,17 +22,19 @@ const TrackingScript = ({ project }: { project: Project }) => {
   const pendingField = saving && fetcher.formData?.get('field')
   const replayUnavailable = !project.canTrackSessionReplay
 
+  const saveSetting = (field: keyof TrackingSettings, enabled: boolean) =>
+    fetcher.submit(
+      { intent: 'update-tracking-setting', field, value: String(enabled) },
+      { method: 'post' },
+    )
+
   const renderSetting = (field: keyof TrackingSettings) => {
     const id = `tracking-${field}`
     const checked =
       pendingField === field
         ? fetcher.formData?.get('value') === 'true'
         : settings[field]
-    const disabled =
-      saving ||
-      (field === 'sessionReplay' &&
-        replayUnavailable &&
-        !settings.sessionReplay)
+    const disabled = saving || (field === 'sessionReplay' && replayUnavailable)
 
     return (
       <div className='flex items-center justify-between gap-5 px-2 py-3'>
@@ -50,16 +53,7 @@ const TrackingScript = ({ project }: { project: Project }) => {
           id={id}
           checked={checked}
           disabled={disabled}
-          onChange={(enabled) =>
-            fetcher.submit(
-              {
-                intent: 'update-tracking-setting',
-                field,
-                value: String(enabled),
-              },
-              { method: 'post' },
-            )
-          }
+          onChange={(enabled) => saveSetting(field, enabled)}
         />
       </div>
     )
@@ -75,6 +69,15 @@ const TrackingScript = ({ project }: { project: Project }) => {
           {t('project.settings.tracking.installHint')}
         </Text>
         <ManagedTrackingSnippet projectId={project.id} />
+        {(project.active === false || project.isArchived) && (
+          <Text as='p' size='sm' colour='warning' className='mt-2'>
+            {t(
+              project.isArchived
+                ? 'project.settings.tracking.archived'
+                : 'project.settings.tracking.paused',
+            )}
+          </Text>
+        )}
         <Text as='p' size='xs' colour='muted' className='mt-2'>
           {t('project.settings.tracking.propagation')}
         </Text>
@@ -102,7 +105,21 @@ const TrackingScript = ({ project }: { project: Project }) => {
           {t('project.settings.tabs.sessionReplays')}
         </Text>
         <div className='-mx-2 mt-1'>{renderSetting('sessionReplay')}</div>
-        {replayUnavailable && (
+        {replayUnavailable && project.sessionReplayRequested ? (
+          <div className='mb-3'>
+            <Text as='p' size='sm' colour='secondary' className='mb-2'>
+              {t('project.settings.tracking.replayPaused')}
+            </Text>
+            <Button
+              variant='secondary'
+              size='sm'
+              disabled={saving}
+              onClick={() => saveSetting('sessionReplay', false)}
+            >
+              {t('project.settings.tracking.disableReplay')}
+            </Button>
+          </div>
+        ) : replayUnavailable ? (
           <Text as='p' size='sm' colour='secondary' className='mb-2'>
             {t(
               isSelfhosted
@@ -110,7 +127,7 @@ const TrackingScript = ({ project }: { project: Project }) => {
                 : 'project.settings.tracking.replayUnavailable',
             )}
           </Text>
-        )}
+        ) : null}
         <Text as='p' size='sm' colour='secondary'>
           {t('project.settings.tracking.consent')}{' '}
           <Link

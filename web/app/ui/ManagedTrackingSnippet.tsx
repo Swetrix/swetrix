@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
+import { isSelfhosted, isStaging } from '~/lib/constants'
 import Alert from '~/ui/Alert'
 import CopyButton from '~/ui/CopyButton'
 import { getManagedTrackingSnippet } from '~/utils/managed-tracker'
@@ -8,13 +9,23 @@ export const TrackerOriginWarning = () => {
   const { t } = useTranslation('common')
   return (
     <Alert variant='warning'>
-      {t('onboarding.installTracking.missingBaseUrl')}
+      {t(
+        isStaging && !isSelfhosted
+          ? 'onboarding.installTracking.missingStagingUrl'
+          : 'onboarding.installTracking.missingBaseUrl',
+      )}
     </Alert>
   )
 }
 
-const ManagedTrackingSnippet = ({ projectId }: { projectId: string }) => {
-  const snippet = getManagedTrackingSnippet(projectId)
+const ManagedTrackingSnippet = ({
+  projectId,
+  proxyHostname,
+}: {
+  projectId: string
+  proxyHostname?: string
+}) => {
+  const snippet = getManagedTrackingSnippet(projectId, proxyHostname)
   if (!snippet) return <TrackerOriginWarning />
 
   return (

@@ -69,6 +69,7 @@ import { LetterTemplate } from '../mailer/letter'
 import { Pagination } from '../common/pagination/pagination'
 import { SessionReplayS3Service } from '../analytics/session-replay-s3.service'
 import {
+  getTrackingPreferences,
   readTrackingSettings,
   isValidTrackingSettings,
 } from './tracking-settings'
@@ -1883,16 +1884,17 @@ export class ProjectController {
       }
     }
 
+    const changes: Partial<Project> = {}
     if (_isBoolean(projectDTO.public)) {
-      project.public = projectDTO.public
+      changes.public = projectDTO.public
     }
 
     if (_isBoolean(projectDTO.active)) {
-      project.active = projectDTO.active
+      changes.active = projectDTO.active
     }
 
     if (_isBoolean(projectDTO.isArchived)) {
-      project.isArchived = projectDTO.isArchived
+      changes.isArchived = projectDTO.isArchived
     }
 
     if (projectDTO.origins !== undefined) {
@@ -1903,14 +1905,14 @@ export class ProjectController {
         throw new BadRequestException('origins is too large')
       }
 
-      project.origins =
+      changes.origins =
         Array.isArray(projectDTO.origins) && projectDTO.origins.length > 0
           ? (_map(projectDTO.origins, _trim) as string[])
           : []
     }
 
     if (projectDTO.ipBlacklist !== undefined) {
-      project.ipBlacklist =
+      changes.ipBlacklist =
         Array.isArray(projectDTO.ipBlacklist) &&
         projectDTO.ipBlacklist.length > 0
           ? (_map(
@@ -1921,7 +1923,7 @@ export class ProjectController {
     }
 
     if (projectDTO.ipWhitelist !== undefined) {
-      project.ipWhitelist =
+      changes.ipWhitelist =
         Array.isArray(projectDTO.ipWhitelist) &&
         projectDTO.ipWhitelist.length > 0
           ? (_map(
@@ -1932,7 +1934,7 @@ export class ProjectController {
     }
 
     if (projectDTO.countryBlacklist !== undefined) {
-      project.countryBlacklist =
+      changes.countryBlacklist =
         projectDTO.countryBlacklist &&
         Array.isArray(projectDTO.countryBlacklist)
           ? (_map(projectDTO.countryBlacklist, _trim) as string[])
@@ -1940,15 +1942,15 @@ export class ProjectController {
     }
 
     if (projectDTO.botsProtectionLevel) {
-      project.botsProtectionLevel = projectDTO.botsProtectionLevel
+      changes.botsProtectionLevel = projectDTO.botsProtectionLevel
     }
 
     if (projectDTO.captchaDifficulty !== undefined) {
-      project.captchaDifficulty = projectDTO.captchaDifficulty
+      changes.captchaDifficulty = projectDTO.captchaDifficulty
     }
 
     if (projectDTO.captchaDifficultyMode !== undefined) {
-      project.captchaDifficultyMode =
+      changes.captchaDifficultyMode =
         projectDTO.captchaDifficultyMode as Project['captchaDifficultyMode']
     }
 
@@ -1960,27 +1962,27 @@ export class ProjectController {
         )
       }
 
-      project.sessionReplayRetentionDays = projectDTO.sessionReplayRetentionDays
+      changes.sessionReplayRetentionDays = projectDTO.sessionReplayRetentionDays
     }
 
     if (projectDTO.name) {
-      project.name = _trim(projectDTO.name)
+      changes.name = _trim(projectDTO.name)
     }
 
     if (_isBoolean(projectDTO.isPasswordProtected)) {
       if (projectDTO.isPasswordProtected) {
         if (projectDTO.password) {
-          project.isPasswordProtected = true
-          project.passwordHash = await hash(projectDTO.password, 10)
+          changes.isPasswordProtected = true
+          changes.passwordHash = await hash(projectDTO.password, 10)
         }
       } else {
-        project.isPasswordProtected = false
-        project.passwordHash = null
+        changes.isPasswordProtected = false
+        changes.passwordHash = null
       }
     }
 
     if (projectDTO.websiteUrl !== undefined) {
-      project.websiteUrl = projectDTO.websiteUrl
+      changes.websiteUrl = projectDTO.websiteUrl
         ? _trim(projectDTO.websiteUrl)
         : null
     }
@@ -1990,30 +1992,25 @@ export class ProjectController {
         ? projectDTO.brandKeywords.map((k) => _trim(k)).filter(Boolean)
         : []
 
-      project.brandKeywords =
+      changes.brandKeywords =
         trimmed.length > 0 ? JSON.stringify(trimmed) : null
     }
 
-    const hasProjectChanges =
-      trackingSettings === undefined || Object.keys(projectDTO).length > 1
-    const changes = hasProjectChanges
-      ? _omit(project, ['share', 'admin', 'trackingSettings'])
-      : {}
-    await this.projectService.update({ id }, changes, trackingSettings)
-
-    await deleteProjectRedis(id)
-
-    const result = _omit(project, ['admin', 'passwordHash', 'share']) as any
-    result.brandKeywords = parseBrandKeywords(result.brandKeywords)
-    result.trackingSettings = {
-      ...readTrackingSettings(
-        project.trackingSettings,
-        this.canTrackSessionReplay(project),
-      ),
-      ...trackingSettings,
+    if (!_isEmpty(changes) || trackingSettings !== undefined) {
+      await this.projectService.update({ id }, changes, trackingSettings)
+      await deleteProjectRedis(id)
     }
 
-    return result
+    const updated = { ...project, ...changes }
+    return {
+      ..._omit(updated, ['admin', 'passwordHash', 'share']),
+      brandKeywords: parseBrandKeywords(updated.brandKeywords),
+      ...getTrackingPreferences(
+        project.trackingSettings,
+        this.canTrackSessionReplay(project),
+        trackingSettings,
+      ),
+    }
   }
 
   // The routes related to sharing projects feature
@@ -2121,8 +2118,6 @@ export class ProjectController {
     const isManagerRole =
       isAccessConfirmed && (role === 'owner' || role === 'admin')
     const isViewerRole = isAccessConfirmed && role === 'viewer'
-    const canTrackSessionReplay =
-      isManagerRole && this.canTrackSessionReplay(project)
 
     return {
       ..._omit(project, [
@@ -2139,13 +2134,11 @@ export class ProjectController {
         !isManagerRole && 'captchaSecretKey',
       ]),
       brandKeywords: parseBrandKeywords(project.brandKeywords),
-      ...(isManagerRole && {
-        trackingSettings: readTrackingSettings(
+      ...(isManagerRole &&
+        getTrackingPreferences(
           project.trackingSettings,
-          canTrackSessionReplay,
-        ),
-        canTrackSessionReplay,
-      }),
+          this.canTrackSessionReplay(project),
+        )),
       isAccessConfirmed,
       isLocked: !!project.admin?.dashboardBlockReason,
       featureAccess: this.projectService.getProjectFeatureAccess(project),

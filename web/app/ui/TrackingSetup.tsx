@@ -56,7 +56,12 @@ import {
   type SimpleIcon,
 } from 'simple-icons'
 
-import { DOCS_URL, INTEGRATIONS_URL, isSelfhosted } from '~/lib/constants'
+import {
+  DOCS_URL,
+  INTEGRATIONS_URL,
+  isSelfhosted,
+  isStaging,
+} from '~/lib/constants'
 import CodeBlock from '~/ui/CodeBlock'
 import ManagedTrackingSnippet, {
   TrackerOriginWarning,
@@ -377,7 +382,9 @@ const PlatformIcon = ({
 
 const getInitOptions = (outboundLinks: boolean) => {
   const options = [
-    ...(isSelfhosted ? [`apiURL: '${PUBLIC_TRACKER_LOG_URL}'`] : []),
+    ...(isSelfhosted || isStaging
+      ? [`apiURL: ${JSON.stringify(PUBLIC_TRACKER_LOG_URL)}`]
+      : []),
     ...(outboundLinks ? ['events: { outboundLinks: true }'] : []),
   ]
   return options.length ? `, { ${options.join(', ')} }` : ''
@@ -397,9 +404,9 @@ ${snippet}
 
 Use this exact tag or the framework’s equivalent external script component. Keep the project ID and anonymous cross-origin setting. The script initializes itself and reads the project’s tracking settings. Pageviews, browser errors, outbound clicks and session replay can be configured in Project settings → Tracking script.
 
-Check for an existing Swetrix installation first. Replace its automatic initialization and listeners when migrating to the managed tag. Preserve any custom event calls and the site’s consent flow. Load the tag after consent when required.
+Check for an existing Swetrix installation first. Replace its automatic initialization and listeners when migrating to the managed tag. Run existing custom event and identity calls through window.swetrix after the tag loads. Preserve the site’s consent flow and load the tag after consent when required.
 
-If the site uses a Content Security Policy, allow ${TRACKER_SCRIPT_ORIGIN} in script-src and ${new URL(PUBLIC_TRACKER_LOG_URL, TRACKER_SCRIPT_ORIGIN).origin} in connect-src.
+If the site uses a Content Security Policy, allow ${new URL(TRACKER_SCRIPT_ORIGIN).origin} in script-src and ${new URL(PUBLIC_TRACKER_LOG_URL, TRACKER_SCRIPT_ORIGIN).origin} in connect-src.
 
 Install guide: https://swetrix.com/docs/install-script
 After installing, report where the tag was added and how to verify the first pageview in Swetrix.`
@@ -462,7 +469,7 @@ const TrackingSetup = ({ projectId }: TrackingSetupProps) => {
   const { t } = useTranslation('common')
   const [activeTab, setActiveTab] = useState<TrackingTab>('script')
   const [outboundLinks, setOutboundLinks] = useState(false)
-  const canUseManualSnippet = !isSelfhosted || Boolean(TRACKER_SCRIPT_ORIGIN)
+  const canUseManualSnippet = Boolean(TRACKER_SCRIPT_ORIGIN)
   const outboundLinksControl = (
     <div className='mb-4'>
       <Switch

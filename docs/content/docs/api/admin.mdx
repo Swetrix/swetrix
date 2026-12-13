@@ -262,6 +262,16 @@ curl -i -X POST https://api.swetrix.com/v1/project \
 
 This endpoint allows you to edit an existing project.
 
+To update the [managed script](/install-script), send a partial `trackingSettings` object. The supported fields are `pageviews` (on by default), `outboundLinks`, `errors` and `sessionReplay` (off by default). Each field accepts a boolean. Omitted settings keep their saved values.
+
+```json
+{
+  "trackingSettings": { "errors": true, "outboundLinks": true }
+}
+```
+
+Enabling replay requires configured replay storage and, on Cloud, a plan that includes session replays. In Community Edition, a `202 Accepted` response means the API could not confirm a tracking or activation change yet. Check the project again before retrying.
+
 ```bash title="Request"
 curl -i -X PUT https://api.swetrix.com/v1/project/WvZCYTrOPzSK \
   -H "X-Api-Key: ${SWETRIX_API_KEY}" \

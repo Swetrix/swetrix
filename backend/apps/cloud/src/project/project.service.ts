@@ -46,6 +46,7 @@ import { LetterTemplate } from '../mailer/letter'
 import { Pagination, PaginationOptionsInterface } from '../common/pagination'
 import type { ApiKeyPrincipal } from '../api-key/api-key.types'
 import { Project } from './entity/project.entity'
+import { readTrackingSettings } from './tracking-settings'
 import { ProjectShare, Role } from './entity/project-share.entity'
 import { ProjectDTO } from './dto/project.dto'
 import { MAX_PROJECT_PASSWORD_LENGTH } from './dto/project-password.dto'
@@ -138,7 +139,10 @@ export const getProjectAccess = (project: Project, userId: string | null) => {
   const member = project.organisation?.members?.find(
     (entry) => entry.user?.id === userId,
   )
-  const access = share ?? member
+  const access =
+    member?.confirmed && (!share?.confirmed || share.role === Role.viewer)
+      ? member
+      : (share ?? member)
   return {
     role: access?.role === OrganisationRole.owner ? Role.admin : access?.role,
     isAccessConfirmed: access?.confirmed ?? true,
@@ -1910,7 +1914,9 @@ export class ProjectService {
       const { trackingSettings, ...fields } = project
       return {
         ...fields,
-        ...(isManagerRole && { trackingSettings }),
+        ...(isManagerRole && {
+          trackingSettings: readTrackingSettings(trackingSettings),
+        }),
         role,
         isAccessConfirmed,
         isLocked: !!project.admin?.dashboardBlockReason,

@@ -29,6 +29,25 @@ export function readTrackingSettings(
   }
 }
 
+export function getTrackingPreferences(
+  raw: unknown,
+  canTrackSessionReplay: boolean,
+  patch?: Partial<TrackingSettings>,
+) {
+  const saved = { ...readTrackingSettings(raw), ...patch }
+  return {
+    trackingSettings: {
+      ...saved,
+      sessionReplay: canTrackSessionReplay && saved.sessionReplay,
+    },
+    canTrackSessionReplay,
+    ...(saved.sessionReplay &&
+      !canTrackSessionReplay && {
+        sessionReplayRequested: true,
+      }),
+  }
+}
+
 export function isValidTrackingSettings(
   settings: unknown,
 ): settings is Partial<TrackingSettings> {
