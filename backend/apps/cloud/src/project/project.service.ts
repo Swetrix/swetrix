@@ -26,6 +26,7 @@ import _size from 'lodash/size'
 import _join from 'lodash/join'
 import _map from 'lodash/map'
 import _pick from 'lodash/pick'
+import _omit from 'lodash/omit'
 import _trim from 'lodash/trim'
 import _findIndex from 'lodash/findIndex'
 import _filter from 'lodash/filter'
@@ -82,6 +83,11 @@ import { CreateProjectViewDto } from './dto/create-project-view.dto'
 import { Organisation } from '../organisation/entity/organisation.entity'
 import { OrganisationRole } from '../organisation/entity/organisation-member.entity'
 import {
+  assertOrganisationTwoFactorAccess,
+  isOrganisationTwoFactorRequired,
+  organisationTwoFactorAccessCondition,
+} from '../organisation/organisation-access'
+import {
   ACCOUNT_PLANS,
   DashboardBlockReason,
   PlanCode,
@@ -111,6 +117,39 @@ const CAPTCHA_PASS_CONDITION =
 
 type UsageInfoPeriod = 'month' | 'last30Days'
 
+export const PRIVATE_PROJECT_FIELDS = [
+  'passwordHash',
+  'gscAccessTokenEnc',
+  'gscRefreshTokenEnc',
+  'gscTokenExpiry',
+  'gscScope',
+  'gscAccountEmail',
+  'paddleApiKeyEnc',
+  'stripeApiKeyEnc',
+] as const satisfies ReadonlyArray<keyof Project>
+
+type PublicProjectFields = Omit<
+  Project,
+  (typeof PRIVATE_PROJECT_FIELDS)[number]
+>
+
+type ProjectListItem = Pick<Project, 'id' | 'name' | 'isArchived'> & {
+  isAccessConfirmed: boolean
+  role?: Role | OrganisationRole
+  isPinned: boolean
+  organisationId?: string
+  organisationName?: string
+} & (
+    | { isTwoFactorAuthenticationRequired: true }
+    | (Omit<PublicProjectFields, 'admin' | 'captchaSecretKey'> & {
+        isTwoFactorAuthenticationRequired: false
+        isLocked: boolean
+        isDataExists: boolean
+        isErrorDataExists: boolean
+        featureAccess: ReturnType<ProjectService['getProjectFeatureAccess']>
+      })
+  )
+
 export const deleteProjectRedis = async (id: string) => {
   const key = getRedisProjectKey(id)
 
@@ -128,7 +167,7 @@ const deleteProjectsRedis = async (ids: string[]) => {
 export const processProjectUser = (
   project: Project,
   properties: Array<'share' | 'organisation.members'> = ['share'],
-): Project => {
+): PublicProjectFields => {
   _map(properties, (property) => {
     const array =
       property === 'share' ? project.share : project.organisation?.members
@@ -145,19 +184,13 @@ export const processProjectUser = (
     }
   })
 
-  return project
+  return _omit(project, PRIVATE_PROJECT_FIELDS)
 }
 
-const processProjectsUser = (
-  projects: Project[],
-  properties: Array<'share' | 'organisation.members'> = ['share'],
-): Project[] => {
-  for (let i = 0; i < _size(projects); ++i) {
-    projects[i] = processProjectUser(projects[i], properties)
-  }
-
-  return projects
-}
+const withinOrganisationTwoFactorPolicy = organisationTwoFactorAccessCondition(
+  'project.organisationId',
+  ':userId',
+)
 
 @Injectable()
 export class ProjectService {
@@ -292,17 +325,62 @@ export class ProjectService {
         },
         organisation: {
           id: true,
+          name: true,
+          requireTwoFactorAuthentication: true,
           members: {
             id: true,
             role: true,
             confirmed: true,
             user: {
               id: true,
+              isTwoFactorAuthenticationEnabled: true,
             },
           },
         },
       },
     })
+  }
+
+  async getProjectForAccess(pid: string, userId: string | null) {
+    if (!userId) return this.getRedisProject(pid)
+
+    const project = await this.projectsRepository
+      .createQueryBuilder('project')
+      .leftJoin('project.admin', 'admin')
+      .leftJoin('project.share', 'share', 'share.userId = :userId')
+      .leftJoin('share.user', 'sharedUser')
+      .leftJoin('project.organisation', 'organisation')
+      .leftJoin('organisation.members', 'member', 'member.userId = :userId')
+      .leftJoin('member.user', 'memberUser')
+      .select([
+        'project.id',
+        'project.public',
+        'project.isPasswordProtected',
+        'project.passwordHash',
+        'admin.id',
+        'share.id',
+        'share.confirmed',
+        'share.role',
+        'sharedUser.id',
+        'organisation.id',
+        'organisation.name',
+        'organisation.requireTwoFactorAuthentication',
+        'member.id',
+        'member.role',
+        'member.confirmed',
+        'memberUser.id',
+        'memberUser.isTwoFactorAuthenticationEnabled',
+      ])
+      .where('project.id = :pid', { pid, userId })
+      .getOne()
+
+    if (!project) {
+      throw new BadRequestException(
+        'The provided Project ID (pid) is incorrect',
+      )
+    }
+
+    return project
   }
 
   async paginate(
@@ -327,11 +405,13 @@ export class ProjectService {
         'sharedUser.email',
         'organisation.id',
         'organisation.name',
+        'organisation.requireTwoFactorAuthentication',
         'organisationMembers.id',
         'organisationMembers.role',
         'organisationMembers.confirmed',
         'organisationUser.id',
         'organisationUser.email',
+        'organisationUser.isTwoFactorAuthenticationEnabled',
       ])
       .addSelect(
         'CASE WHEN pinnedProject.id IS NOT NULL THEN 1 ELSE 0 END',
@@ -400,13 +480,8 @@ export class ProjectService {
     queryBuilder.skip(options.skip || 0).take(options.take || 100)
 
     const [results, total] = await queryBuilder.getManyAndCount()
-    const processedResults = await processProjectsUser(results, [
-      'share',
-      'organisation.members',
-    ])
-
     return new Pagination<Project>({
-      results: processedResults,
+      results,
       total,
     })
   }
@@ -451,6 +526,7 @@ export class ProjectService {
         { userId },
       )
     }
+    query.andWhere(withinOrganisationTwoFactorPolicy)
     if (id) query.andWhere('project.id = CAST(:id AS BINARY)', { id })
     if (search) {
       query.andWhere(
@@ -557,6 +633,7 @@ export class ProjectService {
             )
         }),
       )
+      .andWhere(withinOrganisationTwoFactorPolicy)
       .setParameter('userId', userId)
       .getRawMany<{ id: string }>()
 
@@ -710,6 +787,7 @@ export class ProjectService {
     uid: string | null,
     password?: string | null,
   ): void {
+    assertOrganisationTwoFactorAccess(project.organisation, uid)
     if (
       project.public ||
       uid === project.admin?.id ||
@@ -748,6 +826,7 @@ export class ProjectService {
     uid: string,
     message = 'You are not allowed to manage this project',
   ): void {
+    assertOrganisationTwoFactorAccess(project.organisation, uid)
     if (
       uid === project.admin?.id ||
       _findIndex(
@@ -1661,17 +1740,33 @@ export class ProjectService {
 
   async getSubscribersForReports(reportFrequency: ReportFrequency) {
     return this.projectSubscriberRepository.find({
-      relations: ['project'],
+      select: { id: true, email: true },
       where: { reportFrequency, isConfirmed: true },
     })
   }
 
-  async getSubscriberProjects(subscriberId: string) {
-    const projects = await this.projectSubscriberRepository.find({
-      relations: ['project'],
-      where: { id: subscriberId },
-    })
-    return projects.map((p) => p.project).filter(Boolean)
+  async getSubscriberProjectForReport(
+    subscriberId: string,
+    reportFrequency: ReportFrequency,
+  ) {
+    const subscriber = await this.projectSubscriberRepository
+      .createQueryBuilder('subscriber')
+      .innerJoinAndSelect('subscriber.project', 'project')
+      .leftJoin(User, 'recipient', 'recipient.email = subscriber.email')
+      .select(['subscriber.id', 'project.id', 'project.name'])
+      .where('subscriber.id = :subscriberId', { subscriberId })
+      .andWhere('subscriber.reportFrequency = :reportFrequency', {
+        reportFrequency,
+      })
+      .andWhere('subscriber.isConfirmed = true')
+      .andWhere(
+        organisationTwoFactorAccessCondition(
+          'project.organisationId',
+          'recipient.id',
+        ),
+      )
+      .getOne()
+    return subscriber?.project
   }
 
   async getOwnProject(projectId: string, userId: string) {
@@ -1770,16 +1865,21 @@ export class ProjectService {
     await this.actionTokens.deleteActionToken(token)
   }
 
+  private accessibleOwnedProjects(userId: string) {
+    return this.projectsRepository
+      .createQueryBuilder('project')
+      .where('project.adminId = :userId', { userId })
+      .andWhere(withinOrganisationTwoFactorPolicy)
+  }
+
   async getProjectsByUserId(userId: string) {
-    return this.projectsRepository.find({
-      where: { admin: { id: userId } },
-    })
+    return this.accessibleOwnedProjects(userId).getMany()
   }
 
   async getProjectByNameAndUserId(name: string, userId: string) {
-    return this.projectsRepository.findOne({
-      where: { name, admin: { id: userId } },
-    })
+    return this.accessibleOwnedProjects(userId)
+      .andWhere('project.name = :name', { name })
+      .getOne()
   }
 
   async updateProject(id: string, data: Partial<Project>) {
@@ -1839,17 +1939,24 @@ export class ProjectService {
   }
 
   async processDefaultResults(paginated: Pagination<Project>, userId: string) {
-    const pidsWithData = await this.getPIDsWhereAnalyticsDataExists(
-      _map(paginated.results, ({ id }) => id),
+    const lockedProjectIds = new Set(
+      paginated.results
+        .filter((project) =>
+          isOrganisationTwoFactorRequired(project.organisation, userId),
+        )
+        .map((project) => project.id),
     )
+    const accessibleIds = paginated.results
+      .map((project) => project.id)
+      .filter((id) => !lockedProjectIds.has(id))
+    const [pidsWithData, pidsWithErrorData, pinnedProjectIds] =
+      await Promise.all([
+        this.getPIDsWhereAnalyticsDataExists(accessibleIds),
+        this.getPIDsWhereErrorsDataExists(accessibleIds),
+        this.getPinnedProjectIds(userId),
+      ])
 
-    const pidsWithErrorData = await this.getPIDsWhereErrorsDataExists(
-      _map(paginated.results, ({ id }) => id),
-    )
-
-    const pinnedProjectIds = await this.getPinnedProjectIds(userId)
-
-    paginated.results = _map(paginated.results, (project) => {
+    const results = paginated.results.map<ProjectListItem>((project) => {
       const userShare = project.share?.find(
         (share) => share.user?.id === userId,
       )
@@ -1857,11 +1964,11 @@ export class ProjectService {
         (member) => member.user?.id === userId,
       )
 
-      let role
+      let role: Role | OrganisationRole
       let isAccessConfirmed = true
 
       if (project.admin?.id === userId) {
-        role = 'owner'
+        role = OrganisationRole.owner
       } else if (userShare) {
         role = userShare.role
         isAccessConfirmed = userShare.confirmed
@@ -1870,25 +1977,34 @@ export class ProjectService {
         isAccessConfirmed = organisationMembership.confirmed
       }
 
-      return {
-        ...project,
+      const listing = {
+        id: project.id,
+        name: project.name,
+        isArchived: project.isArchived,
+        role,
         isAccessConfirmed,
+        isPinned: pinnedProjectIds.includes(project.id),
+        organisationId: project.organisation?.id,
+        organisationName: project.organisation?.name,
+      }
+      if (lockedProjectIds.has(project.id)) {
+        return { ...listing, isTwoFactorAuthenticationRequired: true }
+      }
+
+      return {
+        ...processProjectUser(project, ['share', 'organisation.members']),
+        ...listing,
+        isTwoFactorAuthenticationRequired: false,
         isLocked: !!project.admin?.dashboardBlockReason,
         featureAccess: this.getProjectFeatureAccess(project),
         isDataExists: _includes(pidsWithData, project?.id),
         isErrorDataExists: _includes(pidsWithErrorData, project?.id),
-        organisationId: project?.organisation?.id,
-        isPinned: _includes(pinnedProjectIds, project?.id),
-        role,
-        passwordHash: undefined,
         admin: undefined,
         captchaSecretKey: undefined,
       }
     })
 
-    // Pinned projects are already sorted at the database level in paginate()
-
-    return paginated
+    return new Pagination({ results, total: paginated.total })
   }
 
   async getPinnedProjectIds(userId: string): Promise<string[]> {

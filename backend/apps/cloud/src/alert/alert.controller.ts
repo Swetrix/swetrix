@@ -282,7 +282,7 @@ export class AlertController {
       })
 
       return {
-        ...newAlert,
+        ..._omit(newAlert, ['project']),
         pid: alertDTO.pid,
       }
     } catch (reason) {

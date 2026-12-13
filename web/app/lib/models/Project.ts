@@ -276,3 +276,15 @@ export interface Project {
   websiteUrl?: string | null
   brandKeywords?: string[] | null
 }
+
+export interface TwoFactorLockedProject {
+  id: string
+  name: string
+  organisationId: string
+  organisationName: string
+  isTwoFactorAuthenticationRequired: true
+}
+
+export type DashboardProject =
+  | (Project & { isTwoFactorAuthenticationRequired?: false })
+  | TwoFactorLockedProject

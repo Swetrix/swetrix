@@ -37,6 +37,7 @@ export const sitemap: SitemapFunction = () => ({
 export interface OrganisationLoaderData {
   organisation: DetailedOrganisation | null
   error?: string
+  twoFactorRequiredBy?: string
 }
 
 export async function loader({ request, params }: LoaderFunctionArgs) {
@@ -55,7 +56,11 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 
   if (result.error) {
     return data<OrganisationLoaderData>(
-      { organisation: null, error: result.error as string },
+      {
+        organisation: null,
+        error: result.error as string,
+        twoFactorRequiredBy: result.twoFactorRequiredBy,
+      },
       {
         status: result.status,
         headers: createHeadersWithCookies(result.cookies),
@@ -107,6 +112,31 @@ export async function action({ request, params }: ActionFunctionArgs) {
   const intent = formData.get('intent')?.toString()
 
   switch (intent) {
+    case 'update-two-factor-requirement': {
+      const required = formData.get('required')
+      if (required !== 'true' && required !== 'false') {
+        return data<OrganisationSettingsActionData>(
+          { intent, error: 'Invalid two-factor authentication setting' },
+          { status: 400 },
+        )
+      }
+
+      const result = await serverFetch(request, `organisation/${id}`, {
+        method: 'PATCH',
+        body: { requireTwoFactorAuthentication: required === 'true' },
+      })
+
+      return data<OrganisationSettingsActionData>(
+        result.error
+          ? { intent, error: String(result.error) }
+          : { intent, success: true },
+        {
+          status: result.status,
+          headers: createHeadersWithCookies(result.cookies),
+        },
+      )
+    }
+
     case 'update-organisation': {
       const name = formData.get('name')?.toString() || ''
 

@@ -17,6 +17,8 @@ const routes = Object.freeze({
   demo: '/demo',
   dashboard: '/dashboard',
   user_settings: '/user-settings',
+  two_factor_settings:
+    '/user-settings?tab=password-auth#two-factor-authentication',
   verify: '/verify/:id',
   change_email: '/change-email/:id',
   project_settings: '/projects/settings/:id',

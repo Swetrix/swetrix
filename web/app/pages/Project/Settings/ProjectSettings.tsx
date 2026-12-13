@@ -507,11 +507,15 @@ const ProjectSettings = () => {
       },
       ...(user?.organisationMemberships || [])
         .filter(
-          (om) => om.confirmed && (om.role === 'admin' || om.role === 'owner'),
+          (om) =>
+            om.confirmed &&
+            (om.role === 'admin' || om.role === 'owner') &&
+            (!om.organisation.requireTwoFactorAuthentication ||
+              user?.isTwoFactorAuthenticationEnabled),
         )
         .map((om) => om.organisation),
     ],
-    [user?.organisationMemberships, t],
+    [user?.organisationMemberships, user?.isTwoFactorAuthenticationEnabled, t],
   )
 
   const assignOrganisation = async (organisationId?: string): Promise<void> => {

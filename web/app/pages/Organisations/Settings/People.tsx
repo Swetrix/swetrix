@@ -108,6 +108,29 @@ const UsersList = ({ members, onRemove, fetcher }: UsersListProps) => {
           ? dayjs(member.created).locale(language).format('MMMM D, YYYY')
           : dayjs(member.created).locale(language).format('D MMMM, YYYY')}
       </td>
+      <td className='px-4 py-3 text-sm whitespace-nowrap'>
+        <Badge
+          colour={member.confirmed ? 'slate' : 'yellow'}
+          label={member.confirmed ? t('common.active') : t('common.pending')}
+        />
+      </td>
+      <td className='px-4 py-3 text-sm whitespace-nowrap'>
+        {member.confirmed &&
+        typeof member.user.isTwoFactorAuthenticationEnabled === 'boolean' ? (
+          <Badge
+            colour={
+              member.user.isTwoFactorAuthenticationEnabled ? 'green' : 'slate'
+            }
+            label={
+              member.user.isTwoFactorAuthenticationEnabled
+                ? t('organisations.twoFactorEnabled')
+                : t('organisations.twoFactorOff')
+            }
+          />
+        ) : (
+          <span aria-label={t('common.unknown')}>—</span>
+        )}
+      </td>
       <td className='px-4 py-3 text-right text-sm whitespace-nowrap'>
         {member.confirmed ? (
           <Menu as='div' className='relative inline-block text-left'>
@@ -194,11 +217,9 @@ const UsersList = ({ members, onRemove, fetcher }: UsersListProps) => {
           </Menu>
         ) : (
           <div className='flex items-center justify-end'>
-            <Badge
-              colour='yellow'
-              className='mr-3'
-              label={t('common.pending')}
-            />
+            <span className='mr-3'>
+              {t(`organisations.role.${member.role}.name`)}
+            </span>
             <Button
               variant='white'
               size='xs'
@@ -408,7 +429,7 @@ const People = ({ organisation }: PeopleProps) => {
         {_isEmpty(members) ? (
           <NoPeople onInvite={() => setShowModal(true)} />
         ) : (
-          <div className='overflow-hidden rounded-lg border border-gray-200 dark:border-slate-800'>
+          <div className='overflow-x-auto rounded-lg border border-gray-200 dark:border-slate-800'>
             <table className='min-w-full divide-y divide-gray-200 dark:divide-slate-800'>
               <thead className='bg-gray-50 dark:bg-slate-900'>
                 <tr>
@@ -422,9 +443,26 @@ const People = ({ organisation }: PeopleProps) => {
                     scope='col'
                     className='px-4 py-3 text-left text-xs font-semibold tracking-wider text-gray-900 uppercase dark:text-white'
                   >
-                    {t('profileSettings.sharedTable.joinedOn')}
+                    {t('organisations.addedOn')}
                   </th>
-                  <th scope='col' aria-label={t('ariaLabels.actions')} />
+                  <th
+                    scope='col'
+                    className='px-4 py-3 text-left text-xs font-semibold tracking-wider text-gray-900 uppercase dark:text-white'
+                  >
+                    {t('common.status')}
+                  </th>
+                  <th
+                    scope='col'
+                    className='px-4 py-3 text-left text-xs font-semibold tracking-wider text-gray-900 uppercase dark:text-white'
+                  >
+                    {t('organisations.twoFactor')}
+                  </th>
+                  <th
+                    scope='col'
+                    className='px-4 py-3 text-right text-xs font-semibold tracking-wider text-gray-900 uppercase dark:text-white'
+                  >
+                    {t('project.settings.role')}
+                  </th>
                 </tr>
               </thead>
               <tbody className='divide-y divide-gray-200 bg-white dark:divide-slate-800 dark:bg-slate-950'>

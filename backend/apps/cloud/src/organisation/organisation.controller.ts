@@ -83,10 +83,7 @@ export class OrganisationController {
   @ApiResponse({ status: 200, type: Organisation })
   @Auth(true)
   @ApiKeyAccess('organisations:read', 'account', 'pid')
-  async getOne(
-    @Param('orgId') orgId: string,
-    @CurrentUserId() userId: string,
-  ): Promise<Organisation> {
+  async getOne(@Param('orgId') orgId: string, @CurrentUserId() userId: string) {
     this.logger.log({ orgId, userId }, 'GET /organisation/:orgId')
 
     const canManage = await this.organisationService.canManageOrganisation(
@@ -100,11 +97,12 @@ export class OrganisationController {
       )
     }
 
-    return this.organisationService.findOne({
+    const organisation = await this.organisationService.findOne({
       where: { id: orgId },
       select: {
         id: true,
         name: true,
+        requireTwoFactorAuthentication: true,
         members: {
           id: true,
           role: true,
@@ -112,6 +110,7 @@ export class OrganisationController {
           confirmed: true,
           user: {
             email: true,
+            isTwoFactorAuthenticationEnabled: true,
           },
         },
         projects: {
@@ -124,6 +123,15 @@ export class OrganisationController {
       },
       relations: ['members', 'members.user', 'projects', 'projects.admin'],
     })
+    if (!organisation) throw new NotFoundException('Organisation not found')
+    for (const member of organisation.members) {
+      if (!member.confirmed && member.user) {
+        delete member.user.isTwoFactorAuthenticationEnabled
+      }
+    }
+    const twoFactorPolicyChanges =
+      await this.organisationService.getTwoFactorPolicyChanges(orgId)
+    return Object.assign(organisation, { twoFactorPolicyChanges })
   }
 
   @ApiBearerAuth()
@@ -409,9 +417,10 @@ export class OrganisationController {
 
     const ip = getIPFromHeaders(headers) || requestIp || ''
 
-    const isOwner = await this.organisationService.isOrganisationOwner(
+    const isOwner = await this.organisationService.canManageOrganisation(
       orgId,
       userId,
+      { ownerOnly: true },
     )
 
     if (!isOwner) {
@@ -453,25 +462,20 @@ export class OrganisationController {
       'PATCH /organisation/:orgId',
     )
 
-    const canManage = await this.organisationService.canManageOrganisation(
-      orgId,
-      userId,
-    )
-
-    if (!canManage) {
-      throw new ForbiddenException(
-        'You do not have permission to manage this organisation',
-      )
+    const { name, requireTwoFactorAuthentication } = updateOrgDTO
+    const changingPolicy = requireTwoFactorAuthentication !== undefined
+    const changes: Partial<Organisation> = {}
+    if (name !== undefined) {
+      changes.name = _trim(name)
+      if (!changes.name) {
+        throw new BadRequestException('An organisation name is required')
+      }
     }
-
-    try {
-      await this.organisationService.update(orgId, {
-        name: _trim(updateOrgDTO.name),
-      })
-      return this.organisationService.findOne({ where: { id: orgId } })
-    } catch (reason) {
-      console.error('[ERROR] Failed to update organisation:', reason)
-      throw new BadRequestException('Failed to update organisation')
+    if (changingPolicy) {
+      changes.requireTwoFactorAuthentication = requireTwoFactorAuthentication
     }
+    if (_isEmpty(changes)) throw new BadRequestException('No settings provided')
+
+    return this.organisationService.updateSettings(orgId, changes, userId)
   }
 }

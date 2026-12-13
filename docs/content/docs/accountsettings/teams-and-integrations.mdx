@@ -26,9 +26,21 @@ To manage your team, go to the Organisations page and click the **Settings** (ge
 - **Change Roles**: Click on a member's role to upgrade or downgrade them.
 - **Remove Members**: Click the role dropdown and select **Remove member**.
 
+The **People** table shows each member’s email, date added, membership status, role, and whether they have enabled two-factor authentication (2FA). An invited Swetrix account shows as pending. Its 2FA status becomes visible once the member accepts.
+
+### Require two-factor authentication
+
+Organisation owners and admins can require 2FA on every Swetrix Cloud plan. Enable [2FA on your own account](/settings/2-factor-authentication) first, then open **Organisations → Settings → General** and turn on **Require two-factor authentication**.
+
+The requirement applies immediately to members, including owners and admins. Members without 2FA still see the organisation’s projects on their dashboard, with a lock next to each one. To open their analytics and settings, follow the dashboard link to **Account settings → Password and sign-in** and finish setting up 2FA. Access returns automatically with the member’s existing role. Projects in other organisations follow their own settings.
+
+The policy governs signed-in organisation members and their API keys. Public dashboards and password-protected sharing links still allow anonymous access. To limit analytics to authenticated users, review the project’s [sharing settings](/how-to-invite-users-to-your-website).
+
+Under the switch, expand **Recent 2FA policy changes** to see who enabled or disabled the requirement and when. It shows the ten most recent changes.
+
 ### Assigning Projects
 
-You can assign a project to an organisation in the **Project Settings -> Access** tab. Once assigned, all members of the organisation will have access to the project according to their organisation role.
+You can assign a project to an organisation in the **Project Settings -> Access** tab. Once assigned, the organisation’s roles and 2FA requirement apply to that project.
 
 ## Notification channels
 

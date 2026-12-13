@@ -755,14 +755,15 @@ export class TaskManagerService {
         const { id, email } = subscriber
 
         try {
-          const projects = await this.projectService.getSubscriberProjects(id)
-
-          if (_isEmpty(projects)) {
-            return
-          }
+          const project =
+            await this.projectService.getSubscriberProjectForReport(
+              id,
+              reportFrequency,
+            )
+          if (!project) return
 
           const unsubscribeUrl = this.generateUnsubscribeUrl(id, '3rdparty')
-          const ids = projects.map((project) => project.id)
+          const ids = [project.id]
 
           const [summary, topCountries, errorCounts, totalSessions] =
             await Promise.all([
@@ -800,7 +801,7 @@ export class TaskManagerService {
           const projectsWithExtraData = await mapLimit(
             ids,
             REPORTS_PROJECTS_CONCURRENCY,
-            async (pid, index) => {
+            async (pid) => {
               const projectData = data[pid] || {}
               const topCountry = topCountries[pid]?.cc || null
               const errorStats = errorCounts[pid] || {
@@ -843,7 +844,7 @@ export class TaskManagerService {
 
               return {
                 data: projectData,
-                name: projects[index].name,
+                name: project.name,
                 topCountry,
                 errors:
                   errorStats.count > 0

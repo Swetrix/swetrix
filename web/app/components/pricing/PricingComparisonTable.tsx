@@ -58,6 +58,8 @@ const docs = {
   segments: 'https://swetrix.com/docs/analytics-dashboard/segments',
   seo: 'https://swetrix.com/docs/analytics-dashboard/seo',
   dataWarehouse: 'https://swetrix.com/docs/integrations/data-warehouse',
+  organisationSecurity:
+    'https://swetrix.com/docs/teams-api-integrations#require-two-factor-authentication',
 } as const
 
 const ALL: [CellValue, CellValue, CellValue] = [true, true, true]
@@ -240,6 +242,12 @@ const getCategories = (t: TFunction): FeatureCategory[] => [
       {
         label: t('pricing.comparison.features.twoFactor'),
         tooltip: t('pricing.comparison.tooltips.twoFactor'),
+        values: ALL,
+      },
+      {
+        label: t('pricing.comparison.features.enforceTwoFactor'),
+        tooltip: t('pricing.comparison.tooltips.enforceTwoFactor'),
+        tooltipHref: docs.organisationSecurity,
         values: ALL,
       },
     ],

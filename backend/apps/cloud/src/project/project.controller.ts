@@ -53,9 +53,14 @@ import { getIdempotencyRequest } from '../common/idempotency'
 import { IdempotentCreateService } from './idempotent-create.service'
 import { parseBrandKeywords } from './gsc.service'
 import { Auth, Public } from '../auth/decorators'
+import {
+  assertOrganisationTwoFactorAccess,
+  OrganisationTwoFactorRequiredException,
+} from '../organisation/organisation-access'
 import { isValidDate } from '../analytics/analytics.service'
 import {
   ProjectService,
+  PRIVATE_PROJECT_FIELDS,
   processProjectUser,
   deleteProjectRedis,
   LEGAL_PID_CHARACTERS,
@@ -1151,7 +1156,7 @@ export class ProjectController {
     @CurrentUserId() userId: string,
     @Headers() headers,
     @Ip() requestIp: string,
-  ): Promise<Project> {
+  ): Promise<ReturnType<typeof processProjectUser>> {
     this.logger.log({ userId, pid, shareDTO }, 'POST /project/:pid/share')
 
     const ip = getIPFromHeaders(headers) || requestIp || ''
@@ -1458,15 +1463,15 @@ export class ProjectController {
       throw new BadRequestException('Invalid token.')
     }
 
-    const project = await this.projectService.findOne({
-      where: { id: actionToken.newValue },
-      relations: ['admin'],
-    })
+    const project = await this.projectService.getFullProject(
+      actionToken.newValue,
+    )
 
     if (!project) {
       throw new NotFoundException('Project not found.')
     }
 
+    assertOrganisationTwoFactorAccess(project.organisation, actionToken.user.id)
     await this.projectService.confirmTransferProject(
       actionToken.newValue,
       actionToken.user.id,
@@ -1479,6 +1484,7 @@ export class ProjectController {
   @Auth()
   async cancelTransferProject(
     @Query() queries: CancelTransferProjectQueriesDto,
+    @CurrentUserId() userId: string,
   ) {
     this.logger.log({ queries }, 'DELETE /project/transfer')
 
@@ -1493,14 +1499,16 @@ export class ProjectController {
       throw new BadRequestException('Invalid token.')
     }
 
-    const project = await this.projectService.findOne({
-      where: { id: actionToken.newValue },
-    })
+    const project = await this.projectService.getFullProject(
+      actionToken.newValue,
+    )
 
     if (!project) {
       throw new NotFoundException('Project not found.')
     }
 
+    assertOrganisationTwoFactorAccess(project.organisation, userId)
+    assertOrganisationTwoFactorAccess(project.organisation, actionToken.user.id)
     await this.projectService.cancelTransferProject(actionToken.id, project.id)
   }
 
@@ -2013,11 +2021,17 @@ export class ProjectController {
         trimmed.length > 0 ? JSON.stringify(trimmed) : null
     }
 
-    await this.projectService.update({ id }, _omit(project, ['share', 'admin']))
+    await this.projectService.update(
+      { id },
+      _omit(project, ['share', 'admin', 'organisation']),
+    )
 
     await deleteProjectRedis(id)
 
-    const result = _omit(project, ['admin', 'passwordHash', 'share']) as any
+    const result = _omit(
+      processProjectUser(project, ['organisation.members']),
+      ['admin', 'share'],
+    ) as any
     result.brandKeywords = parseBrandKeywords(result.brandKeywords)
 
     return result
@@ -2085,27 +2099,19 @@ export class ProjectController {
       throw new NotFoundException('Project was not found in the database')
     }
 
-    let allowedToViewNoPassword = false
-
     try {
-      this.projectService.allowedToView(project, userId)
-      allowedToViewNoPassword = true
-    } catch {
-      allowedToViewNoPassword = false
-    }
-
-    if (
-      !allowedToViewNoPassword &&
-      project.isPasswordProtected &&
-      _isEmpty(headers['x-password'])
-    ) {
-      return {
-        isPasswordProtected: true,
-        id: project.id,
+      this.projectService.allowedToView(project, userId, headers['x-password'])
+    } catch (error) {
+      if (
+        error instanceof ForbiddenException &&
+        !(error instanceof OrganisationTwoFactorRequiredException) &&
+        project.isPasswordProtected &&
+        !headers['x-password']
+      ) {
+        return { isPasswordProtected: true, id: project.id }
       }
+      throw error
     }
-
-    this.projectService.allowedToView(project, userId, headers['x-password'])
 
     const [analyticsPIDs, errorPIDs, captchaPIDs, sessionReplayPIDs] =
       await Promise.all([
@@ -2152,13 +2158,8 @@ export class ProjectController {
     return {
       ..._omit(project, [
         'admin',
-        'passwordHash',
+        ...PRIVATE_PROJECT_FIELDS,
         'organisation',
-        'gscAccessTokenEnc',
-        'gscRefreshTokenEnc',
-        'gscTokenExpiry',
-        'gscScope',
-        'gscAccountEmail',
         !isManagerRole && !isViewerRole && 'share',
         !isManagerRole && 'captchaSecretKey',
       ]),

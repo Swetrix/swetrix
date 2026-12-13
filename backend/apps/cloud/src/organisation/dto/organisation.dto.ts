@@ -1,4 +1,11 @@
-import { IsEmail, IsEnum, IsString, Length } from 'class-validator'
+import {
+  IsBoolean,
+  IsEmail,
+  IsEnum,
+  IsString,
+  Length,
+  ValidateIf,
+} from 'class-validator'
 import { OrganisationRole } from '../entity/organisation-member.entity'
 
 export class CreateOrganisationDTO {
@@ -21,7 +28,12 @@ export class UpdateMemberRoleDTO {
 }
 
 export class UpdateOrganisationDTO {
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @Length(1, 50)
-  name: string
+  name?: string
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  requireTwoFactorAuthentication?: boolean
 }

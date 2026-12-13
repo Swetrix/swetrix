@@ -187,7 +187,7 @@ export class GSCService {
   }
 
   async generateConnectURL(uid: string, pid: string): Promise<{ url: string }> {
-    const project = await this.projectService.getRedisProject(pid)
+    const project = await this.projectService.getProjectForAccess(pid, uid)
     this.projectService.allowedToManage(project, uid)
 
     const oauth2Client = this.getOAuthClient()
@@ -236,7 +236,7 @@ export class GSCService {
 
     const { pid } = payload
 
-    const project = await this.projectService.getRedisProject(pid)
+    const project = await this.projectService.getProjectForAccess(pid, uid)
 
     this.projectService.allowedToManage(project, uid)
 

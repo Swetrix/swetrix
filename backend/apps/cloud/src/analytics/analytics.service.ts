@@ -843,12 +843,12 @@ export class AnalyticsService {
     uid: string | null,
     password?: string,
   ): Promise<void> {
-    const project = await this.projectService.getRedisProject(pid)
+    const project = await this.projectService.getProjectForAccess(pid, uid)
     this.projectService.allowedToView(project, uid, password)
   }
 
   async checkManageAccess(pid: string, uid: string | null): Promise<void> {
-    const project = await this.projectService.getRedisProject(pid)
+    const project = await this.projectService.getProjectForAccess(pid, uid)
     this.projectService.allowedToManage(project, uid)
   }
 
