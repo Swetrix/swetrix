@@ -1005,7 +1005,18 @@
     "new": "Nouvelle organisation",
     "name": "Nom de l'organisation",
     "nameHint": "Affiché aux membres. Vous pourrez le modifier plus tard.",
+    "addedOn": "Ajouté",
+    "twoFactor": "2FA",
+    "twoFactorEnabled": "Activée",
+    "twoFactorOff": "Non activée",
     "settings": {
+      "requireTwoFactor": "Exiger l'authentification à deux facteurs",
+      "requireTwoFactorHint": "Les membres doivent activer la 2FA pour ouvrir les statistiques et les paramètres des projets de cette organisation. Ils peuvent toujours voir les projets verrouillés sur leur tableau de bord.",
+      "enableTwoFactorFirst": "Activez la 2FA sur votre compte pour modifier ce paramètre",
+      "recentTwoFactorChanges": "Modifications récentes de la politique 2FA",
+      "twoFactorRequiredBy": "{{actor}} a rendu la 2FA obligatoire",
+      "twoFactorOptionalBy": "{{actor}} a rendu la 2FA facultative",
+      "deletedAccount": "Un compte supprimé",
       "tabs": {
         "general": "Général",
         "generalDesc": "Mettez à jour le nom de l'organisation et les paramètres de base.",
@@ -1061,6 +1072,10 @@
   },
   "dashboard": {
     "security": "Sécurité",
+    "twoFactorRequired": "Authentification à deux facteurs requise",
+    "twoFactorOrganisations": "Activez l'authentification à deux facteurs sur votre compte pour accéder aux projets appartenant à {{organisations}}.",
+    "twoFactorProjectHint": "{{organisation}} exige l'authentification à deux facteurs pour ouvrir ce projet.",
+    "twoFactorProjectSetup": "Activez l'authentification à deux facteurs pour ouvrir {{project}}",
     "gridView": "Vue en grille",
     "listView": "Affichage en liste",
     "sortAlphaAsc": "A à Z",
@@ -2390,6 +2405,7 @@
       "deleteShort": "Supprimer définitivement le projet, les paramètres et toutes les données.",
       "organisation": "Organisation",
       "organisationHint": "Associez ce projet à une organisation pour donner à ses membres un accès en lecture. Les administrateurs de l'organisation peuvent gérer les paramètres du projet, tandis que les propriétaires du projet restent responsables de la facturation.",
+      "organisationUnavailable": "L'organisation sélectionnée n'est plus disponible. Choisissez une autre option pour continuer.",
       "shields": "Boucliers",
       "blockedTraffic": "Trafic bloqué",
       "blockedTrafficHint": "Aperçu des requêtes de bots que nous avons filtrées avant qu'elles n'atteignent votre tableau de bord.",
@@ -3378,6 +3394,7 @@
         "alerts": "Alertes et notifications",
         "openSource": "Open source",
         "twoFactor": "Authentification à deux facteurs",
+        "enforceTwoFactor": "Imposer la 2FA à toute l'organisation",
         "gdprCompliant": "Conforme au RGPD et à la confidentialité",
         "apiRateLimits": "Limites de requêtes API",
         "dedicatedAccountManager": "Gestionnaire de compte dédié"
@@ -3403,7 +3420,8 @@
         "revenue": "Attribuez des revenus aux visiteurs et aux campagnes via Stripe, Paddle ou l'API — avec l'AOV, le MRR et les remboursements directement dans votre tableau de bord d'analyse.",
         "alerts": "Soyez averti dès qu'une métrique franchit un seuil — par e-mail, Telegram, Discord, Slack, webhook ou notification push sur navigateur.",
         "openSource": "Swetrix est entièrement open-source et auto-hébergeable — auditez le code ou exécutez-le sur votre propre infrastructure.",
-        "twoFactor": "Protégez votre compte avec l'authentification à deux facteurs basée sur TOTP."
+        "twoFactor": "Protégez votre compte avec l'authentification à deux facteurs basée sur TOTP.",
+        "enforceTwoFactor": "Exiger que les membres activent l'authentification à deux facteurs avant d'accéder aux projets de l'organisation."
       }
     },
     "adv": "Essayez Swetrix sur votre site Web pendant 14 jours - totalement gratuitement. Un moyen de paiement est requis, mais vous pouvez annuler à tout moment avant la fin de l'essai.",
