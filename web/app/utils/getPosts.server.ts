@@ -221,7 +221,10 @@ export async function getPost(
   const hasCtaTimeToSwitch = post.body.includes(ctaTimeToSwitchPlaceholder)
   const hasCtaDitchGoogle = post.body.includes(ctaDitchGooglePlaceholder)
 
-  let html = marked(post.body, { renderer }) as string
+  let html = marked(post.body, {
+    renderer,
+    breaks: post.attributes?.standalone,
+  }) as string
 
   html = ensureHeaderIds(html)
   html = replaceEmojiWithIcons(html)

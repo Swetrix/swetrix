@@ -550,7 +550,9 @@ const UserSettings = () => {
     repeat: '',
     timeFormat: user?.timeFormat || TimeFormat['12-hour'],
   }))
+  const canChangeEmail = !loaderData?.oidcOnlyAuth
   const [showEmailFields, setShowEmailFields] = useState(false)
+  const [emailPassword, setEmailPassword] = useState('')
   const [emailBeenSubmitted, setEmailBeenSubmitted] = useState(false)
   const [passwordBeenSubmitted, setPasswordBeenSubmitted] = useState(false)
   const [timezone, setTimezone] = useState(
@@ -999,6 +1001,8 @@ const UserSettings = () => {
           passwordChangedRef.current = false
           logout()
         }
+      } else if (intent === 'change-email') {
+        toast.success(t('profileSettings.emailChanged'))
       } else if (intent === 'toggle-live-visitors' && updatedUser) {
         pendingToggles.current.delete('live-visitors')
         mergeUser(updatedUser)
@@ -1320,7 +1324,7 @@ const UserSettings = () => {
     profileUpdateToast.current = toastKey
     const formData = new FormData()
     formData.set('intent', 'update-profile')
-    formData.set('email', form.email || user?.email || '')
+    if (!isSelfhosted) formData.set('email', form.email || user?.email || '')
     if (includePassword && hasPasswordUpdateInput && form.currentPassword)
       formData.set('currentPassword', form.currentPassword)
     if (includePassword && form.password)
@@ -1364,6 +1368,11 @@ const UserSettings = () => {
       e.stopPropagation()
     }
 
+    if (isSelfhosted && activeTab === TAB_MAPPING.ACCOUNT && showEmailFields) {
+      handleEmailSubmit()
+      return
+    }
+
     if (form.email) setEmailBeenSubmitted(true)
     if (hasPasswordUpdateInput) setPasswordBeenSubmitted(true)
 
@@ -1389,6 +1398,21 @@ const UserSettings = () => {
     setEmailBeenSubmitted(true)
 
     if (!form.email || errors.email) return
+
+    if (isSelfhosted) {
+      if (!emailPassword) return
+      fetcher.submit(
+        {
+          intent: 'change-email',
+          email: form.email,
+          currentPassword: emailPassword,
+        },
+        { method: 'post' },
+      )
+      setEmailPassword('')
+      setEmailBeenSubmitted(false)
+      return
+    }
 
     submitProfileUpdate(
       undefined,
@@ -1491,6 +1515,7 @@ const UserSettings = () => {
   }
 
   const toggleShowEmailFields = () => {
+    setEmailPassword('')
     setForm((prev) => ({
       ...prev,
       email: '',
@@ -1556,8 +1581,16 @@ const UserSettings = () => {
                 />
 
                 <SettingsSection
-                  title={t('profileSettings.changeEmail')}
-                  description={t('profileSettings.changeEmailDesc')}
+                  title={
+                    canChangeEmail
+                      ? t('profileSettings.changeEmail')
+                      : undefined
+                  }
+                  description={
+                    canChangeEmail
+                      ? t('profileSettings.changeEmailDesc')
+                      : undefined
+                  }
                 >
                   <div className='max-w-md'>
                     <div className='mb-4'>
@@ -1568,23 +1601,25 @@ const UserSettings = () => {
                         {user?.email}
                       </Text>
                     </div>
-                    <Text
-                      size='sm'
-                      weight='medium'
-                      colour='primary'
-                      className='mb-2 flex cursor-pointer items-center'
-                      onClick={toggleShowEmailFields}
-                    >
-                      {showEmailFields
-                        ? t('common.cancel')
-                        : t('profileSettings.changeEmailBtn')}
-                      <CaretDownIcon
-                        className={cx('ml-2 size-3 transition-transform', {
-                          'rotate-180': showEmailFields,
-                        })}
-                      />
-                    </Text>
-                    {showEmailFields ? (
+                    {canChangeEmail ? (
+                      <Text
+                        size='sm'
+                        weight='medium'
+                        colour='primary'
+                        className='mb-2 flex cursor-pointer items-center'
+                        onClick={toggleShowEmailFields}
+                      >
+                        {showEmailFields
+                          ? t('common.cancel')
+                          : t('profileSettings.changeEmailBtn')}
+                        <CaretDownIcon
+                          className={cx('ml-2 size-3 transition-transform', {
+                            'rotate-180': showEmailFields,
+                          })}
+                        />
+                      </Text>
+                    ) : null}
+                    {canChangeEmail && showEmailFields ? (
                       <div className='mt-4 space-y-4'>
                         <Input
                           name='email'
@@ -1596,11 +1631,37 @@ const UserSettings = () => {
                           onChange={handleInput}
                           error={emailBeenSubmitted ? errors.email : null}
                         />
+                        {isSelfhosted ? (
+                          <Input
+                            name='emailPassword'
+                            type='password'
+                            autoComplete='current-password'
+                            label={t('profileSettings.currentPassword')}
+                            value={emailPassword}
+                            onChange={(event) =>
+                              setEmailPassword(event.target.value)
+                            }
+                            error={
+                              emailBeenSubmitted && !emailPassword
+                                ? t('profileSettings.currentPasswordRequired')
+                                : null
+                            }
+                          />
+                        ) : null}
                         <FeedbackButton
                           size='lg'
                           onClick={handleEmailSubmit}
-                          loading={isProfileUpdateSubmitting}
-                          succeeded={profileUpdateSucceeded}
+                          loading={
+                            isSelfhosted
+                              ? submittedIntent === 'change-email'
+                              : isProfileUpdateSubmitting
+                          }
+                          succeeded={
+                            isSelfhosted
+                              ? fetcher.data?.intent === 'change-email' &&
+                                fetcher.data.success
+                              : profileUpdateSucceeded
+                          }
                         >
                           {t('profileSettings.update')}
                         </FeedbackButton>

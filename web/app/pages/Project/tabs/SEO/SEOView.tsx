@@ -53,9 +53,9 @@ import {
 } from '~/pages/Project/View/v2/BreakdownPanel'
 import { mapBreakdownRows } from '~/pages/Project/View/v2/adapters'
 import { RefetchIndicator } from '~/pages/Project/View/v2/loading'
+import { noRegionPeriods } from '~/pages/Project/View/utils/timeseriesChart'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import {
-  noRegionPeriods,
   panelIconMapping,
   getDeviceRowMapper,
 } from '~/pages/Project/View/ViewProject.helpers'
@@ -690,7 +690,7 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
             as='p'
             size='sm'
             colour='secondary'
-            className='mx-auto mt-2 max-w-md'
+            className='mx-auto mt-2 max-w-md whitespace-pre-line'
           >
             <Trans
               t={t}

@@ -1025,7 +1025,7 @@ When revenue tracking is enabled and transactions are attributed to the session,
 
 ### GET /v1/log/funnel
 
-Returns a funnel analysis for a specific set of pages or a saved funnel.
+Returns a funnel analysis for a list of pages and custom events or a saved funnel. Scoped keys need `funnels:read`, `analytics:read`, and `events:read`.
 
 ```bash
 curl 'https://api.swetrix.com/v1/log/funnel?pid=YOUR_PROJECT_ID&pages=["/","/pricing","/signup"]&period=7d'\
@@ -1363,6 +1363,16 @@ curl 'https://api.swetrix.com/v1/log/captcha?pid=YOUR_PROJECT_ID&period=7d'\
 #### Parameters
 
 The parameters are the same as for the [`/log` endpoint](#get-v1log).
+
+### GET /v1/log/bots
+
+Returns the [Bots dashboard](/analytics-dashboard/bots) report for a project. Supply `pid` and `timeBucket` with a preset `period` or a `from` and `to` pair. Calendar dates use the supplied `timezone`.
+
+```http
+GET /v1/log/bots?pid=DEMODEMODEMO&period=7d&timeBucket=day&timezone=UTC&scope=ai&provider=OpenAI
+```
+
+`scope` accepts `all` (default), `ai`, or `blocked`. Combine exact `provider`, `purpose`, `page`, and `country` values from the report to narrow the results. For `page`, use the path shown in the pages ranking, such as `/pricing`. For `country`, use the two-character code from the countries ranking, such as `GB`. The response includes totals, bucketed activity, and up to 20 entries per ranking for providers, bot names, purposes, countries, pages, and block reasons. In AI scope without a purpose filter, `referrals` also gives the distinct sessions referred by each recognised AI service. Country and page filters apply to the referred pageview in each counted session.
 
 ### GET /v1/log/keywords
 

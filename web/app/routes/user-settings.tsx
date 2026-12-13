@@ -7,7 +7,7 @@ import type {
 import { data } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
-import { serverFetch } from '~/api/api.server'
+import { getOidcOnlyAuth, serverFetch } from '~/api/api.server'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
 import { Metainfo } from '~/lib/models/Metainfo'
 import { UsageInfo } from '~/lib/models/Usageinfo'
@@ -53,6 +53,7 @@ export const sitemap: SitemapFunction = () => ({
 })
 
 export interface UserSettingsLoaderData {
+  oidcOnlyAuth?: boolean
   metainfo: Metainfo | null
   usageInfo: UsageInfo | null
 }
@@ -63,6 +64,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (isSelfhosted) {
     return data<UserSettingsLoaderData>({
       metainfo: null,
+      oidcOnlyAuth: await getOidcOnlyAuth(request),
       usageInfo: null,
     })
   }
@@ -235,6 +237,28 @@ export async function action({ request }: ActionFunctionArgs) {
   const intent = formData.get('intent')?.toString()
 
   switch (intent) {
+    case 'change-email': {
+      const result = await serverFetch(request, 'v1/auth/change-email', {
+        method: 'POST',
+        body: {
+          newEmail: formData.get('email')?.toString(),
+          password: formData.get('currentPassword')?.toString(),
+        },
+      })
+
+      if (result.error) {
+        const error = Array.isArray(result.error)
+          ? result.error[0]
+          : result.error
+        return data<UserSettingsActionData>({ intent, error }, { status: 400 })
+      }
+
+      return data<UserSettingsActionData>(
+        { intent, success: true },
+        { headers: createHeadersWithCookies(result.cookies) },
+      )
+    }
+
     case 'update-profile': {
       const email = formData.get('email')?.toString() || ''
       const currentPassword = formData.get('currentPassword')?.toString() || ''

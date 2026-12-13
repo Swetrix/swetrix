@@ -216,6 +216,7 @@ const SettingsSidebar = <TabId extends string>({
         tabIds: [
           'annotations',
           'revenue',
+          'dataRetention',
           'sessionReplays',
           'import',
           'warehouse',

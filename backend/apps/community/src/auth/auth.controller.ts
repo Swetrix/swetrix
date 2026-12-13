@@ -25,6 +25,7 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger'
 import { I18nValidationExceptionFilter, I18n, I18nContext } from 'nestjs-i18n'
+import { isEmail, isUUID } from 'class-validator'
 import { randomUUID } from 'crypto'
 import { Response } from 'express'
 
@@ -197,46 +198,53 @@ export class AuthController {
     @CurrentUserId() userId: string,
     @I18n() i18n: I18nContext,
   ): Promise<void> {
+    if (OIDC_ONLY_AUTH) {
+      throw new ConflictException(i18n.t('auth.oidcOnlyMode'))
+    }
+
     const user = await this.userService.findOne({ id: userId })
 
     if (!user) {
       throw new UnauthorizedException()
     }
 
-    const isPasswordValid = await this.authService.getBasicUser(
-      user.email,
+    await checkRateLimit(user.id, 'change-email', 5, 3600)
+    const isPasswordValid = await this.authService.comparePassword(
       body.password,
+      user.password,
     )
 
     if (!isPasswordValid) {
       throw new ConflictException(i18n.t('auth.invalidPassword'))
     }
 
-    const userWithByEmail = await this.userService.findOne({
-      email: body.newEmail,
-    })
-
-    if (userWithByEmail) {
+    const newEmail = body.newEmail.toLowerCase()
+    if (await this.userService.findOne({ email: newEmail })) {
       throw new ConflictException(i18n.t('user.emailAlreadyUsed'))
+    }
+
+    const baseUrl = process.env.BASE_URL || process.env.CLIENT_URL
+    if (!baseUrl) {
+      throw new BadRequestException(
+        'Configure BASE_URL to change your email address',
+      )
     }
 
     const token = randomUUID()
     await redis.set(
-      `email_change:${token}`,
-      JSON.stringify({ id: user.id, newEmail: body.newEmail }),
+      `email_change:v2:${token}`,
+      JSON.stringify({ id: user.id, email: user.email, newEmail }),
       'EX',
       3600,
     )
 
-    const url = `${process.env.CLIENT_URL || ''}/change-email/${token}`
     await this.mailerService.sendEmail(
-      user.email,
+      newEmail,
       LetterTemplate.MailAddressChangeConfirmation,
-      {
-        url,
-      },
+      { url: `${baseUrl.replace(/\/$/, '')}/change-email/${token}` },
     )
   }
+
   @ApiOperation({ summary: 'Request a password reset' })
   @ApiOkResponse({
     description: 'Password reset requested',
@@ -295,23 +303,34 @@ export class AuthController {
     @Param() params: ConfirmChangeEmailDto,
     @I18n() i18n: I18nContext,
   ): Promise<void> {
-    const data = await redis.get(`email_change:${params.token}`)
-
-    if (!data) {
-      throw new ConflictException(i18n.t('auth.invalidChangeEmailToken'))
+    if (OIDC_ONLY_AUTH) {
+      throw new ConflictException(i18n.t('auth.oidcOnlyMode'))
     }
 
-    let payload: { id: string; newEmail: string }
+    const data = await redis.getdel(`email_change:v2:${params.token}`)
+    const invalidToken = new ConflictException(
+      i18n.t('auth.invalidChangeEmailToken'),
+    )
+
+    if (!data) throw invalidToken
+
+    let payload: { id: string; email: string; newEmail: string }
     try {
       payload = JSON.parse(data)
     } catch {
-      throw new ConflictException(i18n.t('auth.invalidChangeEmailToken'))
+      throw invalidToken
     }
 
-    await this.userService.update(payload.id, { email: payload.newEmail })
-    await redis.del(`email_change:${params.token}`)
+    if (!isUUID(payload?.id, '4') || !isEmail(payload.newEmail)) {
+      throw invalidToken
+    }
+
+    const user = await this.userService.findOne({ id: payload.id })
+    if (!user || user.email !== payload.email) throw invalidToken
+
+    await this.userService.changeEmail(user, payload.newEmail)
     await this.mailerService.sendEmail(
-      payload.newEmail,
+      user.email,
       LetterTemplate.MailAddressHadChanged,
     )
   }

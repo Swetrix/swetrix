@@ -4,11 +4,11 @@ import type {
   LoaderFunctionArgs,
   MetaFunction,
 } from 'react-router'
-import { redirect, useLoaderData } from 'react-router'
+import { useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
-import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
+import { getOgImageUrl } from '~/lib/constants'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
 import { getDescription, getPreviewImage, getTitle } from '~/utils/seo'
@@ -43,11 +43,7 @@ export interface ChangeEmailLoaderData {
 export async function loader({
   request,
   params,
-}: LoaderFunctionArgs): Promise<ChangeEmailLoaderData | Response> {
-  if (isSelfhosted) {
-    return redirect('/login', 302)
-  }
-
+}: LoaderFunctionArgs): Promise<ChangeEmailLoaderData> {
   const { id } = params
 
   if (!id) {

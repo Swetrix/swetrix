@@ -22,7 +22,7 @@ import {
   getFiltersServer,
   getDataDeletionPreviewServer,
   getLiveVisitorsServer,
-  getBotProtectionStatsServer,
+  getBotTrafficServer,
   getJourneysServer,
   getJourneySessionsServer,
   getGSCKeywordsServer,
@@ -45,8 +45,8 @@ import {
   type FeatureFlagsResponse,
   type Project,
   type LiveStats,
-  type BotProtectionStats,
-  type BotProtectionPeriod,
+  type BotTrafficReport,
+  type BotScope,
   type JourneysResponse,
   type JourneySessionsResponse,
   type GSCKeywordsResponse,
@@ -56,7 +56,10 @@ import {
   type DataDeletionPreview,
 } from '~/api/api.server'
 import type { V2Filter } from '~/api/v2/types'
-import { getProjectPasswordCookie } from '~/utils/session.server'
+import {
+  createHeadersWithCookies,
+  getProjectPasswordCookie,
+} from '~/utils/session.server'
 
 function formatDateForBackend(dateStr: string | undefined): string | undefined {
   if (!dateStr) return undefined
@@ -91,7 +94,7 @@ interface ProxyRequest {
     | 'getFilters'
     | 'getDataDeletionPreview'
     | 'getLiveVisitors'
-    | 'getBotProtectionStats'
+    | 'getBotTraffic'
     | 'getJourneys'
     | 'getJourneySessions'
     | 'getGSCKeywords'
@@ -109,6 +112,10 @@ interface ProxyRequest {
   filterType?: string
   params: {
     timeBucket?: string
+    scope?: BotScope
+    provider?: string
+    purpose?: string
+    country?: string
     period?: string
     from?: string
     to?: string
@@ -551,24 +558,36 @@ export async function action({ request }: ActionFunctionArgs) {
         })
       }
 
-      case 'getBotProtectionStats': {
-        const period = (params.period as BotProtectionPeriod) || '30d'
-        const validPeriods: BotProtectionPeriod[] = ['7d', '30d', '90d']
-        const safePeriod = validPeriods.includes(period) ? period : '30d'
-        const result = await getBotProtectionStatsServer(
+      case 'getBotTraffic': {
+        const result = await getBotTrafficServer(
           request,
           projectId,
-          safePeriod,
+          {
+            scope: params.scope || 'all',
+            provider: params.provider,
+            purpose: params.purpose,
+            page: params.page,
+            country: params.country,
+            period: params.period,
+            from: analyticsParams.from,
+            to: analyticsParams.to,
+            timezone: analyticsParams.timezone,
+            timeBucket: analyticsParams.timeBucket,
+          },
           password || undefined,
         )
-        return data<ProxyResponse<BotProtectionStats>>({
-          data: result.data,
-          error: result.error
-            ? Array.isArray(result.error)
+        return data<ProxyResponse<BotTrafficReport>>(
+          {
+            data: result.data,
+            error: Array.isArray(result.error)
               ? result.error.join(', ')
-              : result.error
-            : null,
-        })
+              : result.error,
+          },
+          {
+            status: result.status,
+            headers: createHeadersWithCookies(result.cookies),
+          },
+        )
       }
 
       case 'getJourneys': {

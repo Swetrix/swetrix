@@ -606,6 +606,8 @@ Paginated sessions for one profile.
 
 ### GET /v2/projects/:pid/funnel
 
+Scoped keys need `funnels:read`, `analytics:read`, and `events:read`.
+
 Funnel analysis. Provide `funnelId` (a saved funnel) **or** `steps` (a JSON array of pages / event names). Returns `data: { "steps": [...], "totalPageviews", "timeToConvert" }` where each step includes events, drop-off and per-step `breakdowns` (countries, devices, browsers, sources, campaigns, pages, profileTypes).
 
 ```bash

@@ -267,6 +267,7 @@ export interface Project {
   isCaptchaDataExists: boolean
   isReplayDataExists: boolean
   featureAccess?: ProjectFeatureAccess
+  analyticsRetentionDays?: number
   sessionReplayRetentionDays?: number
   botsProtectionLevel: 'off' | 'basic' | 'strict'
   role?: Role

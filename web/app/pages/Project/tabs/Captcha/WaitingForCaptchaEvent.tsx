@@ -25,7 +25,12 @@ const WaitingForCaptchaEvent = () => {
           <Text as='h3' size='xl' weight='medium' className='tracking-tight'>
             {t('project.waitingCaptcha.title')}
           </Text>
-          <Text as='p' size='sm' colour='secondary' className='mt-1'>
+          <Text
+            as='p'
+            size='sm'
+            colour='secondary'
+            className='mt-1 whitespace-pre-line'
+          >
             <Trans
               t={t}
               i18nKey='project.waitingCaptcha.desc'

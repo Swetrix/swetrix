@@ -1,7 +1,12 @@
 // This script initialises the Swetrix selfhosted edition database and tables if they're absent
 const { queriesRunner, dbName } = require('./setup')
 const { initialiseDatabase } = require('./initialise_database')
-const { createReceiptTable } = require('./selfhosted_2026_11_04_admin_idempotency')
+const {
+  createReceiptTable,
+} = require('./selfhosted_2026_11_04_admin_idempotency')
+const {
+  addAnalyticsRetention,
+} = require('./selfhosted_2026_12_13_analytics_retention')
 
 const CLICKHOUSE_INIT_QUERIES = [
   createReceiptTable(dbName),
@@ -82,6 +87,8 @@ const CLICKHOUSE_INIT_QUERIES = [
   ENGINE = MergeTree()
   PARTITION BY toYYYYMM(created)
   ORDER BY (created);`,
+
+  addAnalyticsRetention(dbName),
 
   `CREATE TABLE IF NOT EXISTS ${dbName}.pinned_project
   (

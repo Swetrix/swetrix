@@ -6,6 +6,7 @@ import dayjs, { Dayjs } from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 import { Repository } from 'typeorm'
 import { SessionReplayS3Service } from '../analytics/session-replay-s3.service'
+import { classifyBotUserAgent } from '../analytics/utils/bot-classification'
 import { eventTransformer } from '../analytics/utils/transformers'
 import { redis } from '../common/constants'
 import { clickhouse } from '../common/integrations/clickhouse'
@@ -38,11 +39,46 @@ const DEMO_PROJECT_ID = 'DEMODEMODEMO'
 
 const LOCK_KEY = 'demo-data:lock'
 const LAST_GENERATED_AT_KEY = 'demo-data:last-generated-at'
+const LAST_BOT_TRAFFIC_AT_KEY = 'demo-data:last-bot-traffic-at'
 const LOCK_TTL_SECONDS = 20 * 60
 const LOCK_RENEW_INTERVAL_MS = Math.floor((LOCK_TTL_SECONDS * 1000) / 3)
 const BACKFILL_DAYS = 90
 const BASE_SESSIONS_PER_HOUR = 16
 const DEMO_HOST = 'swetrix.com'
+
+const DEMO_BOT_AGENTS = [
+  'Googlebot',
+  'Googlebot',
+  'bingbot',
+  'AhrefsBot',
+  'Applebot',
+  'GPTBot',
+  'OAI-SearchBot',
+  'ChatGPT-User',
+  'ChatGPT-User',
+  'ClaudeBot',
+  'Claude-SearchBot',
+  'Claude-User',
+  'PerplexityBot',
+  'Amazonbot',
+  'Amzn-SearchBot',
+]
+const DEMO_BOT_PAGES = [
+  '/',
+  '/pricing',
+  '/docs',
+  '/open-source',
+  '/blog/cookieless-tracking',
+  '/blog/privacy-friendly-analytics',
+  '/alternatives/google-analytics',
+]
+const DEMO_BLOCK_REASONS = [
+  'suspicious_headers',
+  'datacenter_ip',
+  'probe_path',
+  'headless_browser',
+  'referrer_spam',
+] as const
 
 const DEMO_PAGE_TITLES: Record<string, string> = {
   '/': 'Privacy-friendly web analytics | Swetrix',
@@ -1079,6 +1115,7 @@ export class DemoDataService implements OnModuleInit {
       }
 
       await redis.set(LAST_GENERATED_AT_KEY, to.toISOString())
+      await this.generateBotTraffic(to)
 
       this.logger.log(
         `Generated ${rows.sessions.length} demo sessions from ${from.toISOString()} to ${to.toISOString()} via ${source}`,
@@ -1420,6 +1457,131 @@ export class DemoDataService implements OnModuleInit {
       to: now,
       initial: !hasMarker,
     }
+  }
+
+  private async generateBotTraffic(to: Dayjs) {
+    const marker = Number(await redis.get(LAST_BOT_TRAFFIC_AT_KEY)) || 0
+    const from = Math.max(to.subtract(BACKFILL_DAYS, 'day').unix(), marker + 1)
+    if (from > to.unix()) return
+
+    const existing = await clickhouse.query({
+      query: `
+        SELECT toUnixTimestamp(created) AS timestamp FROM events
+        WHERE pid = {pid:FixedString(12)} AND type = 'pageview' AND botReason != ''
+          AND created BETWEEN {from:UInt32} AND {to:UInt32}
+        UNION ALL
+        SELECT toUnixTimestamp(created) AS timestamp FROM bot_blocks
+        WHERE pid = {pid:FixedString(12)} AND endpoint = 'pageview'
+          AND created BETWEEN {from:UInt32} AND {to:UInt32}`,
+      query_params: { pid: DEMO_PROJECT_ID, from, to: to.unix() },
+      format: 'JSONEachRow',
+    })
+    const seen = new Set(
+      (await existing.json<{ timestamp: number }>()).map(
+        (row) => row.timestamp,
+      ),
+    )
+    const { events, sessions, blocks } = this.generateBotRows(
+      from,
+      to.unix(),
+      seen,
+    )
+    await this.insertBatches('sessions', sessions)
+    await this.insertBatches('events', events)
+    await this.insertBatches('bot_blocks', blocks)
+    await redis.set(LAST_BOT_TRAFFIC_AT_KEY, to.unix())
+  }
+
+  private generateBotRows(from: number, to: number, seen: Set<number>) {
+    const events: Record<string, unknown>[] = []
+    const sessions: Record<string, unknown>[] = []
+    const blocks: Record<string, unknown>[] = []
+    const agents = DEMO_BOT_AGENTS.map((name) =>
+      classifyBotUserAgent(`${name}/1.0`),
+    )
+    const countries = [
+      'US',
+      'US',
+      'US',
+      'GB',
+      'DE',
+      'IE',
+      'FR',
+      'NL',
+      'CA',
+      'SG',
+    ]
+    const slotSeconds = 300
+
+    for (
+      let slot = from - (from % slotSeconds);
+      slot <= to;
+      slot += slotSeconds
+    ) {
+      const random = createRandom(`demo-bots:${slot}`)
+      const timestamp = slot + intBetween(0, slotSeconds - 1, random)
+      if (
+        timestamp < from ||
+        timestamp > to ||
+        seen.has(timestamp) ||
+        random() < 0.45
+      ) {
+        continue
+      }
+
+      const agent =
+        random() < 0.85
+          ? agents[intBetween(0, agents.length - 1, random)]
+          : null
+      const reason = agent
+        ? 'user_agent'
+        : DEMO_BLOCK_REASONS[
+            intBetween(0, DEMO_BLOCK_REASONS.length - 1, random)
+          ]
+      const pg =
+        reason === 'probe_path'
+          ? '/server-status'
+          : DEMO_BOT_PAGES[intBetween(0, DEMO_BOT_PAGES.length - 1, random)]
+      const created = this.format(dayjs.unix(timestamp))
+      const cc = countries[intBetween(0, countries.length - 1, random)]
+      if (!agent || random() < 0.5) {
+        blocks.push({
+          pid: DEMO_PROJECT_ID,
+          created,
+          pg,
+          cc,
+          reason,
+          endpoint: 'pageview',
+          ...agent,
+          botPurpose:
+            agent?.botPurpose ??
+            (reason === 'headless_browser' ? 'automation' : 'other'),
+        })
+      } else {
+        const psid = this.sessionId(`demo-bot:${slot}`)
+        const profileId = this.profileId(
+          `demo-bot:${agent.botName}:${cc}`,
+          false,
+        )
+        const session = { pid: DEMO_PROJECT_ID, sid: psid, psid, profileId }
+        sessions.push({ ...session, firstSeen: created, lastSeen: created })
+        events.push({
+          ...eventTransformer({
+            type: 'pageview',
+            ...session,
+            host: DEMO_HOST,
+            pg,
+            cc,
+            bot: { ...agent, botReason: 'user_agent' },
+            title: DEMO_PAGE_TITLES[pg],
+            br: agent.botName,
+          }),
+          created,
+        })
+      }
+    }
+
+    return { events, sessions, blocks }
   }
 
   private async generateRows(

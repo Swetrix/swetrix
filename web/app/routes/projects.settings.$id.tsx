@@ -15,6 +15,7 @@ import { Project, DataImport, ProxyDomain } from '~/lib/models/Project'
 import { Subscriber } from '~/lib/models/Subscriber'
 import ProjectSettings from '~/pages/Project/Settings'
 import { getDescription, getPreviewImage, getTitle } from '~/utils/seo'
+import { isValidAnalyticsRetentionDays } from '~/utils/validator'
 import {
   redirectIfNotAuthenticated,
   createHeadersWithCookies,
@@ -98,6 +99,7 @@ export interface ProjectSettingsActionData {
     sessionReplayRetentionDays?: string
   }
   project?: Project
+  share?: Project['share']
   subscriber?: Subscriber
   subscribers?: Subscriber[]
   subscribersCount?: number
@@ -227,6 +229,9 @@ export async function action({ request, params }: ActionFunctionArgs) {
       const websiteUrl = formData.get('websiteUrl')?.toString()
       const brandKeywords = formData.get('brandKeywords')?.toString()
       const captchaDifficulty = formData.get('captchaDifficulty')?.toString()
+      const analyticsRetentionDays = formData
+        .get('analyticsRetentionDays')
+        ?.toString()
       const sessionReplayRetentionDays = formData
         .get('sessionReplayRetentionDays')
         ?.toString()
@@ -243,6 +248,17 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (name && name.length > 50) {
         fieldErrors.name = 'Project name must be 50 characters or less'
+      }
+
+      if (
+        analyticsRetentionDays !== undefined &&
+        analyticsRetentionDays !== '0' &&
+        !isValidAnalyticsRetentionDays(analyticsRetentionDays)
+      ) {
+        return data<ProjectSettingsActionData>(
+          { intent, error: 'Choose a valid analytics retention period' },
+          { status: 400 },
+        )
       }
 
       if (sessionReplayRetentionDays !== undefined) {
@@ -299,6 +315,8 @@ export async function action({ request, params }: ActionFunctionArgs) {
         updateData.captchaDifficulty = Number(captchaDifficulty)
       if (captchaDifficultyMode !== undefined)
         updateData.captchaDifficultyMode = captchaDifficultyMode
+      if (analyticsRetentionDays !== undefined)
+        updateData.analyticsRetentionDays = Number(analyticsRetentionDays)
       if (sessionReplayRetentionDays !== undefined)
         updateData.sessionReplayRetentionDays = Number(
           sessionReplayRetentionDays,
@@ -590,7 +608,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
         )
       }
 
-      const result = await serverFetch<Project>(
+      const result = await serverFetch<Pick<Project, 'id' | 'share'>>(
         request,
         `project/${id}/share`,
         {
@@ -607,7 +625,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
       }
 
       return data<ProjectSettingsActionData>(
-        { intent, success: true, project: result.data as Project },
+        { intent, success: true, share: result.data?.share },
         { headers: createHeadersWithCookies(result.cookies) },
       )
     }
@@ -1221,5 +1239,5 @@ export default function Index() {
   if ('twoFactorRequiredBy' in result && result.twoFactorRequiredBy) {
     return <TwoFactorRequiredPage organisation={result.twoFactorRequiredBy} />
   }
-  return <ProjectSettings />
+  return <ProjectSettings key={id} />
 }

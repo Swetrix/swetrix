@@ -145,7 +145,6 @@ const ALLOWED_KEYS = [
 
 const CLICKHOUSE_PROJECT_UPDATABLE_KEYS = [
   ...ALLOWED_KEYS,
-  'adminId',
   'gscPropertyUri',
   'gscAccessTokenEnc',
   'gscRefreshTokenEnc',
@@ -399,7 +398,7 @@ const getProjectsClickhouse = async (
 
 const updateProjectClickhouse = async (
   project: any,
-  options: { ignoreAllowedKeys?: boolean } = {},
+  options: { ignoreAllowedKeys?: boolean; ownerId?: string } = {},
 ) => {
   const updatableKeys = options.ignoreAllowedKeys
     ? CLICKHOUSE_PROJECT_UPDATABLE_KEYS
@@ -413,6 +412,10 @@ const updateProjectClickhouse = async (
     },
     {},
   )
+
+  if (options.ownerId) {
+    filtered['analyticsRetentionDays'] = project.analyticsRetentionDays
+  }
 
   const columns = _keys(filtered)
   if (_isEmpty(columns)) {
@@ -437,7 +440,10 @@ const updateProjectClickhouse = async (
     let type = 'String'
     if (INT8_COLUMNS.includes(col)) {
       type = 'Int8'
-    } else if (col === 'sessionReplayRetentionDays') {
+    } else if (
+      col === 'sessionReplayRetentionDays' ||
+      col === 'analyticsRetentionDays'
+    ) {
       type = 'UInt16'
     } else if (UINT8_COLUMNS.includes(col)) {
       type = 'UInt8'
@@ -449,11 +455,16 @@ const updateProjectClickhouse = async (
     return `${col}={${col}:${type}}`
   }).join(', ')
 
-  const query = `ALTER TABLE project UPDATE ${assignments} WHERE id={id:FixedString(12)}`
+  let query = `ALTER TABLE project UPDATE ${assignments} WHERE id={id:FixedString(12)}`
+  if (options.ownerId) {
+    query += ' AND adminId={ownerId:String}'
+    params.ownerId = options.ownerId
+  }
 
   await clickhouse.command({
     query,
     query_params: params,
+    clickhouse_settings: options.ownerId ? { mutations_sync: '2' } : undefined,
   })
 }
 
@@ -716,6 +727,7 @@ const updateProjectShareClickhouse = async (
 
   await clickhouse.command({
     query: `ALTER TABLE project_share UPDATE ${assignments}, updated={updated:String} WHERE id={id:FixedString(36)}`,
+    clickhouse_settings: { mutations_sync: '2' },
     query_params: {
       ...params,
       id,
@@ -724,10 +736,11 @@ const updateProjectShareClickhouse = async (
   })
 }
 
-const deleteProjectShareClickhouse = async (id: string) => {
+const deleteProjectShareClickhouse = async (id: string, projectId: string) => {
   await clickhouse.command({
-    query: `ALTER TABLE project_share DELETE WHERE id={id:FixedString(36)}`,
-    query_params: { id },
+    query: `ALTER TABLE project_share DELETE WHERE id={id:FixedString(36)} AND projectId={projectId:FixedString(12)}`,
+    query_params: { id, projectId },
+    clickhouse_settings: { mutations_sync: '2' },
   })
 }
 

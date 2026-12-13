@@ -83,7 +83,7 @@ async function checkStartup() {
     assert.ok(app.get(SessionReplayExportProcessor).worker)
     assert.ok(app.get(DataImportProcessor).worker)
     const cronJobs = app.get(SchedulerRegistry).getCronJobs()
-    assert.equal(cronJobs.size, process.env.IS_PRIMARY_NODE === 'true' ? 2 : 0)
+    assert.equal(cronJobs.size, process.env.IS_PRIMARY_NODE === 'true' ? 3 : 0)
     assert.ok(app.get(I18nService).getSupportedLanguages().includes('en'))
   } finally {
     await app.close()

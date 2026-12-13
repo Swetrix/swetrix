@@ -29,6 +29,7 @@ interface DashboardHeaderProps {
   showLiveVisitors?: boolean
   showRefreshButton?: boolean
   showSearchButton?: boolean
+  showCompare?: boolean
   showPeriodSelector?: boolean
   hideTimeBucket?: boolean
   timeBucketSelectorItems?: TBPeriodPairsProps[]
@@ -54,6 +55,7 @@ const DashboardHeader = ({
   showRefreshButton = true,
   showSearchButton = true,
   showPeriodSelector = true,
+  showCompare = true,
   hideTimeBucket = false,
   timeBucketSelectorItems: customTimeBucketSelectorItems,
   backLink,
@@ -203,7 +205,13 @@ const DashboardHeader = ({
                 timeBucket: hideTimeBucket ? 'hidden' : '',
               }}
               activePeriod={activePeriod}
-              items={timeBucketSelectorItems}
+              items={
+                showCompare
+                  ? timeBucketSelectorItems
+                  : timeBucketSelectorItems.filter(
+                      (item) => item.period !== PERIOD_PAIRS_COMPARE.COMPARE,
+                    )
+              }
               title={activePeriod?.label}
               onSelect={(pair) => {
                 if (dataLoading) {
@@ -258,7 +266,7 @@ const DashboardHeader = ({
             />
           </div>
         ) : null}
-        {isActiveCompare ? (
+        {showCompare && isActiveCompare ? (
           <>
             <div className='text-md mx-2 font-medium whitespace-pre-line text-gray-600 dark:text-gray-200'>
               vs

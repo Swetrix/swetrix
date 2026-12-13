@@ -15,6 +15,7 @@ import {
   BadRequestException,
   HttpCode,
   NotFoundException,
+  ForbiddenException,
   Headers,
   UnauthorizedException,
   Patch,
@@ -74,6 +75,7 @@ import { AppLoggerService } from '../logger/logger.service'
 import { isValidPID, CAPTCHA_SECRET_KEY_LENGTH } from '../common/constants'
 import { clickhouse } from '../common/integrations/clickhouse'
 import {
+  getProjectClickhouse,
   getProjectsClickhouse,
   createProjectClickhouse,
   updateProjectClickhouse,
@@ -91,7 +93,6 @@ import {
   getFunnelClickhouse,
   generateRandomId,
   findProjectShareClickhouse,
-  findProjectSharesByProjectClickhouse,
   findProjectSharesByUserClickhouse,
   findProjectShareByUserAndProjectClickhouse,
   createProjectShareClickhouse,
@@ -437,14 +438,16 @@ export class ProjectController {
     @Body() body: TransferProjectBodyDto,
     @CurrentUserId() userId: string,
   ) {
-    // On Swetrix Cloud we send an email to verify transfer, and then transfer when user clicks on the email link
-    // Here we'll just transfer the project for now
     this.logger.log({ body }, 'POST /project/transfer')
 
     const project = await this.projectService.getOwnProject(
       body.projectId,
       userId,
     )
+
+    if (!project) {
+      throw new NotFoundException('Project not found.')
+    }
 
     const newAdmin = await this.userService.findOne({
       email: body.email,
@@ -495,16 +498,16 @@ export class ProjectController {
 
     this.projectService.allowedToManage(project, userId)
 
-    if (inviter.email === body.email) {
-      throw new BadRequestException('You cannot share with yourself')
-    }
-
     const invitee = await this.userService.findOne({ email: body.email })
 
     if (!invitee) {
       throw new BadRequestException(
         `User with email ${body.email} is not registered on Swetrix`,
       )
+    }
+
+    if (invitee.id === userId) {
+      throw new BadRequestException('You cannot share with yourself')
     }
 
     const existing = await findProjectShareByUserAndProjectClickhouse(
@@ -539,9 +542,7 @@ export class ProjectController {
     })
     await deleteProjectRedis(pid)
 
-    return {
-      ...project,
-    }
+    return { id: pid, share: await this.projectService.getProjectShares(pid) }
   }
 
   @ApiBearerAuth()
@@ -650,11 +651,13 @@ export class ProjectController {
       throw new NotFoundException('Project was not found in the database')
     }
 
-    this.projectService.allowedToManage(project, userId)
-
     try {
       await clickhouse.command({
         query: `ALTER TABLE events DELETE WHERE pid={pid:FixedString(12)} AND type IN ('pageview', 'custom_event')`,
+        query_params: { pid: id },
+      })
+      await clickhouse.command({
+        query: 'ALTER TABLE bot_blocks DELETE WHERE pid={pid:FixedString(12)}',
         query_params: { pid: id },
       })
       return 'Project reset successfully'
@@ -766,19 +769,13 @@ export class ProjectController {
 
     const formatted = this.projectService.formatFunnelToClickhouse(funnel)
 
-    const response = {
-      ...funnel,
-      pid: funnelDTO.pid,
-      project: _omit(this.projectService.formatFromClickhouse(project), [
-        'passwordHash',
-      ]),
-    }
-    return createIdempotently(
+    const response = await createIdempotently(
       request,
       { table: 'funnel', projectId: funnelDTO.pid },
-      response,
+      { ...funnel, pid: funnelDTO.pid },
       () => createFunnelClickhouse(formatted, Boolean(request)),
     )
+    return { ...response, project: { id: funnelDTO.pid } }
   }
 
   @Patch('/funnel')
@@ -1122,18 +1119,16 @@ export class ProjectController {
       throw new NotFoundException('Project was not found in the database')
     }
 
-    this.projectService.allowedToManage(project, userId)
-
-    await this.analyticsService.deleteData(id, '[]', null, null, [
-      'session_replay',
-    ])
-
-    await deleteProjectClickhouse(id)
-
     try {
-      await deleteProjectSharesByProjectClickhouse(id)
+      await this.analyticsService.deleteData(id, '[]', null, null, [
+        'session_replay',
+      ])
       await clickhouse.command({
-        query: `ALTER TABLE events DELETE WHERE pid={pid:FixedString(12)} AND type IN ('pageview', 'custom_event', 'error', 'performance', 'captcha')`,
+        query: `ALTER TABLE events DELETE WHERE pid={pid:FixedString(12)} AND type IN ('pageview', 'custom_event', 'outbound', 'error', 'performance', 'captcha')`,
+        query_params: { pid: id },
+      })
+      await clickhouse.command({
+        query: 'ALTER TABLE bot_blocks DELETE WHERE pid={pid:FixedString(12)}',
         query_params: { pid: id },
       })
       await clickhouse.command({
@@ -1148,11 +1143,11 @@ export class ProjectController {
         query: `ALTER TABLE profile_traits DELETE WHERE pid={pid:FixedString(12)}`,
         query_params: { pid: id },
       })
-      await deleteProjectRedis(id)
+      await deleteProjectSharesByProjectClickhouse(id)
+      await deleteProjectClickhouse(id)
       return 'Project deleted successfully'
-    } catch (e) {
-      this.logger.error(e)
-      return 'Error while deleting your project'
+    } finally {
+      await deleteProjectRedis(id)
     }
   }
 
@@ -1165,11 +1160,19 @@ export class ProjectController {
     @Param('id') id: string,
     @Body() projectDTO: UpdateProjectDto,
     @CurrentUserId() userId: string,
+    @Req() request: { user: { apiKeyAccess?: ApiKeyPrincipal } },
   ): Promise<any> {
     this.logger.log({ projectDTO, userId, id }, 'PUT /project/:id')
     this.projectService.validateProject(projectDTO)
 
-    const project = await this.projectService.getFullProject(id)
+    const updateRetention = projectDTO.analyticsRetentionDays !== undefined
+    if (updateRetention && request.user.apiKeyAccess) {
+      throw new ForbiddenException('API keys cannot change analytics retention')
+    }
+
+    const project = updateRetention
+      ? await this.projectService.getOwnProject(id, userId)
+      : await this.projectService.getFullProject(id)
 
     if (_isEmpty(project)) {
       throw new NotFoundException('Project was not found in the database')
@@ -1297,11 +1300,30 @@ export class ProjectController {
       project.brandKeywords = projectDTO.brandKeywords
     }
 
+    if (updateRetention) {
+      project.analyticsRetentionDays = projectDTO.analyticsRetentionDays
+    }
+
     await updateProjectClickhouse(
-      this.projectService.formatToClickhouse(project),
+      updateRetention && Object.keys(projectDTO).length === 1
+        ? { id, analyticsRetentionDays: project.analyticsRetentionDays }
+        : this.projectService.formatToClickhouse(project),
+      { ownerId: updateRetention ? userId : undefined },
     )
 
     await deleteProjectRedis(id)
+
+    if (updateRetention) {
+      const saved = await getProjectClickhouse(id)
+      if (
+        saved.adminId !== userId ||
+        saved.analyticsRetentionDays !== projectDTO.analyticsRetentionDays
+      ) {
+        throw new ConflictException(
+          'Project ownership or retention has changed',
+        )
+      }
+    }
 
     return _omit(project, ['passwordHash'])
   }
@@ -1367,38 +1389,14 @@ export class ProjectController {
     ])
 
     const funnels = await getFunnelsClickhouse(id)
-    const rawShares = await findProjectSharesByProjectClickhouse(id)
-
-    const share = (rawShares || []).map((row: any) => ({
-      id: row.id,
-      role: row.role,
-      confirmed: Boolean(row.confirmed),
-      created: row.created,
-      updated: row.updated,
-      user: {
-        id: row.userId,
-        email: row.email,
-      },
-    }))
-
     const isOwner = userId && project.adminId === userId
-    const userShare = (rawShares || []).find(
-      (row: any) => row.userId === userId,
-    )
-    const role = isOwner
-      ? 'owner'
-      : userShare
-        ? userShare.role
-        : userId
-          ? 'viewer'
-          : 'viewer'
-    const isAccessConfirmed = isOwner
-      ? true
-      : userShare
-        ? Boolean(userShare.confirmed)
-        : true
+    const userShare =
+      userId && project.share.find((entry) => entry.user.id === userId)
+    const role = isOwner ? 'owner' : (userShare?.role ?? 'viewer')
+    const isAccessConfirmed = isOwner || (userShare?.confirmed ?? true)
 
-    const isManagerRole = role === 'owner' || role === 'admin'
+    const isManagerRole =
+      isAccessConfirmed && (role === 'owner' || role === 'admin')
 
     return this.projectService.formatFromClickhouse({
       ..._omit(project, [
@@ -1406,7 +1404,6 @@ export class ProjectController {
         !isManagerRole && 'share',
         !isManagerRole && 'captchaSecretKey',
       ]),
-      share: isManagerRole ? share : undefined,
       funnels: this.projectService.formatFunnelsFromClickhouse(funnels),
       isDataExists,
       isErrorDataExists,
@@ -1585,12 +1582,6 @@ export class ProjectController {
       )
     }
 
-    const share = await findProjectShareClickhouse(shareId)
-
-    if (!share) {
-      return
-    }
-
     const project = await this.projectService.getFullProject(pid)
 
     if (_isEmpty(project)) {
@@ -1599,7 +1590,11 @@ export class ProjectController {
 
     this.projectService.allowedToManage(project, userId)
 
-    await deleteProjectShareClickhouse(shareId)
+    if (!project.share.some((share) => share.id === shareId)) {
+      throw new NotFoundException('Share not found on this project')
+    }
+
+    await deleteProjectShareClickhouse(shareId, pid)
     await deleteProjectRedis(pid)
   }
 

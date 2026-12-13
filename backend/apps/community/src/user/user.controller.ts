@@ -14,11 +14,8 @@ import {
 import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger'
 import _isEmpty from 'lodash/isEmpty'
 import _isString from 'lodash/isString'
-import _omit from 'lodash/omit'
 import _isNull from 'lodash/isNull'
 import _map from 'lodash/map'
-import _join from 'lodash/join'
-import { randomUUID } from 'crypto'
 
 import { OnboardingStep } from './entities/user.entity'
 import { UpdateUserProfileDTO } from './dto/update-user.dto'
@@ -27,7 +24,6 @@ import { CurrentUserId } from '../auth/decorators/current-user-id.decorator'
 import { AppLoggerService } from '../logger/logger.service'
 import { UserService } from './user.service'
 import {
-  checkRateLimit,
   deleteAllRefreshTokensClickhouse,
   deleteProjectsByUserIdClickhouse,
   deleteProjectSharesByUserIdClickhouse,
@@ -42,11 +38,7 @@ import {
 import { MailerService } from '../mailer/mailer.service'
 import { AuthService } from '../auth/auth.service'
 import { LetterTemplate } from '../mailer/letter'
-//
-import { Request } from 'express'
-import { Req } from '@nestjs/common'
-import { redis } from '../common/constants'
-import { ProjectService } from '../project/project.service'
+import { deleteProjectRedis, ProjectService } from '../project/project.service'
 import { clickhouse } from '../common/integrations/clickhouse'
 import { Auth } from '../auth/decorators'
 
@@ -176,17 +168,17 @@ export class UserController {
 
     const chResults = await getProjectsClickhouse(id)
     const projects = _map(chResults, this.projectService.formatFromClickhouse)
+    const pidArray = projects.map((el) => el.id)
 
     try {
-      if (!_isEmpty(projects)) {
-        const pidArray = projects.map((el) => el.id)
+      if (!_isEmpty(pidArray)) {
         const queries = [
           'ALTER TABLE events DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
+          'ALTER TABLE bot_blocks DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
           'ALTER TABLE error_statuses DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
           'ALTER TABLE profile_aliases DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
           'ALTER TABLE profile_traits DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
         ]
-        await deleteProjectsByUserIdClickhouse(id)
         const promises = _map(queries, async (query) =>
           clickhouse.command({
             query,
@@ -194,6 +186,7 @@ export class UserController {
           }),
         )
         await Promise.all(promises)
+        await deleteProjectsByUserIdClickhouse(id)
       }
       await deleteAllRefreshTokensClickhouse(id)
       await deleteProjectSharesByUserIdClickhouse(id)
@@ -201,6 +194,8 @@ export class UserController {
     } catch (reason) {
       this.logger.error(reason)
       throw new BadRequestException('accountDeleteError')
+    } finally {
+      await Promise.all(pidArray.map(deleteProjectRedis))
     }
 
     return 'accountDeleted'
@@ -229,7 +224,8 @@ export class UserController {
       )
     }
 
-    await deleteProjectShareClickhouse(actionId)
+    await deleteProjectShareClickhouse(actionId, share.projectId)
+    await deleteProjectRedis(share.projectId)
   }
 
   @ApiBearerAuth()
@@ -256,6 +252,7 @@ export class UserController {
     }
 
     await updateProjectShareClickhouse(actionId, { confirmed: 1 })
+    await deleteProjectRedis(share.projectId)
   }
 
   @ApiBearerAuth()
@@ -319,7 +316,6 @@ export class UserController {
   async updateCurrentUser(
     @Body() userDTO: UpdateUserProfileDTO,
     @CurrentUserId() id: string,
-    @Req() request: Request,
   ) {
     this.logger.log({ id }, 'PUT /user')
 
@@ -327,6 +323,12 @@ export class UserController {
 
     if (!originalUser) {
       throw new BadRequestException('User not found')
+    }
+
+    if (userDTO.email !== undefined && userDTO.email !== originalUser.email) {
+      throw new BadRequestException(
+        'Use /v1/auth/change-email to change your email address',
+      )
     }
 
     const newPassword = userDTO.password
@@ -365,32 +367,6 @@ export class UserController {
           this.authService.logoutAll(id),
           this.authService.invalidatePasswordResetTokens(id),
         ])
-      }
-
-      if (userDTO.email && userDTO.email !== originalUser.email) {
-        const userWithByEmail = await this.userService.findOne({
-          email: userDTO.email,
-        })
-
-        if (userWithByEmail) {
-          throw new BadRequestException('User with this email already exists')
-        }
-
-        await checkRateLimit(id, 'change-email', 5, 3600)
-
-        // TODO: Change this if we introduce CLIENT_URL in CE as .env variable
-        const urlBase = request.headers.origin || ''
-
-        const token = randomUUID()
-        const url = `${urlBase}/change-email/${token}`
-
-        await this.mailerService.sendEmail(
-          originalUser.email,
-          LetterTemplate.MailAddressChangeConfirmation,
-          { url },
-        )
-
-        await redis.set(`email_change:${token}`, userDTO.email, 'EX', 60 * 60)
       }
 
       await this.userService.update(id, {

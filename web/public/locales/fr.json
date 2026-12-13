@@ -75,6 +75,7 @@
   "common": {
     "status": "Statut",
     "connect": "Connecter",
+    "select": "Sélectionner",
     "disconnect": "Déconnecter",
     "docs": "Documentation",
     "bookACall": "Réserver un appel avec le fondateur",
@@ -1165,6 +1166,7 @@
     "add": "Ajouter une alerte",
     "delete": "Supprimer l'alerte",
     "noNameError": "Veuillez entrer un nom pour l'alerte.",
+    "noCustomEventError": "Veuillez saisir un nom d'événement personnalisé.",
     "queryValueError": "Veuillez entrer le seuil et la valeur de la requête doit être un nombre.",
     "noIntegration": "Vous n'avez pas encore configuré d'intégration. Créez-en une dans vos <url>paramètres du compte</url>.",
     "noNotificationChannel": "Vous n’avez pas configuré de canal de notification ; veuillez le configurer pour être notifié lorsqu’une de vos alertes est déclenchée.",
@@ -1696,6 +1698,91 @@
     "unknownError": "Erreur inconnue"
   },
   "project": {
+    "bots": {
+      "title": "Bots",
+      "openReport": "Voir le trafic des bots",
+      "activity": "Activité des bots",
+      "referrals": "Sessions référées par l'IA",
+      "referralsHint": "Sessions avec une page vue provenant d'un service d'IA reconnu. Une session peut apparaître sous chaque fournisseur qui l'a référée.",
+      "noReferrals": "Aucune session avec un référent d'IA reconnu dans cette sélection.",
+      "scopes": {
+        "all": "Tous les bots",
+        "ai": "Trafic IA",
+        "blocked": "Bloqués"
+      },
+      "metrics": {
+        "total": "Requêtes de bots",
+        "ai": "Requêtes IA",
+        "allowed": "Autorisées par Shields",
+        "blocked": "Bloquées par Shields"
+      },
+      "requests": "Requêtes",
+      "allowed": "Autorisé",
+      "blocked": "Bloqué",
+      "panels": {
+        "providers": "Fournisseurs",
+        "bots": "Bots",
+        "purposes": "Objectif",
+        "reasons": "Raisons du blocage",
+        "pages": "Pages demandées",
+        "countries": "Pays"
+      },
+      "dimensions": {
+        "providers": "Opérateur",
+        "bots": "Nom du bot",
+        "purposes": "Objectif",
+        "reasons": "Raison",
+        "pages": "Chemin de la page",
+        "countries": "Pays"
+      },
+      "purposes": {
+        "ai_answer": "Réponses IA",
+        "ai_search": "Indexation de recherche IA",
+        "ai_training": "Entraînement IA",
+        "ai_other": "Autre activité IA",
+        "search_index": "Indexation de recherche",
+        "crawler": "Exploration web",
+        "fetcher": "Récupération",
+        "automation": "Automatisation",
+        "other": "Autre"
+      },
+      "filterBy": "Filtrer par {{value}}",
+      "clearFilter": "Supprimer le filtre {{value}}",
+      "coverageTitle": "Que compte Swetrix ?",
+      "docs": "Guide d'analyse des bots",
+      "coverage": "Il s'agit des requêtes envoyées à Swetrix. Le tracker navigateur détecte les bots qui exécutent du JavaScript. Pour inclure les robots d'indexation qui ne récupèrent que du HTML, signalez les pages vues depuis votre serveur en utilisant l'agent utilisateur d'origine. Le fournisseur et l'objectif sont déduits de l'identité du bot signalée.",
+      "retention": "Les requêtes autorisées comptabilisent les pages vues enregistrées, les événements personnalisés, les clics sortants et les erreurs. Shields comptabilise également les blocages sur les requêtes auxiliaires telles que les signaux de présence et les envois de replays. Les enregistrements bloqués sont conservés pendant 90 jours. Les enregistrements plus anciens n'incluent que l'heure, le pays et la raison.",
+      "emptyState": {
+        "all": {
+          "title": "Aucun trafic de bots sur cette période",
+          "description": "Lorsque Swetrix détecte un bot, vous verrez qui l'opère et quelles pages il a demandées."
+        },
+        "ai": {
+          "title": "Aucune requête IA sur cette période",
+          "description": "De nombreux robots d'indexation IA ne récupèrent que du HTML. Vous pouvez suivre leurs visites en envoyant les pages vues depuis votre serveur avec l'agent utilisateur d'origine du robot."
+        },
+        "blocked": {
+          "title": "Aucune requête bloquée par Shields",
+          "description": "Lorsque Shields filtre une requête, sa raison de détection apparaît ici. Vous pouvez explorer le trafic autorisé dans Tous les bots."
+        },
+        "filtered": {
+          "title": "Aucune requête de bot correspondante",
+          "description": "Effacez les filtres de bots pour voir l'activité par fournisseur et par objectif pour cette période."
+        },
+        "clearFilters": "Effacer les filtres de bots",
+        "showAll": "Voir tous les bots",
+        "changeDates": "Modifier la plage de dates",
+        "guide": "Guide de suivi des crawlers"
+      },
+      "emptyPanels": {
+        "providers": "Aucun fournisseur n'a été identifié pour ces requêtes.",
+        "bots": "Aucun nom de bot n'a été identifié pour ces requêtes.",
+        "purposes": "Aucun objectif n'a été enregistré pour ces requêtes.",
+        "reasons": "Aucune raison de blocage n'a été enregistrée.",
+        "pages": "Aucun chemin de page n'a été enregistré pour ces requêtes.",
+        "countries": "Aucun pays n'a été enregistré pour ces requêtes."
+      }
+    },
     "seo": {
       "title": "SEO",
       "desc": "Performances de recherche pour {{url}}",
@@ -2342,6 +2429,8 @@
         "channelsDesc": "Canaux au niveau du projet pour l'envoi d'alertes.",
         "revenue": "Revenus",
         "revenueDesc": "Suivez les revenus et attribuez les ventes aux campagnes.",
+        "dataRetention": "Rétention des données",
+        "dataRetentionDesc": "Choisissez la durée de conservation des données analytiques pour ce projet.",
         "sessionReplays": "Replays de session",
         "sessionReplaysDesc": "Configurez la rétention des replays et les paramètres de replay du projet.",
         "import": "Importer des données",
@@ -2384,6 +2473,21 @@
           "description": "Transmettez les identifiants de visiteur et de session à votre prestataire de paiement afin d’attribuer les revenus aux canaux marketing.",
           "paddleExample": "Intégration de Paddle Checkout :"
         }
+      },
+      "dataRetention": {
+        "enabled": "Supprimer automatiquement les anciennes données analytiques",
+        "hint": "Chaque jour à 04:00 UTC, Swetrix commence à supprimer les événements et les données de profil des visiteurs datant d'avant cette période.",
+        "period": "Période de rétention (jours)",
+        "invalid": "Saisissez un nombre entier compris entre 1 et 3 650.",
+        "warning": "Cela inclut les données existantes et importées. Les données supprimées ne peuvent pas être récupérées.",
+        "disableHint": "Enregistrez pour arrêter les futurs nettoyages. Les données déjà supprimées ne peuvent pas être récupérées.",
+        "exclusions": "Les enregistrements de session ont leur propre période de rétention. Les historiques de paiement et les exports externes ne sont pas affectés.",
+        "learnMore": "Voir ce qui est supprimé",
+        "save": "Enregistrer les modifications",
+        "confirmTitle_one": "Supprimer les données analytiques datant de plus d'un jour ?",
+        "confirmTitle_many": "Supprimer les données analytiques datant de plus de {{count}} jours ?",
+        "confirmTitle_other": "Supprimer les données analytiques datant de plus de {{count}} jours ?",
+        "confirmMessage": "Si le nettoyage était exécuté maintenant, il supprimerait définitivement les données enregistrées avant {{cutoff}} UTC. La date limite avance chaque jour. Cette action est irréversible."
       },
       "sessionReplays": {
         "retentionTitle": "Rétention des replays",
@@ -3709,7 +3813,8 @@
     "gaAlternative": "Alternative à Google Analytics sans cookies",
     "agencies": "Analyses axées sur la confidentialité pour les agences",
     "projectWithPassword": "Analyse du site web – mot de passe requis",
-    "subscribe": "Commencez votre essai gratuit"
+    "subscribe": "Commencez votre essai gratuit",
+    "unsubscribe": "Se désabonner des rapports par e-mail"
   },
   "description": {
     "default": "Swetrix est une alternative à Google Analytics, respectueuse de la vie privée et sans cookies, avec des analyses en temps réel, sans échantillonnage, et un suivi intégré des performances et des erreurs.",
@@ -3902,7 +4007,7 @@
       },
       "funnels": {
         "name": "Tunnels",
-        "description": "Lire les analyses de tunnels ou gérer les tunnels sauvegardés."
+        "description": "Lire ou gérer les entonnoirs enregistrés. Les rapports d'entonnoirs nécessitent également un accès en lecture aux données analytiques et aux événements."
       },
       "annotations": {
         "name": "Annotations",

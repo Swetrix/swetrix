@@ -103,21 +103,21 @@ export class NotificationChannelService {
 
   /** All channel ids manageable by the caller across user/orgs/projects. */
   async getVisibleChannels(userId: string): Promise<NotificationChannel[]> {
-    const [userOwned, ownedProjectChannels, orgChannels] = await Promise.all([
+    const [userOwned, projectChannels, orgChannels] = await Promise.all([
       this.findChannels({ user: { id: userId } }),
-      this.getProjectChannelsForUserOwnedProjects(userId),
+      this.getChannelsForManagedProjects(userId),
       this.getOrgChannelsForManagedOrganisations(userId),
     ])
 
     const map = new Map<string, NotificationChannel>()
-    for (const c of [...userOwned, ...ownedProjectChannels, ...orgChannels]) {
+    for (const c of [...userOwned, ...projectChannels, ...orgChannels]) {
       map.set(c.id, c)
     }
     return Array.from(map.values())
   }
 
-  private async getProjectChannelsForUserOwnedProjects(userId: string) {
-    const pids = await this.projectService.getProjectIdsViewableByUser(userId)
+  private async getChannelsForManagedProjects(userId: string) {
+    const pids = await this.projectService.getProjectIdsManageableByUser(userId)
     if (pids.length === 0) return []
     return this.findChannels({ project: { id: In(pids) } })
   }

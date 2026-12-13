@@ -4,6 +4,7 @@ import _keys from 'lodash/keys'
 import _values from 'lodash/values'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
+import type { BotObservation } from '../bot-detection.service'
 
 dayjs.extend(utc)
 
@@ -24,6 +25,7 @@ const processMetaKV = (
 }
 
 interface CommonOptions {
+  bot?: BotObservation
   pid: string
   psid?: string | null
   sid?: string | null
@@ -115,6 +117,7 @@ type EventTransformerOptions =
   | CaptchaOptions
 
 const buildCommon = (opts: CommonOptions) => ({
+  ...opts.bot,
   pid: opts.pid,
   psid: opts.psid ?? null,
   sid: opts.sid ?? null,
@@ -197,6 +200,7 @@ export const eventTransformer = (opts: EventTransformerOptions) => {
   if (opts.type === 'performance') {
     return {
       type: 'performance' as const,
+      ...opts.bot,
       pid: opts.pid,
       psid: opts.psid ?? null,
       sid: opts.sid ?? null,

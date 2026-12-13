@@ -1,8 +1,17 @@
-import { IsBoolean, IsOptional, IsInt, Min, Max, IsIn } from 'class-validator'
+import {
+  IsBoolean,
+  IsOptional,
+  IsInt,
+  Min,
+  Max,
+  IsIn,
+  ValidateIf,
+} from 'class-validator'
 import { IntersectionType, PartialType } from '@nestjs/mapped-types'
 import { ApiProperty } from '@nestjs/swagger'
 import { ProjectDTO } from './project.dto'
 import { ProjectPasswordDto } from './project-password.dto'
+import { MAX_ANALYTICS_RETENTION_DAYS } from '../entity/project.entity'
 
 export class UpdateProjectDto extends IntersectionType(
   PartialType(ProjectDTO),
@@ -67,4 +76,18 @@ export class UpdateProjectDto extends IntersectionType(
   @IsIn([30, 90, 365, 1825])
   @IsOptional()
   sessionReplayRetentionDays?: number
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Analytics retention in days. Set to 0 to disable automatic deletion. Requires the project owner’s session.',
+    minimum: 0,
+    maximum: MAX_ANALYTICS_RETENTION_DAYS,
+    default: 0,
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_ANALYTICS_RETENTION_DAYS)
+  analyticsRetentionDays?: number
 }

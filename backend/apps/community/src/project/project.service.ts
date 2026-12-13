@@ -38,7 +38,6 @@ import {
   createProjectShareClickhouse,
   findProjectSharesByProjectClickhouse,
   getProjectClickhouse,
-  updateProjectClickhouse,
 } from '../common/utils'
 import { MAX_PROJECT_PASSWORD_LENGTH, UpdateProjectDto } from './dto'
 import { Funnel } from './entity/funnel.entity'
@@ -140,21 +139,22 @@ export class ProjectService {
       return null
     }
 
+    return { ...project, share: await this.getProjectShares(pid) }
+  }
+
+  async getProjectShares(pid: string) {
     const shares = await findProjectSharesByProjectClickhouse(pid)
-    const share = (shares || []).map((row: any) => ({
+    return shares.map((row) => ({
       id: row.id,
-      role: row.role,
+      role: row.role as Role,
       confirmed: Boolean(row.confirmed),
+      created: row.created,
+      updated: row.updated,
       user: {
         id: row.userId,
         email: row.email,
       },
     }))
-
-    return {
-      ...project,
-      share,
-    }
   }
 
   async getOwnProject(projectId: string, userId: string) {
@@ -164,7 +164,9 @@ export class ProjectService {
       return project
     }
 
-    this.allowedToManage(project, userId)
+    if (!userId || project.adminId !== userId) {
+      throw new ForbiddenException('Only the project owner can do this')
+    }
 
     return project
   }
@@ -174,23 +176,28 @@ export class ProjectService {
     userId: string,
     oldAdminId: string,
   ) {
-    await updateProjectClickhouse(
-      {
-        id: projectId,
-        adminId: userId,
-      },
-      { ignoreAllowedKeys: true },
-    )
-
-    await createProjectShareClickhouse({
-      id: randomUUID(),
-      userId: oldAdminId,
-      projectId: projectId,
-      confirmed: 1,
-      role: Role.admin,
+    await clickhouse.command({
+      query: `ALTER TABLE project UPDATE adminId = {userId:String}
+        WHERE id = {projectId:FixedString(12)} AND adminId = {oldAdminId:String}`,
+      query_params: { projectId, userId, oldAdminId },
+      clickhouse_settings: { mutations_sync: '2' },
     })
 
-    await deleteProjectRedis(projectId)
+    try {
+      const updated = await getProjectClickhouse(projectId)
+      if (updated.adminId !== userId) {
+        throw new ConflictException('Project ownership has changed')
+      }
+      await createProjectShareClickhouse({
+        id: randomUUID(),
+        userId: oldAdminId,
+        projectId,
+        confirmed: 1,
+        role: Role.admin,
+      })
+    } finally {
+      await deleteProjectRedis(projectId)
+    }
   }
 
   allowedToManage(
@@ -343,6 +350,7 @@ export class ProjectService {
   ): Promise<void> {
     const queries = [
       "ALTER TABLE events DELETE WHERE pid = {pid:FixedString(12)} AND type IN ('pageview', 'custom_event', 'performance', 'error', 'captcha', 'outbound') AND created BETWEEN {from:String} AND {to:String}",
+      'ALTER TABLE bot_blocks DELETE WHERE pid = {pid:FixedString(12)} AND created BETWEEN {from:String} AND {to:String}',
       'ALTER TABLE error_statuses DELETE WHERE pid = {pid:FixedString(12)} AND created BETWEEN {from:String} AND {to:String}',
     ]
 
