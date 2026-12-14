@@ -226,6 +226,7 @@ it('keeps project secrets out of public views while a share is pending', async (
   } as any)
   query.mockResolvedValue({ json: async () => ({ data: [] }) } as any)
   const result = await controller.getOne(pid, 'admin', {})
+  expect(result).toHaveProperty('isProjectMember', false)
   expect(result).not.toHaveProperty('captchaSecretKey')
   expect(result).not.toHaveProperty('share')
 })

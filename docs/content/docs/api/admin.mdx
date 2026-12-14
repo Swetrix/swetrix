@@ -423,6 +423,45 @@ curl -i -X DELETE https://api.swetrix.com/v1/project/annotation/ANNOTATION_ID/Wv
   -H "X-Api-Key: ${SWETRIX_API_KEY}"
 ```
 
+### Project dashboards
+
+Manage [custom dashboards](/analytics-dashboard/dashboards) for a project. The endpoints return widget configurations. Use the [Statistics API](/statistics-api-v2) to fetch the underlying data. Scoped keys need access to the project and the permission shown below.
+
+| Method | Path                                       | Scope            | Result                              |
+| ------ | ------------------------------------------ | ---------------- | ----------------------------------- |
+| GET    | `/v1/project/:pid/dashboards`              | `projects:read`  | All dashboards for the project      |
+| POST   | `/v1/project/:pid/dashboards`              | `projects:write` | Created dashboard with its new `id` |
+| PATCH  | `/v1/project/:pid/dashboards/:dashboardId` | `projects:write` | Updated dashboard                   |
+| DELETE | `/v1/project/:pid/dashboards/:dashboardId` | `projects:write` | `204 No Content`                    |
+
+For both POST and PATCH, send a `name` of 1–100 characters and the complete `widgets` array. PATCH replaces the array, so include every widget you want to keep.
+
+Each dashboard accepts up to 20 widgets with distinct UUIDs and non-overlapping positions on a 12-column grid. Coordinates `x` and `y` start at zero. The highest starting row is 200. Width `w` ranges from 3 to 12 columns and height `h` from 2 to 10 rows. Each widget needs a `title` of 1–100 characters, a `metric` and a compatible `chart` (`stat`, `line`, `area`, `bar`, `list`, `donut`, `table` or `text`).
+
+This request creates a dashboard showing signup events per visitor as a percentage.
+
+```bash title="Request"
+curl 'https://api.swetrix.com/v1/project/WvZCYTrOPzSK/dashboards' \
+  -H "X-Api-Key: ${SWETRIX_API_KEY}" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "Acquisition",
+    "widgets": [
+      {
+        "id": "ca8ad9ba-2551-40b7-b6c2-91f8d9fe73ee",
+        "title": "Signups per visitor",
+        "x": 0, "y": 0, "w": 3, "h": 2,
+        "chart": "stat",
+        "metric": "ratio",
+        "numerator": "event_count",
+        "event": "signup",
+        "denominator": "visitors",
+        "percent": true
+      }
+    ]
+  }'
+```
+
 ### GET /v1/project/:pid/views
 
 List all [Segments](/analytics-dashboard/segments) (project views) for a project. For password-protected projects, pass the dashboard password via the `X-Password` header.

@@ -178,6 +178,7 @@ export class UserController {
           'ALTER TABLE error_statuses DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
           'ALTER TABLE profile_aliases DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
           'ALTER TABLE profile_traits DELETE WHERE pid IN ({pids:Array(FixedString(12))})',
+          'ALTER TABLE project_dashboard DELETE WHERE projectId IN ({pids:Array(FixedString(12))})',
         ]
         const promises = _map(queries, async (query) =>
           clickhouse.command({

@@ -800,24 +800,26 @@ export class ProjectService {
     )
   }
 
+  isProjectMember(project: Project, uid: string | null): boolean {
+    if (!uid) return false
+    assertOrganisationTwoFactorAccess(project.organisation, uid)
+    return Boolean(
+      uid === project.admin?.id ||
+      project.share?.some(
+        (share) => share.user?.id === uid && share.confirmed === true,
+      ) ||
+      project.organisation?.members?.some(
+        (member) => member.user?.id === uid && member.confirmed === true,
+      ),
+    )
+  }
+
   allowedToView(
     project: Project,
     uid: string | null,
     password?: string | null,
   ): void {
-    assertOrganisationTwoFactorAccess(project.organisation, uid)
-    if (
-      project.public ||
-      uid === project.admin?.id ||
-      _findIndex(
-        project.share,
-        ({ user, confirmed }) => user?.id === uid && confirmed === true,
-      ) !== -1 ||
-      _findIndex(
-        project.organisation?.members,
-        (member) => member.user?.id === uid && member.confirmed === true,
-      ) !== -1
-    ) {
+    if (this.isProjectMember(project, uid) || project.public) {
       return null
     }
 

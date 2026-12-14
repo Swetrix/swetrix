@@ -33,6 +33,7 @@ function expectProjectCleanup() {
       'error_statuses',
       'profile_aliases',
       'profile_traits',
+      'project_dashboard',
     ]),
   )
 }

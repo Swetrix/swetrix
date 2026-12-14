@@ -2126,6 +2126,7 @@ export class ProjectController {
         !isManagerRole && 'captchaSecretKey',
       ]),
       brandKeywords: parseBrandKeywords(project.brandKeywords),
+      isProjectMember: this.projectService.isProjectMember(project, userId),
       isAccessConfirmed,
       isLocked: !!project.admin?.dashboardBlockReason,
       featureAccess: this.projectService.getProjectFeatureAccess(project),

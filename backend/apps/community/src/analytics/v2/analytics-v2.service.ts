@@ -676,10 +676,7 @@ export class AnalyticsV2Service {
           ...filters.filtersParams,
         },
       },
-      timeframe.safeTimezone,
       timeframe.period ?? undefined,
-      dto.from,
-      dto.to,
     )
 
     return envelope(

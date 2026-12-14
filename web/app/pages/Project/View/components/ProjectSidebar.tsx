@@ -63,6 +63,7 @@ const ICON_COLORS: Record<string, string> = {
   ai: 'text-violet-500',
   // Web Analytics
   traffic: 'text-blue-500',
+  dashboards: 'text-indigo-500',
   performance: 'text-amber-500',
   seo: 'text-green-500',
   journeys: 'text-cyan-500',
@@ -422,6 +423,7 @@ const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
     const webAnalyticsTabs = tabs.filter((tab) =>
       [
         PROJECT_TABS.traffic,
+        PROJECT_TABS.dashboards,
         PROJECT_TABS.seo,
         PROJECT_TABS.performance,
         PROJECT_TABS.journeys,

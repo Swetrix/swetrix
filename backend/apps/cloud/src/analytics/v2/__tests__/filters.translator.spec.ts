@@ -1,4 +1,5 @@
 import { UnprocessableEntityException } from '@nestjs/common'
+import { AnalyticsService, DataType } from '../../analytics.service'
 
 import {
   normalizeFiltersToV1Json,
@@ -122,6 +123,16 @@ describe('toV1FiltersJson', () => {
     const v1 = JSON.parse(toV1FiltersJson(filters, 'errors'))
 
     expect(v1[0].column).toBe('name')
+    const service = Object.create(
+      AnalyticsService.prototype,
+    ) as AnalyticsService
+    const [query, params] = service.getFiltersQuery(
+      JSON.stringify(v1),
+      DataType.ERRORS,
+      true,
+    )
+    expect(query).toContain('error_name =')
+    expect(Object.values(params)).toContain('TypeError')
   })
 
   it('rejects unknown dimensions strictly, drops them in lenient mode', () => {

@@ -1143,6 +1143,12 @@ export class ProjectController {
         query: `ALTER TABLE profile_traits DELETE WHERE pid={pid:FixedString(12)}`,
         query_params: { pid: id },
       })
+      await clickhouse.command({
+        query:
+          'ALTER TABLE project_dashboard DELETE WHERE projectId={pid:FixedString(12)}',
+        query_params: { pid: id },
+        clickhouse_settings: { mutations_sync: '2' },
+      })
       await deleteProjectSharesByProjectClickhouse(id)
       await deleteProjectClickhouse(id)
       return 'Project deleted successfully'
@@ -1411,6 +1417,7 @@ export class ProjectController {
       isReplayDataExists,
       role,
       isLocked: false,
+      isProjectMember: this.projectService.isProjectMember(project, userId),
       isAccessConfirmed,
     })
   }

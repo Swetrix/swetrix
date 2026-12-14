@@ -1712,6 +1712,103 @@
     "unknownError": "Unknown error"
   },
   "project": {
+    "dashboards": {
+      "title": "Dashboards",
+      "getStarted": "Create your first dashboard",
+      "intro": "Start with a template or build your own. Add charts, numbers and notes, then arrange them for your project team.",
+      "none": "No dashboards yet",
+      "viewerIntro": "When a project admin creates a dashboard, you’ll see it here.",
+      "empty": "This dashboard has no widgets yet.",
+      "name": "Dashboard name",
+      "new": "New dashboard",
+      "editing": "Editing dashboard · {{count}} of {{max}} widgets",
+      "duplicate": "Duplicate",
+      "copyName": "Copy of {{name}}",
+      "saved": "Dashboard saved",
+      "deleted": "Dashboard deleted",
+      "saveFailed": "Couldn’t save your changes. Please try again.",
+      "deleteTitle": "Delete dashboard?",
+      "deleteMessage": "This removes “{{name}}” and its widgets for everyone on the project. Your analytics data will stay intact.",
+      "discardTitle": "Discard unsaved changes?",
+      "discardMessage": "Any changes since the last save will be lost.",
+      "keepEditing": "Keep editing",
+      "discard": "Discard changes",
+      "undo": "Undo",
+      "redo": "Redo",
+      "templates": {
+        "blank": {
+          "name": "Blank dashboard",
+          "description": "Choose each metric and chart yourself."
+        },
+        "overview": {
+          "name": "Traffic overview",
+          "description": "Review visitors, engagement, devices and top pages."
+        },
+        "acquisition": {
+          "name": "Acquisition",
+          "description": "Compare referrers, campaigns, landing pages and events."
+        },
+        "health": {
+          "name": "Site health",
+          "description": "Find slow pages and track errors by browser."
+        }
+      },
+      "addWidget": "Add widget",
+      "editWidget": "Edit widget",
+      "options": "Options for {{title}}",
+      "details": "Metric and filters for {{title}}",
+      "moveWidget": "Move {{title}}. Drag or use the arrow keys.",
+      "swapUp": "Swap {{title}} with the slot above",
+      "swapDown": "Swap {{title}} with the slot below",
+      "resizeWidget": "Resize {{title}}. Drag or use the arrow keys.",
+      "widgetPosition": "Column {{column}}, row {{row}}, {{width}} columns wide, {{height}} rows tall.",
+      "widgetTitle": "Widget title",
+      "metric": "Metric or content",
+      "display": "Display as",
+      "preview": "Preview for the selected period",
+      "group": "Group by",
+      "overTime": "Time",
+      "groupTitle": "{{metric}} by {{dimension}}",
+      "rows": "Top rows",
+      "measure": "Measure",
+      "measures": {
+        "median": "Median",
+        "average": "Average",
+        "p75": "75th percentile",
+        "p95": "95th percentile"
+      },
+      "charts": {
+        "stat": "Number",
+        "line": "Line",
+        "area": "Area",
+        "bar": "Bar",
+        "list": "Bar list",
+        "donut": "Donut",
+        "table": "Table",
+        "text": "Text note"
+      },
+      "content": "Content",
+      "customMetrics": "Custom metrics",
+      "occurrences": "Error occurrences",
+      "eventCount": "Event count",
+      "eventSum": "Sum of event property",
+      "eventAvg": "Average of event property",
+      "property": "Numeric property",
+      "propertyExample": "e.g. amount",
+      "eventExample": "e.g. signup",
+      "ratio": "Custom ratio",
+      "numerator": "Numerator",
+      "denominator": "Denominator",
+      "asPercent": "Show as percentage",
+      "topEvent": "Numerator event",
+      "bottomEvent": "Denominator event",
+      "shareShown": "Share of displayed values",
+      "widgetFilters": "Widget filters",
+      "filterHelp": "These filters are saved with this widget. They override dashboard filters on the same field.",
+      "invalidFilters": "Use up to 10 filters, with up to 512 characters per value.",
+      "skipped": "Dashboard filters skipped or overridden for this widget — {{filters}}",
+      "completeFields": "Complete the required fields to see a preview."
+    },
     "bots": {
       "title": "Bots",
       "openReport": "View bot traffic",

@@ -589,6 +589,10 @@ const ERROR_COLUMN_MAP: Record<string, string> = {
   filename: 'error_filename',
 }
 
+const ERROR_FILTER_COLUMNS = [
+  ...ERROR_COLUMNS,
+  ...Object.keys(ERROR_COLUMN_MAP),
+]
 const mapErrorColumn = (type: string): string => ERROR_COLUMN_MAP[type] || type
 
 const captchaMetaValue = (key: string, fallback: string) =>
@@ -1156,7 +1160,7 @@ export class AnalyticsService {
   }
 
   async getErrorsFilters(pid: string, type: string): Promise<Array<string>> {
-    if (!_includes(ERROR_COLUMNS, type)) {
+    if (!_includes(ERROR_FILTER_COLUMNS, type)) {
       throw new UnprocessableEntityException(
         `The provided type (${type}) is incorrect`,
       )
@@ -1212,7 +1216,7 @@ export class AnalyticsService {
     }
 
     if (dataType === DataType.ERRORS) {
-      return ERROR_COLUMNS
+      return ERROR_FILTER_COLUMNS
     }
 
     if (dataType === DataType.PERFORMANCE) {
@@ -7819,65 +7823,43 @@ export class AnalyticsService {
     pid: string,
     customEvents: ProjectViewCustomEventDto[],
     filtersQuery: string,
-    paramsData: any,
-    timezone: string,
+    paramsData: {
+      params: { groupFrom: string; groupTo: string; [key: string]: unknown }
+    },
     period?: string,
-    from?: string,
-    to?: string,
   ) {
-    let _from = from
-
-    let _to = to
-
-    if (_isEmpty(period) || ['today', 'yesterday', 'custom'].includes(period)) {
-      const safeTimezone = this.getSafeTimezone(timezone)
-
-      const { groupFrom, groupTo } = this.getGroupFromTo(
-        from,
-        to,
-        ['today', 'yesterday'].includes(period) ? TimeBucketType.HOUR : null,
-        period,
-        safeTimezone,
-      )
-
-      _from = groupFrom
-      _to = groupTo
-    }
-
-    const results = []
-
-    await Promise.all(
-      customEvents.map(async (event) => {
-        const result = await this.getMetaResult(
-          pid,
-          event,
-          filtersQuery,
-          paramsData,
-          period,
-          _from,
-          _to,
-        )
-        results.push(result)
-      }),
+    const { groupFrom, groupTo } = paramsData.params
+    const start = dayjs.utc(groupFrom)
+    const seconds = dayjs.utc(groupTo).diff(start, 'second') + 1
+    const previous =
+      period === 'all'
+        ? undefined
+        : {
+            previousFrom: start
+              .subtract(seconds, 'second')
+              .format('YYYY-MM-DD HH:mm:ss'),
+            previousTo: start
+              .subtract(1, 'second')
+              .format('YYYY-MM-DD HH:mm:ss'),
+          }
+    const params = { ...paramsData.params, pid }
+    const results = await Promise.all(
+      customEvents.map((metric) =>
+        this.getMetaResult(metric, filtersQuery, params, previous),
+      ),
     )
-
-    return results.filter((r) => !!r)
+    return results.filter((result) => !!result)
   }
 
-  async getMetaResult(
-    pid: string,
+  private async getMetaResult(
     metric: ProjectViewCustomEventDto,
     filtersQuery: string,
-    paramsData: any,
-    period?: string,
-    from?: string,
-    to?: string,
+    params: Record<string, unknown>,
+    previous?: { previousFrom: string; previousTo: string },
   ) {
     if (metric.metaValueType === ProjectViewCustomEventMetaValueType.STRING) {
       return undefined
     }
-
-    const paramsKeys = ['customEventName', 'metaKey', 'metaValue', 'metricKey']
 
     const aggFunction =
       metric.metaValueType === ProjectViewCustomEventMetaValueType.INTEGER
@@ -7897,9 +7879,9 @@ export class AnalyticsService {
       kvQuery = `AND indexOf(meta.value, {metaValue:String}) > 0`
     }
 
-    const queryCurrent = `
+    const metricQuery = (sortOrder: 1 | 2) => `
       SELECT
-        1 AS sortOrder,
+        ${sortOrder} AS sortOrder,
         key,
         round(sum(${aggFunction}), 2) AS sum,
         round(avg(${aggFunction}), 2) AS avg
@@ -7910,79 +7892,32 @@ export class AnalyticsService {
         AND type = 'custom_event'
         AND key = {metricKey:String}
         AND event_name = {customEventName:String}
-        AND created BETWEEN {periodFormatted:String} AND {now:String}
+        AND created BETWEEN {groupFrom:String} AND {groupTo:String}
         ${kvQuery}
         ${filtersQuery}
       GROUP BY key
     `
 
-    const queryPrevious = `
-      SELECT
-        2 AS sortOrder,
-        key,
-        round(sum(${aggFunction}), 2) AS sum,
-        round(avg(${aggFunction}), 2) AS avg
-      FROM events
-      ARRAY JOIN meta.key AS key, meta.value AS value
-      WHERE
-        pid = {pid:FixedString(12)}
-        AND type = 'custom_event'
-        AND key = {metricKey:String}
-        AND event_name = {customEventName:String}
-        AND created BETWEEN {periodSubtracted:String} AND {periodFormatted:String}
-        ${kvQuery}
-        ${filtersQuery}
-      GROUP BY key
-    `
-
-    let now
-    let periodFormatted
-    let periodSubtracted
-
-    if (period === 'all') {
-      now = dayjs.utc().format('YYYY-MM-DD HH:mm:ss')
-      periodFormatted = '1970-01-01 00:00:00'
-      periodSubtracted = '1970-01-01 00:00:00'
-    } else if (from && to) {
-      const diff = dayjs(to).diff(dayjs(from), 'days') || 1
-
-      now = to
-      periodFormatted = from
-      periodSubtracted = dayjs(from)
-        .subtract(diff, 'days')
-        .format('YYYY-MM-DD HH:mm:ss')
-    } else {
-      const amountToSubtract = parseInt(period, 10)
-      const unit = _replace(period, /[0-9]/g, '') as dayjs.ManipulateType
-
-      now = dayjs.utc().format('YYYY-MM-DD HH:mm:ss')
-      const periodRaw = dayjs.utc().subtract(amountToSubtract, unit)
-      periodFormatted = periodRaw.format('YYYY-MM-DD HH:mm:ss')
-      periodSubtracted = periodRaw
-        .subtract(amountToSubtract, unit)
-        .format('YYYY-MM-DD HH:mm:ss')
-    }
-
-    const params = {
-      pid,
-      ...paramsKeys.reduce(
-        (acc, curr) => ({
-          ...acc,
-          [curr]: metric[curr],
-        }),
-        {},
-      ),
-      now,
-      periodFormatted,
-      periodSubtracted,
-      ...paramsData.params,
+    let query = metricQuery(1)
+    if (previous) {
+      const previousQuery = metricQuery(2)
+        .replaceAll('{groupFrom:String}', '{previousFrom:String}')
+        .replaceAll('{groupTo:String}', '{previousTo:String}')
+      query += ` UNION ALL ${previousQuery}`
     }
 
     try {
-      let { data } = await clickhouse
+      const { data } = await clickhouse
         .query({
-          query: `${queryCurrent} UNION ALL ${queryPrevious}`,
-          query_params: params,
+          query,
+          query_params: {
+            ...params,
+            ...previous,
+            customEventName: metric.customEventName,
+            metaKey: metric.metaKey,
+            metaValue: metric.metaValue,
+            metricKey: metric.metricKey,
+          },
         })
         .then((resultSet) =>
           resultSet.json<{
@@ -7993,20 +7928,16 @@ export class AnalyticsService {
           }>(),
         )
 
-      data = _sortBy(data, 'sortOrder')
+      if (!data.length) return undefined
 
-      const currentPeriod = data[0]
-      const previousPeriod = data[1]
-
-      if (!currentPeriod) {
-        return undefined
-      }
+      const currentPeriod = data.find((row) => row.sortOrder === 1)
+      const previousPeriod = data.find((row) => row.sortOrder === 2)
 
       return {
-        key: currentPeriod.key,
+        key: metric.metricKey,
         current: {
-          sum: currentPeriod.sum || 0,
-          avg: currentPeriod.avg || 0,
+          sum: currentPeriod?.sum || 0,
+          avg: currentPeriod?.avg || 0,
         },
         previous: {
           sum: previousPeriod?.sum || 0,

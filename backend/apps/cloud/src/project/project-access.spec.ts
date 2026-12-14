@@ -301,6 +301,7 @@ it('keeps project secrets out of public views while a share is pending', async (
     .spyOn(service, 'getPIDsWhereSessionReplayDataExists')
     .mockResolvedValue([])
   const result = await controller.getOne(pid, 'admin', {})
+  expect(result).toHaveProperty('isProjectMember', false)
   expect(result).not.toHaveProperty('captchaSecretKey')
   expect(result).not.toHaveProperty('share')
 })

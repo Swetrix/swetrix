@@ -271,6 +271,7 @@ export interface Project {
   sessionReplayRetentionDays?: number
   botsProtectionLevel: 'off' | 'basic' | 'strict'
   role?: Role
+  isProjectMember?: boolean
   gscPropertyUri?: string | null
   isPinned?: boolean
   revenueCurrency?: string

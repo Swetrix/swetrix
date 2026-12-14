@@ -3,6 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { ProjectService } from './project.service'
 import { ProjectController } from './project.controller'
+import { ProjectDashboardController } from './project-dashboard.controller'
+import { ProjectDashboardRepository } from './project-dashboard.repository'
 import { IdempotentCreateService } from './idempotent-create.service'
 import { GSCController } from './gsc.controller'
 import { GSCService } from './gsc.service'
@@ -26,6 +28,7 @@ import {
   ProxyDomainEdgeController,
 } from './proxy-domain.controller'
 import { ProjectsViewsRepository } from './repositories/projects-views.repository'
+import { ProjectDashboard } from './entity/project-dashboard.entity'
 import { ProjectViewEntity } from './entity/project-view.entity'
 import { ProjectViewCustomEventEntity } from './entity/project-view-custom-event.entity'
 import { OrganisationModule } from '../organisation/organisation.module'
@@ -39,6 +42,7 @@ import { PendingInvitationModule } from '../pending-invitation/pending-invitatio
       ProjectSubscriber,
       Funnel,
       Annotation,
+      ProjectDashboard,
       ProjectViewEntity,
       ProjectViewCustomEventEntity,
       PinnedProject,
@@ -54,6 +58,7 @@ import { PendingInvitationModule } from '../pending-invitation/pending-invitatio
   providers: [
     ProjectService,
     IdempotentCreateService,
+    ProjectDashboardRepository,
     ProjectsViewsRepository,
     GSCService,
     ProxyDomainService,
@@ -67,6 +72,7 @@ import { PendingInvitationModule } from '../pending-invitation/pending-invitatio
   ],
   controllers: [
     ProjectController,
+    ProjectDashboardController,
     GSCController,
     ProxyDomainController,
     ProxyDomainEdgeController,
