@@ -14,6 +14,7 @@ function runInitialiser(t, failure, script = 'initialise_selfhosted.js') {
     'initialise_selfhosted.js',
     'selfhosted_2026_11_04_admin_idempotency.js',
     'selfhosted_2026_12_13_analytics_retention.js',
+    'selfhosted_2026_12_13_project_dashboards.js',
   ]) {
     fs.copyFileSync(
       path.resolve(__dirname, '../migrations/clickhouse', filename),

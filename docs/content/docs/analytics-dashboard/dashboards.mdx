@@ -1,0 +1,40 @@
+---
+title: Dashboards
+description: "Build a Swetrix dashboard with custom metrics, charts, tables and notes. Save filters for individual widgets and arrange them for your project team."
+---
+
+Open **Web analytics → Dashboards** to combine traffic, custom events, performance and errors. Each dashboard holds up to 20 widgets. Swetrix loads data through the [Statistics API](/statistics-api-v2). Widgets do not run raw SQL queries.
+
+Only signed-in project members can open custom dashboards, including members with access through an organisation. Viewers can explore the data. Owners and admins can also edit dashboards. Public links, passwords and embeds do not grant access.
+
+## Create a dashboard
+
+1. Choose **Traffic overview**, **Acquisition**, **Site health** or **Blank dashboard**. If you already have a dashboard, select **New dashboard** first.
+2. Name your dashboard and select **Add widget**.
+3. Under **Metric or content**, choose a metric such as **Visitors**. Try **Bar list** under **Display as** and group by country.
+4. Review the preview and title. Select **Add widget** to update your draft.
+5. Select **Save** on the dashboard to share your changes with the project team.
+
+Display options depend on the metric. Use **Number** for a single figure, **Line** or **Area** for trends, and **Bar**, **Bar list** or **Table** for comparisons. **Donut** shows each row's share of the displayed values. Use **Text note** to explain a metric or record a launch date.
+
+## Track signups per visitor
+
+If your site [sends a custom event](/swetrix-js-reference#track) called `signup`, add a **Custom ratio** widget. Set **Numerator** to **Event count**, enter `signup` in **Numerator event** and set **Denominator** to **Visitors**. With **Show as percentage** enabled, 12 signups and 300 visitors give 4%. Repeat signups by the same visitor count separately.
+
+To track total or average order value, choose **Sum of event property** or **Average of event property** and enter your event and property names, such as `purchase` and `amount`.
+
+## Filter the data
+
+The header's date range, chart interval and filters apply to your current view. Each widget inherits supported filters. Saved **Widget filters** take precedence on the same field.
+
+A widget filtered to France keeps showing France when you filter the dashboard to Canada. Open the widget's amber warning icon to see which filters Swetrix skipped or overrode.
+
+## Arrange and manage widgets
+
+Select **Edit**. On wider screens, drag the widget title to move it or the lower-right corner to resize it. You can also press **Tab** to focus either handle and use the arrow keys.
+
+On narrow screens, widgets stack in one column. Use the up and down arrows to swap two widgets, including their positions and sizes on the desktop grid. Drag the vertical handle to adjust height.
+
+Open the widget's **…** menu to edit, duplicate or remove it. Use **Undo** and **Redo** to revisit changes. Save the dashboard with **Save**, **Ctrl+S** or **Cmd+S**.
+
+Select the dashboard name to switch dashboards. Use the **…** menu beside **New dashboard** to duplicate or delete one. Deletion removes the dashboard for everyone and leaves your analytics data intact.

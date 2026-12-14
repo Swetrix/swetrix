@@ -32,6 +32,7 @@ import { Text } from '~/ui/Text'
 import { filterToUrlValue } from '~/utils/analyticsUrl'
 import countries from '~/utils/isoCountries'
 
+import { randomUUID } from '~/utils/randomUUID'
 import { cn } from '~/utils/generic'
 
 interface FilterRow {
@@ -112,7 +113,7 @@ const createFilterRow = ({
   operator = 'is',
   value = '',
 }: Partial<Omit<FilterRow, 'id'>> = {}): FilterRow => ({
-  id: crypto.randomUUID(),
+  id: randomUUID(),
   column,
   operator: normalizeFilterOperator(column, operator),
   value,

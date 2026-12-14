@@ -7,8 +7,12 @@ const {
 const {
   addAnalyticsRetention,
 } = require('./selfhosted_2026_12_13_analytics_retention')
+const {
+  createDashboardTable,
+} = require('./selfhosted_2026_12_13_project_dashboards')
 
 const CLICKHOUSE_INIT_QUERIES = [
+  createDashboardTable(dbName),
   createReceiptTable(dbName),
 
   `CREATE TABLE IF NOT EXISTS ${dbName}.api_key (

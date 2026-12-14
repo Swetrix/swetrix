@@ -96,19 +96,22 @@ export class ProjectService {
     return project as ProjectWithShare | null
   }
 
+  isProjectMember(project: ProjectWithShare, uid: string | null): boolean {
+    if (!uid) return false
+    return Boolean(
+      uid === project.adminId ||
+      project.share?.some(
+        (share) => share.user?.id === uid && share.confirmed === true,
+      ),
+    )
+  }
+
   allowedToView(
     project: ProjectWithShare,
     uid: string | null,
     password?: string | null,
   ): void {
-    if (
-      project.public ||
-      uid === project.adminId ||
-      _findIndex(
-        project.share,
-        ({ user, confirmed }) => user?.id === uid && confirmed === true,
-      ) !== -1
-    ) {
+    if (this.isProjectMember(project, uid) || project.public) {
       return null
     }
 

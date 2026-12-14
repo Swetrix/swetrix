@@ -11,6 +11,7 @@ import {
   WarningIcon,
   GaugeIcon,
   ChartBarIcon,
+  SquaresFourIcon,
   FunnelIcon,
   GearIcon,
   KeyboardIcon,
@@ -115,6 +116,7 @@ import {
 const AskAIView = lazy(() => import('../tabs/AskAI'))
 const BotsView = lazy(() => import('../tabs/Bots/BotsView'))
 const CaptchaView = lazy(() => import('../tabs/Captcha/CaptchaView'))
+const DashboardsView = lazy(() => import('../tabs/Dashboards/DashboardsView'))
 const ErrorsView = lazy(() => import('../tabs/Errors/ErrorsView'))
 const ExperimentsView = lazy(
   () => import('../tabs/Experiments/ExperimentsView'),
@@ -356,6 +358,7 @@ const ViewProjectContent = () => {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const isEmbedded = searchParams.get('embedded') === 'true'
+  const showDashboards = !isEmbedded && project?.isProjectMember
   const projectQueryTabs = useMemo(() => {
     const tabs = searchParams.get('tabs')
 
@@ -394,12 +397,16 @@ const ViewProjectContent = () => {
   const activeTab = useMemo(() => {
     const tab = searchParams.get('tab') as keyof typeof PROJECT_TABS
 
+    if (tab === PROJECT_TABS.dashboards && !showDashboards) {
+      return PROJECT_TABS.traffic
+    }
+
     if (tab in PROJECT_TABS) {
       return tab
     }
 
     return PROJECT_TABS.traffic
-  }, [searchParams])
+  }, [searchParams, showDashboards])
   const projectViewFilterOptions = useMemo(
     () => getProjectViewFilterOptions(activeTab),
     [activeTab],
@@ -747,6 +754,15 @@ const ViewProjectContent = () => {
         label: t('dashboard.traffic'),
         icon: ChartBarIcon,
       },
+      ...(showDashboards
+        ? [
+            {
+              id: PROJECT_TABS.dashboards,
+              label: t('project.dashboards.title'),
+              icon: SquaresFourIcon,
+            },
+          ]
+        : []),
       {
         id: PROJECT_TABS.seo,
         label: t('project.seo.title'),
@@ -843,7 +859,7 @@ const ViewProjectContent = () => {
     }
 
     return newTabs
-  }, [t, projectQueryTabs, allowedToManage])
+  }, [t, projectQueryTabs, allowedToManage, showDashboards])
 
   const activeTabLabel = useMemo(
     () => _find(tabs, (tab) => tab.id === activeTab)?.label,
@@ -920,6 +936,7 @@ const ViewProjectContent = () => {
     () =>
       new Set<keyof typeof PROJECT_TABS>([
         PROJECT_TABS.traffic,
+        PROJECT_TABS.dashboards,
         PROJECT_TABS.performance,
         PROJECT_TABS.sessions,
         PROJECT_TABS.errors,
@@ -1582,6 +1599,9 @@ const ViewProjectContent = () => {
                                 onRemoveCustomMetric={onRemoveCustomMetric}
                                 resetCustomMetrics={resetCustomMetrics}
                               />
+                            ) : null}
+                            {activeTab === PROJECT_TABS.dashboards ? (
+                              <DashboardsView key={id} tnMapping={tnMapping} />
                             ) : null}
                             {activeTab === PROJECT_TABS.performance ? (
                               <PerformanceView tnMapping={tnMapping} />

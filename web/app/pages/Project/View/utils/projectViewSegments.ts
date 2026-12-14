@@ -27,6 +27,9 @@ const TRAFFIC_FILTER_OPTIONS = VALID_DIMENSIONS_BY_TYPE.traffic.filter(
 const TRAFFIC_FILTER_COLUMNS = VALID_DIMENSIONS_BY_TYPE.traffic
 
 const PERFORMANCE_FILTER_COLUMNS = VALID_DIMENSIONS_BY_TYPE.performance
+const DASHBOARD_FILTER_COLUMNS = TRAFFIC_FILTER_OPTIONS.filter(
+  (dimension) => dimension !== 'event',
+)
 
 const ERRORS_FILTER_OPTIONS = VALID_DIMENSIONS_BY_TYPE.errors.filter(
   (dimension) => !HIDDEN_FILTER_OPTIONS.includes(dimension),
@@ -50,6 +53,7 @@ const ANALYTICS_TABS = new Set<ProjectTab>([
 
 const FILTER_OPTIONS_BY_TAB: Partial<Record<ProjectTab, string[]>> = {
   [PROJECT_TABS.traffic]: TRAFFIC_FILTER_OPTIONS,
+  [PROJECT_TABS.dashboards]: DASHBOARD_FILTER_COLUMNS,
   [PROJECT_TABS.performance]: PERFORMANCE_FILTER_COLUMNS,
   [PROJECT_TABS.seo]: SEO_FILTER_COLUMNS,
   [PROJECT_TABS.sessions]: TRAFFIC_FILTER_OPTIONS,
@@ -78,6 +82,10 @@ const supportsKeyedFilter = (
 }
 
 const getSupportedColumns = (tab: ProjectTab) => {
+  if (tab === PROJECT_TABS.dashboards) {
+    return DASHBOARD_FILTER_COLUMNS
+  }
+
   if (ANALYTICS_TABS.has(tab)) {
     return TRAFFIC_FILTER_COLUMNS
   }

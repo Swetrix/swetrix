@@ -409,10 +409,7 @@ export class AnalyticsController {
         parsedMetrics,
         filtersQuery,
         paramsData,
-        timezone,
         period,
-        from,
-        to,
       )
     }
 

@@ -343,6 +343,7 @@ export const meta: MetaFunction<typeof loader> = ({
   const seoTabId = !isSelfhosted ? PROJECT_TABS.seo : null
   const tabNames: Record<string, string> = {
     [PROJECT_TABS.traffic]: t('dashboard.traffic'),
+    [PROJECT_TABS.dashboards]: t('project.dashboards.title'),
     [PROJECT_TABS.performance]: t('dashboard.performance'),
     ...(seoTabId ? { [seoTabId]: t('project.seo.title') } : {}),
     [PROJECT_TABS.profiles]: t('dashboard.profiles'),

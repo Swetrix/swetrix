@@ -3,6 +3,8 @@ import { Module, forwardRef } from '@nestjs/common'
 
 import { ProjectService } from './project.service'
 import { ProjectController } from './project.controller'
+import { ProjectDashboardController } from './project-dashboard.controller'
+import { ProjectDashboardRepository } from './project-dashboard.repository'
 import { GSCService } from './gsc.service'
 import { GSCController } from './gsc.controller'
 import { AppLoggerModule } from '../logger/logger.module'
@@ -16,8 +18,8 @@ import { MailerModule } from '../mailer/mailer.module'
     forwardRef(() => UserModule),
     MailerModule,
   ],
-  providers: [ProjectService, GSCService],
+  providers: [ProjectService, ProjectDashboardRepository, GSCService],
   exports: [ProjectService, GSCService],
-  controllers: [ProjectController, GSCController],
+  controllers: [ProjectController, ProjectDashboardController, GSCController],
 })
 export class ProjectModule {}
