@@ -1,3 +1,4 @@
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react'
 import cx from 'clsx'
 import _isEmpty from 'lodash/isEmpty'
 import _isNumber from 'lodash/isNumber'
@@ -7,6 +8,8 @@ import React, { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { OverallObject, OverallPerformanceObject } from '~/lib/models/Project'
+import { MetricLoadingState } from '~/pages/Project/View/v2/loading'
+import Button from '~/ui/Button'
 import { Badge } from '~/ui/Badge'
 import { CompactNumberFlow, DurationFlow, PercentFlow } from '~/ui/NumberFlow'
 import { Text } from '~/ui/Text'
@@ -16,7 +19,12 @@ import {
   getTimeFromSeconds,
 } from '~/utils/generic'
 
-interface MetricCardProps {
+interface MetricStatus {
+  isLoading?: boolean
+  isError?: boolean
+}
+
+interface MetricCardProps extends MetricStatus {
   label: string
   value: React.ReactNode
   goodChangeDirection?: 'up' | 'down'
@@ -36,7 +44,7 @@ const ChangeBadge = ({
   goodChangeDirection,
   valueMapper,
 }: Partial<MetricCardProps>) => {
-  if (!_isNumber(change)) {
+  if (!_isNumber(change) || !Number.isFinite(change)) {
     return null
   }
 
@@ -81,22 +89,51 @@ const ChangeBadge = ({
   }
 }
 
+export const MetricRetry = ({ onRetry }: { onRetry: () => void }) => {
+  const { t } = useTranslation('common')
+  return (
+    <Button
+      variant='secondary'
+      size='sm'
+      className='gap-1.5 self-center'
+      title={t('apiNotifications.somethingWentWrong')}
+      onClick={onRetry}
+    >
+      <ArrowsClockwiseIcon className='size-4' />
+      {t('project.refreshStats')}
+    </Button>
+  )
+}
+
 export const MetricCard: React.FC<MetricCardProps> = ({
   label,
   value,
+  isLoading,
+  isError,
   change,
   type,
   goodChangeDirection,
   valueMapper,
   classes,
 }) => (
-  <div className={cx('flex flex-col', classes?.container)}>
+  <div
+    aria-busy={isLoading}
+    className={cx('flex flex-col', classes?.container)}
+  >
     <Text
       size='4xl'
       weight='bold'
       className={cx('text-3xl whitespace-nowrap sm:text-4xl', classes?.value)}
     >
-      {valueMapper ? valueMapper(value, 'main') : value}
+      {isLoading ? (
+        <MetricLoadingState />
+      ) : isError ? (
+        '—'
+      ) : valueMapper ? (
+        valueMapper(value, 'main')
+      ) : (
+        value
+      )}
     </Text>
     <div
       className={cx(
@@ -112,24 +149,31 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       <Text size='sm' weight='bold'>
         {label}
       </Text>
-      <ChangeBadge
-        change={change}
-        type={type}
-        goodChangeDirection={goodChangeDirection}
-        valueMapper={valueMapper}
-      />
+      {!isLoading && !isError ? (
+        <ChangeBadge
+          change={change}
+          type={type}
+          goodChangeDirection={goodChangeDirection}
+          valueMapper={valueMapper}
+        />
+      ) : null}
     </div>
   </div>
 )
 
-interface MetricCardsProps {
+interface MetricCardsProps extends MetricStatus {
   overall: Partial<OverallObject>
   overallCompare?: Partial<OverallObject>
   activePeriodCompare?: string
 }
 
 export const MetricCards = memo(
-  ({ overall, overallCompare, activePeriodCompare }: MetricCardsProps) => {
+  ({
+    overall,
+    overallCompare,
+    activePeriodCompare,
+    ...status
+  }: MetricCardsProps) => {
     const { t } = useTranslation('common')
 
     let uniqueChange = overall.uniqueChange
@@ -160,6 +204,7 @@ export const MetricCards = memo(
     if (overall.customEVFilterApplied) {
       return (
         <MetricCard
+          {...status}
           label={t('project.events')}
           value={overall.current?.all}
           change={allChange}
@@ -179,6 +224,7 @@ export const MetricCards = memo(
     return (
       <>
         <MetricCard
+          {...status}
           label={t('dashboard.users')}
           value={overall.current?.users}
           change={usersChange}
@@ -193,6 +239,7 @@ export const MetricCards = memo(
           }
         />
         <MetricCard
+          {...status}
           label={t('dashboard.sessions')}
           value={overall.current?.unique}
           change={uniqueChange}
@@ -207,6 +254,7 @@ export const MetricCards = memo(
           }
         />
         <MetricCard
+          {...status}
           label={t('dashboard.pageviews')}
           value={overall.current?.all}
           change={allChange}
@@ -221,6 +269,7 @@ export const MetricCards = memo(
           }
         />
         <MetricCard
+          {...status}
           label={t('dashboard.bounceRate')}
           value={_round(overall.current?.bounceRate as number, 1)}
           change={_round(bounceRateChange as number, 1)}
@@ -235,6 +284,7 @@ export const MetricCards = memo(
           }
         />
         <MetricCard
+          {...status}
           label={t('dashboard.sessionDuration')}
           value={overall.current?.sdur}
           change={sdurChange}
@@ -252,13 +302,19 @@ export const MetricCards = memo(
   },
 )
 
-interface PerformanceMetricCardsProps {
+interface PerformanceMetricCardsProps extends MetricStatus {
   overall: Partial<OverallPerformanceObject>
   overallCompare?: Partial<OverallPerformanceObject>
+  onRetry: () => void
 }
 
 export const PerformanceMetricCards = memo(
-  ({ overall, overallCompare }: PerformanceMetricCardsProps) => {
+  ({
+    overall,
+    overallCompare,
+    onRetry,
+    ...status
+  }: PerformanceMetricCardsProps) => {
     const { t } = useTranslation('common')
 
     let frontendChange = overall.frontendChange
@@ -280,6 +336,7 @@ export const PerformanceMetricCards = memo(
     return (
       <div className='mb-5 flex flex-wrap justify-center gap-5 lg:justify-start'>
         <MetricCard
+          {...status}
           label={t('dashboard.frontend')}
           value={overall.current?.frontend}
           change={frontendChange}
@@ -293,6 +350,7 @@ export const PerformanceMetricCards = memo(
           }
         />
         <MetricCard
+          {...status}
           label={t('dashboard.backend')}
           value={overall.current?.backend}
           change={backendChange}
@@ -306,6 +364,7 @@ export const PerformanceMetricCards = memo(
           }
         />
         <MetricCard
+          {...status}
           label={t('dashboard.network')}
           value={overall.current?.network}
           change={networkChange}
@@ -318,6 +377,7 @@ export const PerformanceMetricCards = memo(
             )
           }
         />
+        {status.isError ? <MetricRetry onRetry={onRetry} /> : null}
       </div>
     )
   },

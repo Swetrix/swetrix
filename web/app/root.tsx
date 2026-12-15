@@ -375,6 +375,8 @@ const buildLocaliseRedirect = (
   return null
 }
 
+export { shouldRevalidateRoot as shouldRevalidate } from '~/utils/projectNavigation'
+
 export async function loader({
   request,
   context,

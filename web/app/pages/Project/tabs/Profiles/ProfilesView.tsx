@@ -1,5 +1,4 @@
-import _isEmpty from 'lodash/isEmpty'
-import { useState, useMemo, useRef } from 'react'
+import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
@@ -22,11 +21,9 @@ import DashboardHeader from '~/pages/Project/View/components/DashboardHeader'
 import ProjectViewHeaderActions from '~/pages/Project/View/components/ProjectViewHeaderActions'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import { useCurrentProject } from '~/providers/CurrentProjectProvider'
-import InfiniteScrollTrigger from '~/ui/InfiniteScrollTrigger'
-import LoadingBar from '~/ui/LoadingBar'
 
 import Filters from '../../View/components/Filters'
-import { LoaderView } from '../../View/components/LoaderView'
+import { QueryList } from '../components/QueryList'
 
 interface ProfilesViewProps {
   tnMapping: Record<string, string>
@@ -75,12 +72,6 @@ const ProfilesView = ({ tnMapping }: ProfilesViewProps) => {
     [profileSessionsQuery.data],
   )
 
-  const hasShownContentRef = useRef(false)
-
-  if (profilesQuery.data) {
-    hasShownContentRef.current = !_isEmpty(profiles)
-  }
-
   if (activeProfileId) {
     const backSearchParams = (() => {
       const params = new URLSearchParams(searchParams)
@@ -94,35 +85,21 @@ const ProfilesView = ({ tnMapping }: ProfilesViewProps) => {
         | undefined) || null
 
     return (
-      <div>
-        {profileDetailsQuery.isLoading && !activeProfile ? (
-          <LoaderView />
-        ) : (
-          <ProfileDetails
-            details={activeProfile}
-            sessions={profileSessions}
-            sessionsLoading={
-              profileSessionsQuery.isLoading ||
-              profileSessionsQuery.isFetchingNextPage
-            }
-            timeFormat={timeFormat}
-            onLoadMoreSessions={() => profileSessionsQuery.fetchNextPage()}
-            canLoadMoreSessions={Boolean(profileSessionsQuery.hasNextPage)}
-            currency={project?.revenueCurrency}
-            websiteUrl={project?.websiteUrl}
-            backLink={`?${backSearchParams}`}
-            backButtonLabel={t('project.backToUsers')}
-          />
-        )}
-      </div>
+      <ProfileDetails
+        key={activeProfileId}
+        details={activeProfile}
+        loading={profileDetailsQuery.isPending}
+        onRetry={() => void profileDetailsQuery.refetch()}
+        sessions={profileSessions}
+        sessionsQuery={profileSessionsQuery}
+        timeFormat={timeFormat}
+        currency={project?.revenueCurrency}
+        websiteUrl={project?.websiteUrl}
+        backLink={`?${backSearchParams}`}
+        backButtonLabel={t('project.backToUsers')}
+      />
     )
   }
-
-  const profilesLoading = profilesQuery.isLoading
-  const profilesRefetching =
-    profilesQuery.isFetching &&
-    !profilesQuery.isLoading &&
-    !profilesQuery.isFetchingNextPage
 
   return (
     <>
@@ -132,25 +109,15 @@ const ProfilesView = ({ tnMapping }: ProfilesViewProps) => {
         profileTypeFilter={profileTypeFilter}
         onProfileTypeFilterChange={setProfileTypeFilter}
       />
-      {profilesRefetching && !_isEmpty(profiles) ? <LoadingBar /> : null}
-      {!_isEmpty(profiles) ? (
-        <Filters className='mb-3' tnMapping={tnMapping} />
-      ) : null}
-      {profilesLoading && _isEmpty(profiles) ? <LoaderView /> : null}
-      {!profilesQuery.isFetching &&
-      profilesQuery.data &&
-      _isEmpty(profiles) &&
-      !hasShownContentRef.current ? (
-        <NoProfiles filters={filters} />
-      ) : null}
-      <Profiles profiles={profiles} timeFormat={timeFormat} />
-      <InfiniteScrollTrigger
-        hasMore={Boolean(profilesQuery.hasNextPage)}
-        isLoading={profilesQuery.isFetchingNextPage}
-        onLoadMore={() => profilesQuery.fetchNextPage()}
-        disabled={profilesQuery.isFetching}
-        className={profilesLoading && _isEmpty(profiles) ? 'hidden' : ''}
-      />
+      <Filters className='mb-3' tnMapping={tnMapping} />
+      <QueryList
+        title={t('dashboard.profiles')}
+        query={profilesQuery}
+        empty={!profiles.length}
+        emptyState={<NoProfiles filters={filters} />}
+      >
+        <Profiles profiles={profiles} timeFormat={timeFormat} />
+      </QueryList>
     </>
   )
 }

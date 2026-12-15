@@ -52,6 +52,8 @@ import {
   DOCS_URL,
 } from '~/lib/constants'
 import DashboardHeader from '~/pages/Project/View/components/DashboardHeader'
+import { PanelErrorState } from '~/pages/Project/View/Panels'
+import { RefetchIndicator } from '~/pages/Project/View/v2/loading'
 import Filters from '~/pages/Project/View/components/Filters'
 import ProjectViewHeaderActions from '~/pages/Project/View/components/ProjectViewHeaderActions'
 import {
@@ -75,16 +77,13 @@ import Button from '~/ui/Button'
 import Input from '~/ui/Input'
 import Spin from '~/ui/icons/Spin'
 import InfiniteScrollTrigger from '~/ui/InfiniteScrollTrigger'
-import LoadingBar from '~/ui/LoadingBar'
 import Modal from '~/ui/Modal'
 import { DurationFlow } from '~/ui/NumberFlow'
 import ProgressRing from '~/ui/ProgressRing'
-import StatusPage from '~/ui/StatusPage'
 import { Text } from '~/ui/Text'
 import Tooltip from '~/ui/Tooltip'
 import { escapeHtml, nFormatter } from '~/utils/generic'
 import countries from '~/utils/isoCountries'
-import routes from '~/utils/routes'
 
 import GoalSettingsModal from './GoalSettingsModal'
 import { LoaderView } from '../../View/components/LoaderView'
@@ -780,20 +779,32 @@ function GoalsDataResolver({
 }: {
   children: (data: DeferredGoalsData) => React.ReactNode
 }) {
+  const revalidator = useRevalidator()
   const { goalsData: goalsDataPromise } = useLoaderData<ProjectLoaderData>()
   const goalsData = goalsDataPromise ? use(goalsDataPromise) : null
+  if (goalsDataPromise && !goalsData) {
+    return <PanelErrorState onRetry={() => void revalidator.revalidate()} />
+  }
+
   return <>{children({ goalsData })}</>
 }
 
 function GoalsViewWrapper(props: GoalsViewProps) {
+  const { t } = useTranslation('common')
   return (
-    <Suspense fallback={<LoaderView />}>
-      <GoalsDataResolver>
-        {(deferredData) => (
-          <GoalsViewInner {...props} deferredData={deferredData} />
-        )}
-      </GoalsDataResolver>
-    </Suspense>
+    <>
+      <DashboardHeader
+        showLiveVisitors
+        rightContent={<ProjectViewHeaderActions tnMapping={props.tnMapping} />}
+      />
+      <Suspense fallback={<LoaderView title={t('dashboard.goals')} />}>
+        <GoalsDataResolver>
+          {(deferredData) => (
+            <GoalsViewInner {...props} deferredData={deferredData} />
+          )}
+        </GoalsDataResolver>
+      </Suspense>
+    </>
   )
 }
 
@@ -1137,34 +1148,12 @@ const GoalsViewInner = ({
     )
   }, [canLoadMoreGoals, debouncedSearch, goals.length, isLoading, loadGoals])
 
-  if (error && !isLoading) {
-    return (
-      <StatusPage
-        type='error'
-        title={t('apiNotifications.somethingWentWrong')}
-        description={t('apiNotifications.errorCode', { error })}
-        actions={[
-          {
-            label: t('dashboard.reloadPage'),
-            onClick: () => window.location.reload(),
-            primary: true,
-          },
-          { label: t('notFoundPage.support'), to: routes.contact },
-        ]}
-      />
-    )
-  }
-
   return (
-    <>
-      <DashboardHeader
-        showLiveVisitors
-        rightContent={<ProjectViewHeaderActions tnMapping={tnMapping} />}
-      />
-      <div>
+    <div className='relative'>
+      <div aria-busy={isLoading}>
         <Filters className='mb-3' tnMapping={tnMapping} />
-        {isLoading && !_isEmpty(goals) ? <LoadingBar /> : null}
-        {_isEmpty(goals) && !filterQuery ? (
+        {isLoading && !_isEmpty(goals) ? <RefetchIndicator /> : null}
+        {_isEmpty(goals) && !filterQuery && !isLoading && !error ? (
           <div className='mx-auto w-full max-w-2xl py-16 text-center'>
             <div className='mx-auto mb-6 flex size-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-slate-900'>
               <TargetIcon className='size-7 text-gray-700 dark:text-gray-200' />
@@ -1227,7 +1216,7 @@ const GoalsViewInner = ({
                   key={goal.id}
                   goal={goal}
                   stats={goalStats[goal.id] || null}
-                  statsLoading={statsLoading[goal.id] || false}
+                  statsLoading={statsLoading[goal.id] ?? true}
                   isExpanded={expandedGoalId === goal.id}
                   chartData={goalChartData[goal.id] || null}
                   chartLoading={chartLoading[goal.id] || false}
@@ -1241,7 +1230,9 @@ const GoalsViewInner = ({
               ))}
             </ul>
 
-            {_isEmpty(goals) && filterQuery ? (
+            {_isEmpty(goals) && isLoading ? (
+              <LoaderView title={t('dashboard.goals')} />
+            ) : _isEmpty(goals) && filterQuery && !error ? (
               <Text
                 as='p'
                 size='sm'
@@ -1253,8 +1244,19 @@ const GoalsViewInner = ({
             ) : null}
           </>
         )}
+        {error && !isLoading ? (
+          <PanelErrorState
+            onRetry={() =>
+              loadGoals(
+                Math.max(goals.length, DEFAULT_GOALS_TAKE),
+                0,
+                debouncedSearch || undefined,
+              )
+            }
+          />
+        ) : null}
         <InfiniteScrollTrigger
-          hasMore={canLoadMoreGoals}
+          hasMore={canLoadMoreGoals && !error}
           isLoading={isLoading}
           onLoadMore={loadMoreGoals}
           disabled={isLoading}
@@ -1281,7 +1283,7 @@ const GoalsViewInner = ({
           goalId={sessionsDrawer?.goalId}
         />
       </div>
-    </>
+    </div>
   )
 }
 

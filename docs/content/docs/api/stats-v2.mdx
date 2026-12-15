@@ -52,7 +52,7 @@ Every endpoint returns the same envelope:
 
 ### Time buckets
 
-`timeBucket` is one of `minute`, `hour`, `day`, `month`, `year`. On v2 timeseries endpoints it is **optional** — when omitted, the API picks the finest bucket allowed for the requested range. For `period=all`, `meta.allowedTimeBuckets` lists the buckets you may request.
+`timeBucket` is one of `minute`, `hour`, `day`, `month`, `year`. On v2 timeseries endpoints it is **optional** — when omitted, the API picks the finest bucket allowed for the requested range. For `period=all`, check `meta.allowedTimeBuckets` when present to see which buckets you can request.
 
 ### Metrics
 
@@ -117,9 +117,10 @@ Unknown dimensions or operators are rejected with a `422` and a message listing 
 
 ### Pagination and sorting
 
-Breakdown and list endpoints accept `limit` (default 30) and `offset`. Breakdown responses include `meta.total` — the total number of dimension values — for pagination. Breakdowns also accept `sort=field:direction` where `field` is `value` or any selected metric and `direction` is `asc` or `desc` (default: first selected metric, descending).
+Most breakdown and list endpoints accept `limit` (default 30) and `offset`. Breakdowns usually include `meta.total` (the total number of dimension values) and accept `sort=field:direction` where `field` is `value` or any selected metric and `direction` is `asc` or `desc` (default: first selected metric, descending).
 
-The `seo` data type is the exception on both counts: Google Search Console reports no row total and offers no sort control, so `/seo/breakdown` omits `meta.total` and always orders by clicks descending. Page through it until you get fewer rows than you asked for.
+- `/seo/breakdown` omits `meta.total` and always orders by clicks descending. Page through it until you get fewer rows than you asked for.
+- [Bot breakdowns](#bots) return the top 20 values by request count. They have no pagination or sort controls.
 
 ### Measure (performance)
 
@@ -325,11 +326,50 @@ curl 'https://api.swetrix.com/v2/projects/YOUR_PROJECT_ID/performance/breakdown?
   -H "X-Api-Key: ${SWETRIX_API_KEY}"
 ```
 
+## Bots
+
+Scoped keys need `analytics:read`. All four endpoints accept the usual date range and `timezone`. Use the same `timeBucket` across requests to keep the date boundaries aligned. For `period=all`, only the timeseries includes `meta.from`.
+
+Bot endpoints have fixed metrics and use dedicated query parameters for filtering. Omit the generic `metrics` and `filters` parameters.
+
+| Parameter | Description |
+| --- | --- |
+| `scope` | `all` (default), `ai` (purposes starting with `ai_`), or `blocked`. |
+| `provider` | Exact provider name. |
+| `purpose` | Exact bot purpose. |
+| `page` | Page path such as `/pricing`, without the domain, query string or fragment. |
+| `country` | Two-letter country code such as `GB`. |
+
+### GET /v2/projects/:pid/bots/summary
+
+`data` contains `total`, `allowed`, `blocked` and `ai` request counts. `total` equals `allowed + blocked`. The `ai` count includes both allowed and blocked AI requests.
+
+### GET /v2/projects/:pid/bots/timeseries
+
+`data` contains parallel arrays. Each index in `x` gives a time label in the requested timezone, with corresponding counts in `allowed`, `blocked`, `aiAnswer`, `aiSearch`, `aiTraining` and `aiOther`. Empty buckets have zero counts. Check `meta.timeBucket` for the actual interval, which can be coarser than requested for `period=all`.
+
+### GET /v2/projects/:pid/bots/breakdown
+
+Set `dimension` to one of `providers`, `bots`, `purposes`, `countries`, `pages` or `reasons`. Each request returns up to 20 nonempty values as `{ name, count, blocked }` rows, sorted by descending request count and then by name.
+
+Use `meta.requests` as the denominator for percentages. It counts all matching requests, including those with missing values or values outside the top 20.
+
+```bash
+curl 'https://api.swetrix.com/v2/projects/YOUR_PROJECT_ID/bots/breakdown?period=7d&scope=ai&dimension=providers' \
+  -H "X-Api-Key: ${SWETRIX_API_KEY}"
+```
+
+### GET /v2/projects/:pid/bots/referrals
+
+Set `scope=ai` and omit `purpose`. Other combinations return an empty array. Each `{ provider, sessions }` row counts distinct human sessions referred by a recognized AI service. The `provider`, `page` and `country` filters apply to the referred pageviews.
+
 ## Captcha endpoints
 
 ### GET /v2/projects/:pid/captcha/summary
 
 `data: { "current": { generated, passed, passRate, solveP50, solveP75, solveP95, difficulty: [...], solveTime: [...] }, "previous": { ... } }`. `previous` is `null` for `period=all`.
+
+`includeBreakdowns` defaults to `true`. Set it to `false` to omit `difficulty` and `solveTime` from both periods. Fetch those panels separately with `/captcha/breakdown?dimension=captcha_difficulty` and `/captcha/breakdown?dimension=solve_time`.
 
 ### GET /v2/projects/:pid/captcha/timeseries
 
@@ -554,9 +594,18 @@ Aggregated error statistics (occurrences, affected users/sessions and chart) for
 
 Error occurrences grouped by one dimension (`page`, `browser`, `os`, `country`, ...). Metrics: `occurrences` (default), `affected_users`.
 
+To load a panel for one error group, pass its 32-character hexadecimal `eid` from `/errors`. The response echoes it in `meta.eid`. With `eid` set, use the same date range, `timezone` and `timeBucket` as the detail request and omit additional filters to match its counts.
+
+```bash
+curl 'https://api.swetrix.com/v2/projects/YOUR_PROJECT_ID/errors/breakdown?eid=0123456789abcdef0123456789abcdef&dimension=page&period=7d&timeBucket=day' \
+  -H "X-Api-Key: ${SWETRIX_API_KEY}"
+```
+
 ### GET /v2/projects/:pid/errors/:eid
 
-Details for one error group (metadata, occurrence chart, affected counts). Accepts the usual time range parameters and `timeBucket`.
+Details for one error group. Accepts the usual time range parameters and `timeBucket`. Scoped keys need `errors:read` for both details and breakdowns.
+
+`includeBreakdowns` defaults to `true`. Set `includeBreakdowns=false` to skip computing `data.params` and load each dimension via `/errors/breakdown` with `eid`. The response still includes `data.details`, `data.metadata`, `data.chart` and `data.timeBucket`.
 
 ### GET /v2/projects/:pid/errors/:eid/sessions
 
@@ -601,6 +650,35 @@ Profile details with `topPages` and `activityCalendar`.
 ### GET /v2/projects/:pid/profiles/:profileId/sessions
 
 Paginated sessions for one profile.
+
+## Journeys
+
+Both endpoints accept the usual date range, `timezone` and traffic `filters`. They collapse consecutive views of the same page into one step and include only sessions with at least two steps.
+
+### GET /v2/projects/:pid/journeys
+
+Scoped keys need `analytics:read`. Use `steps` (2–10, default 3) to set the maximum path length and `journeys` (5–100, default 20) to select the most popular paths. The response also includes the top three paths at each length, so the number of rows can exceed `journeys`.
+
+```bash
+curl 'https://api.swetrix.com/v2/projects/YOUR_PROJECT_ID/journeys?period=7d&steps=3&journeys=20' \
+  -H "X-Api-Key: ${SWETRIX_API_KEY}"
+```
+
+- `data.journeys` contains `{ path, value, continuedPast }` rows. `path` is an array of pages, `value` counts sessions following that path and `continuedPast` counts those that continued beyond the last displayed step.
+- `data.totalSessions` and `data.totalPaths` count eligible sessions and distinct paths before ranking.
+- `data.lengthHistogram` groups sessions by path length in `{ len, sessions, truncated }` rows.
+- `data.nodeDetails` and `data.linkDetails` give session totals, sources and countries for pages and transitions. Their `step` indices start at **0**. A link with `target` set to `__exit__` marks an exit.
+
+### GET /v2/projects/:pid/journeys/sessions
+
+Scoped keys need `analytics:read`, `events:read` and `errors:read`. Supply a `page` path and a **one-based** `step` (1–10). For a node from the report, pass `node.step + 1`. For example, this request finds sessions that reached `/pricing` as their second step.
+
+```bash
+curl 'https://api.swetrix.com/v2/projects/YOUR_PROJECT_ID/journeys/sessions?period=7d&step=2&page=%2Fpricing&limit=30&offset=0' \
+  -H "X-Api-Key: ${SWETRIX_API_KEY}"
+```
+
+`data` contains [session rows](#session-endpoints) for all matching paths, including paths outside the top results. Use `limit` (default 30, maximum 150) and `offset` (default 0) to paginate. To keep the range fixed, reuse the report's `meta.from` and `meta.to` in place of `period`, along with the same timezone and filters.
 
 ## Funnels
 
@@ -683,6 +761,7 @@ Distinct recorded values for a dimension — for filter autocompletion (`?type=t
 | `GET /v1/log/birdseye`                                                                  | `GET /v2/projects/:pid/traffic/summary` (one project per request)         |
 | `GET /v1/log/performance`                                                               | `/performance/breakdown` + `/performance/timeseries`                      |
 | `GET /v1/log/performance/birdseye`                                                      | `/performance/summary`                                                    |
+| `GET /v1/log/bots`                                                                      | [Bots](#bots) summary, timeseries, breakdown and referrals                |
 | `GET /v1/log/captcha`                                                                   | `/captcha/summary` + `/captcha/timeseries` + `/captcha/breakdown`         |
 | `GET /v1/log/meta`                                                                      | `/traffic/custom-events/metadata`                                         |
 | `GET /v1/log/property`                                                                  | `/traffic/page-properties/metadata`                                       |
@@ -691,18 +770,19 @@ Distinct recorded values for a dimension — for filter autocompletion (`?type=t
 | `GET /v1/log/profiles` / `/log/profile` / `/log/profile/sessions`                       | `/profiles` / `/profiles/:profileId` / `/profiles/:profileId/sessions`    |
 | `GET /v1/log/errors` / `/log/get-error` / `/log/error-overview` / `/log/error-sessions` | `/errors` / `/errors/:eid` / `/errors/overview` / `/errors/:eid/sessions` |
 | `GET /v1/log/funnel` / `/log/funnel-sessions`                                           | `/funnel` / `/funnel/sessions`                                            |
+| `GET /v1/log/journeys` / `/log/journey-sessions`                                         | `/journeys` / `/journeys/sessions`                                        |
 | `GET /v1/log/live-visitors` + `/log/hb`                                                 | `/live-visitors` (merged)                                                 |
 | `GET /v1/log/filters` / `/log/errors-filters` / `/log/filters/versions`                 | `/dimensions/:dimension/values`                                           |
 | `GET /v1/log/keywords`                                                                  | `/seo/breakdown?dimension=query`                                          |
 
 Key differences:
 
-1. **Filters** use `{ dimension, operator, value, key? }` with `is` / `is_not` / `contains` / `contains_not` instead of `{ column, filter, isExclusive, isContains }`.
+1. **Filters** use `{ dimension, operator, value, key? }` with `is` / `is_not` / `contains` / `contains_not`. [Bots](#bots) use dedicated query parameters.
 2. **Names** are human-readable: `country` instead of `cc`, `visitors` instead of `uniques`, `pageviews` instead of `visits`, `session_duration` instead of `sdur`.
-3. **Timeseries** return rows of objects with ISO 8601 timestamps instead of parallel arrays.
-4. **Everything is wrapped** in `{ data, meta }` and breakdowns/lists are paginated server-side.
+3. **Timeseries** generally return rows of objects with ISO 8601 timestamps. Bot timeseries use parallel arrays.
+4. **Responses** use the `{ data, meta }` envelope. Most breakdowns and lists support server-side pagination.
 5. `take`/`skip` are now `limit`/`offset`.
 
 `GET /v1/log/keywords` still works, but it only ever returned the top queries. The `seo` endpoints cover the whole Search Console integration, so prefer them for new code.
 
-Still v1-only: bot statistics, session replays, `generalStats`, multi-project `birdseye` (`pids` array), and all data ingestion endpoints.
+Session replays, `generalStats`, multi-project `birdseye` (`pids` array) and all data ingestion endpoints remain v1-only.

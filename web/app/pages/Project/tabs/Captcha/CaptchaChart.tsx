@@ -1,5 +1,5 @@
 import { ChartOptions } from 'billboard.js'
-import React, { useMemo } from 'react'
+import { useMemo } from 'react'
 
 import { MainChart } from '../../View/components/MainChart'
 import { getSettingsCaptcha } from '../../View/ViewProject.helpers'
@@ -20,7 +20,6 @@ interface CaptchaChartProps {
   chartType: string
   dataNames: Record<string, string>
   className?: string
-  children?: React.ReactNode
 }
 
 export const CaptchaChart = ({
@@ -31,7 +30,6 @@ export const CaptchaChart = ({
   chartType,
   dataNames,
   className,
-  children,
 }: CaptchaChartProps) => {
   const options: ChartOptions = useMemo(() => {
     if (!chart) {
@@ -56,15 +54,12 @@ export const CaptchaChart = ({
   }
 
   return (
-    <div className='overflow-hidden rounded-lg border border-gray-200 bg-white p-4 dark:border-slate-800/60 dark:bg-slate-900/25'>
-      {children}
-      <MainChart
-        chartId='captcha-chart'
-        options={options}
-        dataNames={dataNames}
-        className={className || 'mt-5 h-80 md:mt-0 [&_svg]:!overflow-visible'}
-        deps={deps}
-      />
-    </div>
+    <MainChart
+      chartId='captcha-chart'
+      options={options}
+      dataNames={dataNames}
+      className={className || 'mt-5 h-80 md:mt-0 [&_svg]:!overflow-visible'}
+      deps={deps}
+    />
   )
 }

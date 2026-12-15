@@ -9,6 +9,7 @@ import { useSearchParams } from 'react-router'
 import * as v2 from '~/api/v2/endpoints'
 import { V2CommonParams, V2DataType, V2Filter } from '~/api/v2/types'
 import { VALID_DIMENSIONS_BY_TYPE } from '~/lib/v2Dimensions'
+import { hasCustomEventFilter } from '~/pages/Project/View/v2/adapters'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import { useCurrentProject } from '~/providers/CurrentProjectProvider'
 
@@ -60,36 +61,68 @@ const compareOverride = (
   return { ...rest, from: compare.from, to: compare.to }
 }
 
+type PanelParams = V2CommonParams & {
+  measure?: string
+  mode?: string
+  timeBucket?: string
+  metrics?: string[]
+  dimension?: string
+  sort?: string
+  eid?: string
+  events?: string[]
+}
+
+const keepMatchingPanel =
+  (pid: string, type: V2DataType, params: PanelParams) =>
+  <T>(previous: T, query?: { queryKey: readonly unknown[] }) => {
+    const key = query?.queryKey
+    const prior = key?.[4] as PanelParams | undefined
+    if (!prior || key?.[1] !== pid || key[2] !== type) return undefined
+    return prior.dimension === params.dimension &&
+      prior.eid === params.eid &&
+      prior.sort === params.sort &&
+      prior.measure === params.measure &&
+      prior.mode === params.mode &&
+      prior.timeBucket === params.timeBucket &&
+      JSON.stringify(prior.metrics) === JSON.stringify(params.metrics) &&
+      JSON.stringify(prior.events) === JSON.stringify(params.events) &&
+      hasCustomEventFilter(prior.filters || []) ===
+        hasCustomEventFilter(params.filters || [])
+      ? previous
+      : undefined
+  }
+
 export const useSummaryQuery = <T extends V2DataType>(
   dataType: T,
-  opts: { measure?: string; enabled?: boolean } = {},
+  { enabled, ...opts }: v2.SummaryParams & { enabled?: boolean } = {},
 ) => {
   const { pid, common } = useV2CommonParams(dataType)
-  const params = { ...common, measure: opts.measure }
+  const params = { ...common, ...opts }
 
   return useQuery({
     queryKey: ['v2', pid, dataType, 'summary', params],
     queryFn: ({ signal }) => v2.getSummary(pid, dataType, params, signal),
-    placeholderData: keepPreviousData,
-    enabled: opts.enabled,
+    placeholderData: keepMatchingPanel(pid, dataType, params),
+    enabled,
   })
 }
 
 export const useCompareSummaryQuery = <T extends V2DataType>(
   dataType: T,
-  opts: { measure?: string; enabled?: boolean } = {},
+  { enabled: active, ...opts }: v2.SummaryParams & { enabled?: boolean } = {},
 ) => {
   const { pid, common } = useV2CommonParams(dataType)
   const compare = useCompareParams()
   const params = compare
-    ? { ...compareOverride(common, compare), measure: opts.measure }
+    ? { ...compareOverride(common, compare), ...opts }
     : null
-  const enabled = Boolean(params) && opts.enabled !== false
+  const enabled = Boolean(params) && active !== false
 
   return useQuery({
     queryKey: ['v2', pid, dataType, 'summary', params],
     queryFn: ({ signal }) => v2.getSummary(pid, dataType, params!, signal),
-    placeholderData: enabled ? keepPreviousData : undefined,
+    placeholderData:
+      enabled && params ? keepMatchingPanel(pid, dataType, params) : undefined,
     enabled,
   })
 }
@@ -99,9 +132,6 @@ interface TimeseriesOpts {
   mode?: 'periodical' | 'cumulative'
   measure?: string
   enabled?: boolean
-  // Overrides the bucket from the URL, for tabs whose data source supports a
-  // narrower set of buckets than the project view offers.
-  timeBucket?: string
 }
 
 export const useTimeseriesQuery = (
@@ -112,7 +142,7 @@ export const useTimeseriesQuery = (
   const { timeBucket } = useViewProjectContext()
   const params = {
     ...common,
-    timeBucket: opts.timeBucket || timeBucket || undefined,
+    timeBucket: timeBucket || undefined,
     metrics: opts.metrics,
     mode: opts.mode,
     measure: opts.measure,
@@ -121,7 +151,7 @@ export const useTimeseriesQuery = (
   return useQuery({
     queryKey: ['v2', pid, dataType, 'timeseries', params],
     queryFn: ({ signal }) => v2.getTimeseries(pid, dataType, params, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: keepMatchingPanel(pid, dataType, params),
     enabled: opts.enabled,
   })
 }
@@ -136,7 +166,7 @@ export const useCompareTimeseriesQuery = (
   const params = compare
     ? {
         ...compareOverride(common, compare),
-        timeBucket: opts.timeBucket || timeBucket || undefined,
+        timeBucket: timeBucket || undefined,
         metrics: opts.metrics,
         mode: opts.mode,
         measure: opts.measure,
@@ -147,12 +177,14 @@ export const useCompareTimeseriesQuery = (
   return useQuery({
     queryKey: ['v2', pid, dataType, 'timeseries', params],
     queryFn: ({ signal }) => v2.getTimeseries(pid, dataType, params!, signal),
-    placeholderData: enabled ? keepPreviousData : undefined,
+    placeholderData:
+      enabled && params ? keepMatchingPanel(pid, dataType, params) : undefined,
     enabled,
   })
 }
 
 interface BreakdownOpts {
+  eid?: string
   dimension: string
   metrics?: string[]
   limit?: number
@@ -163,29 +195,36 @@ interface BreakdownOpts {
   enabled?: boolean
 }
 
+const useBreakdownParams = (
+  dataType: V2DataType,
+  { enabled, extraFilters, ...opts }: BreakdownOpts,
+) => {
+  const { pid, common } = useV2CommonParams(dataType)
+  const { timeBucket } = useViewProjectContext()
+  const params = {
+    ...common,
+    ...opts,
+    filters: opts.eid
+      ? undefined
+      : extraFilters
+        ? [...(common.filters || []), ...extraFilters]
+        : common.filters,
+    timeBucket: opts.eid ? timeBucket || undefined : undefined,
+  }
+
+  return { pid, params, enabled }
+}
+
 export const useBreakdownQuery = (
   dataType: V2DataType,
   opts: BreakdownOpts,
 ) => {
-  const { pid, common } = useV2CommonParams(dataType)
-  const params = {
-    ...common,
-    filters: opts.extraFilters
-      ? [...(common.filters || []), ...opts.extraFilters]
-      : common.filters,
-    dimension: opts.dimension,
-    metrics: opts.metrics,
-    limit: opts.limit,
-    offset: opts.offset,
-    sort: opts.sort,
-    measure: opts.measure,
-  }
-
+  const { pid, params, enabled } = useBreakdownParams(dataType, opts)
   return useQuery({
     queryKey: ['v2', pid, dataType, 'breakdown', params],
     queryFn: ({ signal }) => v2.getBreakdown(pid, dataType, params, signal),
-    placeholderData: keepPreviousData,
-    enabled: opts.enabled,
+    placeholderData: keepMatchingPanel(pid, dataType, params),
+    enabled,
   })
 }
 
@@ -195,18 +234,7 @@ export const useBreakdownDetailsQuery = (
   dataType: V2DataType,
   opts: Omit<BreakdownOpts, 'limit' | 'offset'>,
 ) => {
-  const { pid, common } = useV2CommonParams(dataType)
-  const params = {
-    ...common,
-    filters: opts.extraFilters
-      ? [...(common.filters || []), ...opts.extraFilters]
-      : common.filters,
-    dimension: opts.dimension,
-    metrics: opts.metrics,
-    sort: opts.sort,
-    measure: opts.measure,
-  }
-
+  const { pid, params, enabled } = useBreakdownParams(dataType, opts)
   return useInfiniteQuery({
     queryKey: ['v2', pid, dataType, 'breakdown-details', params],
     queryFn: ({ signal, pageParam }) =>
@@ -235,8 +263,8 @@ export const useBreakdownDetailsQuery = (
 
       return loaded < total ? loaded : undefined
     },
-    placeholderData: keepPreviousData,
-    enabled: opts.enabled,
+    placeholderData: keepMatchingPanel(pid, dataType, params),
+    enabled,
   })
 }
 
@@ -246,7 +274,6 @@ export const useSeoStatusQuery = () => {
   return useQuery({
     queryKey: ['v2', pid, 'seo', 'status'],
     queryFn: ({ signal }) => v2.getSeoStatus(pid, signal),
-    placeholderData: keepPreviousData,
   })
 }
 
@@ -302,7 +329,7 @@ export const useCustomEventsTimeseriesQuery = (
   return useQuery({
     queryKey: ['v2', pid, 'traffic', 'custom-events-timeseries', params],
     queryFn: ({ signal }) => v2.getCustomEventsTimeseries(pid, params, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: keepMatchingPanel(pid, 'traffic', params),
     enabled: events.length > 0 && opts.enabled !== false,
   })
 }
@@ -318,8 +345,28 @@ export const useCustomMetricsQuery = (
   return useQuery({
     queryKey: ['v2', pid, 'traffic', 'custom-metrics', params],
     queryFn: ({ signal }) => v2.getCustomMetrics(pid, params, signal),
-    placeholderData: keepPreviousData,
     enabled: Boolean(metrics) && opts.enabled !== false,
+  })
+}
+
+export const useMetadataQuery = (
+  mode: 'property' | 'customEvent',
+  key: string,
+  enabled: boolean,
+) => {
+  const { pid, common } = useV2CommonParams('traffic')
+
+  return useQuery({
+    queryKey: ['v2', pid, 'traffic', 'metadata', mode, key, common],
+    queryFn: ({ signal }) =>
+      mode === 'property'
+        ? v2.getPagePropertiesMetadata(
+            pid,
+            { ...common, property: key },
+            signal,
+          )
+        : v2.getCustomEventsMetadata(pid, { ...common, event: key }, signal),
+    enabled: enabled && Boolean(key),
   })
 }
 
@@ -392,12 +439,18 @@ export const useErrorDetailsQuery = (
 ) => {
   const { pid, common } = useV2CommonParams('errors')
   const { timeBucket } = useViewProjectContext()
-  const params = { ...common, timeBucket: timeBucket || undefined }
+  const params = {
+    ...common,
+    filters: undefined,
+    timeBucket: timeBucket || undefined,
+    includeBreakdowns: false,
+  }
 
   return useQuery({
     queryKey: ['v2', pid, 'errors', 'details', eid, params],
     queryFn: ({ signal }) => v2.getErrorDetails(pid, eid!, params, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) =>
+      query?.queryKey[4] === eid ? previous : undefined,
     enabled: Boolean(eid) && opts.enabled !== false,
   })
 }
@@ -421,7 +474,8 @@ export const useErrorSessionsQuery = (
       ),
     initialPageParam: 0,
     getNextPageParam: listNextPageParam(ERROR_SESSIONS_PAGE_SIZE),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) =>
+      query?.queryKey[4] === eid ? previous : undefined,
     enabled: Boolean(eid) && opts.enabled !== false,
   })
 }
@@ -461,7 +515,8 @@ export const useSessionDetailsQuery = (
   return useQuery({
     queryKey: ['v2', pid, 'sessions', 'details', psid, params],
     queryFn: ({ signal }) => v2.getSessionDetails(pid, psid!, params, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) =>
+      query?.queryKey[4] === psid ? previous : undefined,
     enabled: Boolean(psid) && opts.enabled !== false,
   })
 }
@@ -507,7 +562,8 @@ export const useProfileDetailsQuery = (
     queryKey: ['v2', pid, 'profiles', 'details', profileId, params],
     queryFn: ({ signal }) =>
       v2.getProfileDetails(pid, profileId!, params, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) =>
+      query?.queryKey[4] === profileId ? previous : undefined,
     enabled: Boolean(profileId) && opts.enabled !== false,
   })
 }
@@ -529,8 +585,20 @@ export const useProfileSessionsQuery = (
       ),
     initialPageParam: 0,
     getNextPageParam: listNextPageParam(LIST_PAGE_SIZE),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) =>
+      query?.queryKey[4] === profileId ? previous : undefined,
     enabled: Boolean(profileId) && opts.enabled !== false,
+  })
+}
+
+export const useJourneysQuery = (opts: { steps: number; journeys: number }) => {
+  const { pid, common } = useV2CommonParams('traffic')
+  const params = { ...common, ...opts }
+
+  return useQuery({
+    queryKey: ['v2', pid, 'journeys', params],
+    queryFn: ({ signal }) => v2.getJourneys(pid, params, signal),
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -542,9 +610,10 @@ export const useFunnelQuery = (
   const params = { ...common, funnelId: funnelId! }
 
   return useQuery({
-    queryKey: ['v2', pid, 'funnel', params],
+    queryKey: ['v2', pid, 'funnel', funnelId, common],
     queryFn: ({ signal }) => v2.getFunnel(pid, params, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) =>
+      query?.queryKey[3] === funnelId ? previous : undefined,
     enabled: Boolean(funnelId) && opts.enabled !== false,
   })
 }

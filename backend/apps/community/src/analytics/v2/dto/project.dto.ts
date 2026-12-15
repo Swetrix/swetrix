@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger'
+import { ApiProperty, IntersectionType, PickType } from '@nestjs/swagger'
 import { Transform, Type } from 'class-transformer'
 import {
   IsBoolean,
@@ -12,9 +12,21 @@ import {
   Min,
 } from 'class-validator'
 
+import { GetJourneySessionsDto } from '../../dto/get-journey-sessions.dto'
+import { GetJourneysDto } from '../../dto/get-journeys.dto'
 import { TimeBucketType } from '../../dto/getData.dto'
-import { V2_MAX_ENTITY_LIMIT } from './entities.dto'
+import { V2EntityListDto, V2_MAX_ENTITY_LIMIT } from './entities.dto'
 import { V2BaseQueryDto, V2ProjectParamsDto } from './v2-base.dto'
+
+export class V2JourneysQueryDto extends IntersectionType(
+  V2BaseQueryDto,
+  PickType(GetJourneysDto, ['steps', 'journeys'] as const),
+) {}
+
+export class V2JourneySessionsQueryDto extends IntersectionType(
+  V2EntityListDto,
+  PickType(GetJourneySessionsDto, ['step', 'page'] as const),
+) {}
 
 export class V2FunnelQueryDto extends V2BaseQueryDto {
   @ApiProperty({

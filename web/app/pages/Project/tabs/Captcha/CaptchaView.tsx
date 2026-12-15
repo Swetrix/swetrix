@@ -10,7 +10,7 @@ import {
   ClockIcon,
   ShieldCheckIcon,
 } from '@phosphor-icons/react'
-import { useMemo, useRef, useCallback } from 'react'
+import { useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -20,10 +20,12 @@ import {
 } from '~/hooks/v2/useV2Queries'
 import { chartTypes } from '~/lib/constants'
 import { Entry } from '~/lib/models/Entry'
-import { MetricCard } from '~/pages/Project/tabs/Traffic/MetricCards'
+import {
+  MetricCard,
+  MetricRetry,
+} from '~/pages/Project/tabs/Traffic/MetricCards'
 import { useCurrentProject } from '~/providers/CurrentProjectProvider'
 import { useTheme } from '~/providers/ThemeProvider'
-import Loader from '~/ui/Loader'
 import { CompactNumberFlow, DurationFlow, PercentFlow } from '~/ui/NumberFlow'
 import { nFormatter } from '~/utils/generic'
 
@@ -31,7 +33,13 @@ import CCRow from '../../View/components/CCRow'
 import DashboardHeader from '../../View/components/DashboardHeader'
 import Filters from '../../View/components/Filters'
 import ProjectViewHeaderActions from '../../View/components/ProjectViewHeaderActions'
+import { PanelEmptyState } from '../../View/Panels'
 import { BreakdownPanel, BreakdownSubTab } from '../../View/v2/BreakdownPanel'
+import {
+  ChartErrorState,
+  ChartLoadingState,
+  RefetchIndicator,
+} from '../../View/v2/loading'
 import { useViewProjectContext } from '../../View/ViewProject'
 import { getDeviceRowMapper } from '../../View/ViewProject.helpers'
 
@@ -81,7 +89,7 @@ interface CaptchaViewProps {
 const CaptchaView = (_props: CaptchaViewProps) => {
   const { theme } = useTheme()
   const { project } = useCurrentProject()
-  const { timeBucket, timeFormat, filters, rotateXAxis } =
+  const { timeBucket, timeFormat, filters, rotateXAxis, isActiveCompare } =
     useViewProjectContext()
 
   const {
@@ -89,16 +97,22 @@ const CaptchaView = (_props: CaptchaViewProps) => {
     i18n: { language },
   } = useTranslation('common')
 
-  const hasShownContentRef = useRef(false)
-
-  const summaryQuery = useSummaryQuery('captcha')
-  const compareSummaryQuery = useCompareSummaryQuery('captcha')
-  const timeseriesQuery = useTimeseriesQuery('captcha')
+  const waitingForEvents = !_isEmpty(project) && !project?.isCaptchaDataExists
+  const summaryOptions = {
+    enabled: !waitingForEvents,
+    includeBreakdowns: false,
+  }
+  const summaryQuery = useSummaryQuery('captcha', summaryOptions)
+  const compareSummaryQuery = useCompareSummaryQuery('captcha', summaryOptions)
+  const timeseriesQuery = useTimeseriesQuery('captcha', {
+    enabled: !waitingForEvents,
+  })
 
   const summary = summaryQuery.data?.data
   const summaryData = summary?.current ?? null
-  const summaryCompareData =
-    compareSummaryQuery.data?.data.current ?? summary?.previous ?? null
+  const summaryCompareData = isActiveCompare
+    ? compareSummaryQuery.data?.data.current
+    : summary?.previous
 
   const chartData = useMemo(
     () => pivotCaptchaTimeseries(timeseriesQuery.data?.data),
@@ -119,20 +133,17 @@ const CaptchaView = (_props: CaptchaViewProps) => {
 
   const tnMapping = captchaTypeNameMapping(t)
 
-  const summaryLoaded = Boolean(summaryQuery.data)
+  const emptySummary = !summaryData?.generated && !summaryData?.passed
+  const isSummaryLoading =
+    summaryQuery.isPending || (summaryQuery.isPlaceholderData && emptySummary)
+  const isChartLoading =
+    timeseriesQuery.isPending ||
+    (timeseriesQuery.isPlaceholderData && (emptySummary || !chartData.x.length))
 
-  const isPanelsDataEmptyRaw =
-    summaryLoaded && !summaryData?.generated && !summaryData?.passed
-
-  if (summaryLoaded && !isPanelsDataEmptyRaw) {
-    hasShownContentRef.current = true
-  }
-
-  const isPanelsDataEmpty = isPanelsDataEmptyRaw && !hasShownContentRef.current
-
-  // Queries keep previous data across period/filter changes, so `isLoading` only
-  // ever means "nothing cached to show yet" — exactly when a spinner is wanted.
-  const isChartLoading = summaryQuery.isLoading || timeseriesQuery.isLoading
+  const isRefetching =
+    summaryQuery.isRefetching ||
+    timeseriesQuery.isRefetching ||
+    compareSummaryQuery.isFetching
 
   const panels = useMemo(
     () =>
@@ -251,12 +262,10 @@ const CaptchaView = (_props: CaptchaViewProps) => {
   const formatSecondsChange = (value: number) =>
     `${value > 0 ? '+' : value < 0 ? '-' : ''}${Math.abs(Number(value || 0)).toFixed(2)}s`
 
-  // Built even before the summary lands: the cards read zero and roll up to the
-  // real values, so the row holds its height rather than appearing late.
   const summaryCards = [
     {
       label: t('project.captchaAnalytics.generated'),
-      value: summaryData?.generated || 0,
+      value: summaryData?.generated,
       change:
         summaryData && summaryCompareData
           ? (summaryData.generated || 0) - (summaryCompareData.generated || 0)
@@ -266,7 +275,7 @@ const CaptchaView = (_props: CaptchaViewProps) => {
     },
     {
       label: t('project.captchaAnalytics.passed'),
-      value: summaryData?.passed || 0,
+      value: summaryData?.passed,
       change:
         summaryData && summaryCompareData
           ? (summaryData.passed || 0) - (summaryCompareData.passed || 0)
@@ -276,7 +285,7 @@ const CaptchaView = (_props: CaptchaViewProps) => {
     },
     {
       label: t('project.captchaAnalytics.passRate'),
-      value: summaryData?.passRate as number,
+      value: summaryData?.passRate,
       change:
         summaryData &&
         summaryCompareData &&
@@ -289,7 +298,7 @@ const CaptchaView = (_props: CaptchaViewProps) => {
     },
     {
       label: t('project.captchaAnalytics.medianSolve'),
-      value: summaryData?.solveP50 || 0,
+      value: summaryData?.solveP50,
       change:
         summaryData &&
         summaryCompareData &&
@@ -312,6 +321,8 @@ const CaptchaView = (_props: CaptchaViewProps) => {
       {summaryCards.map((card) => (
         <MetricCard
           key={card.label}
+          isLoading={isSummaryLoading}
+          isError={summaryQuery.isLoadingError}
           label={card.label}
           value={card.value}
           change={card.change}
@@ -319,17 +330,23 @@ const CaptchaView = (_props: CaptchaViewProps) => {
           valueMapper={card.valueMapper}
         />
       ))}
+      {summaryQuery.isLoadingError ? (
+        <MetricRetry onRetry={() => void summaryQuery.refetch()} />
+      ) : null}
     </div>
   )
 
-  // Show waiting state if project has no captcha data yet
-  if (!_isEmpty(project) && !project?.isCaptchaDataExists) {
+  if (waitingForEvents) {
     return <WaitingForCaptchaEvent />
   }
 
   const headerRightContent = <ProjectViewHeaderActions tnMapping={tnMapping} />
 
-  if (isPanelsDataEmpty) {
+  if (
+    summaryQuery.isSuccess &&
+    !summaryQuery.isPlaceholderData &&
+    emptySummary
+  ) {
     return (
       <>
         <DashboardHeader
@@ -349,27 +366,28 @@ const CaptchaView = (_props: CaptchaViewProps) => {
       />
       <div>
         <Filters className='mb-3' tnMapping={tnMapping} />
-        {isChartLoading ? (
-          // Mirrors CaptchaChart's own container so the box keeps its size once
-          // the chart takes over from the spinner.
-          <div className='overflow-hidden rounded-lg border border-gray-200 bg-white p-4 dark:border-slate-800/60 dark:bg-slate-900/25'>
-            {summaryCardsRow}
-            <div className='mt-5 flex h-80 items-center justify-center md:mt-0'>
-              <Loader className='pt-0!' />
+        <div className='relative overflow-hidden rounded-lg border border-gray-200 bg-white p-4 dark:border-slate-800/60 dark:bg-slate-900/25'>
+          {isRefetching ? <RefetchIndicator /> : null}
+          {summaryCardsRow}
+          {isChartLoading ? (
+            <ChartLoadingState className='mt-5 md:mt-0' />
+          ) : timeseriesQuery.isLoadingError ? (
+            <ChartErrorState onRetry={() => void timeseriesQuery.refetch()} />
+          ) : chartData.x.length ? (
+            <CaptchaChart
+              chart={chartData}
+              timeBucket={timeBucket}
+              timeFormat={timeFormat}
+              rotateXAxis={rotateXAxis}
+              chartType={chartTypes.line}
+              dataNames={dataNames}
+            />
+          ) : (
+            <div className='h-80'>
+              <PanelEmptyState message={t('project.noParamData')} />
             </div>
-          </div>
-        ) : !_isEmpty(chartData.x) ? (
-          <CaptchaChart
-            chart={chartData}
-            timeBucket={timeBucket}
-            timeFormat={timeFormat}
-            rotateXAxis={rotateXAxis}
-            chartType={chartTypes.line}
-            dataNames={dataNames}
-          >
-            {summaryCardsRow}
-          </CaptchaChart>
-        ) : null}
+          )}
+        </div>
         <div className='mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2'>
           {panels.map((panel) => (
             <BreakdownPanel

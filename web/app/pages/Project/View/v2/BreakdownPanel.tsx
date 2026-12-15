@@ -1,6 +1,4 @@
-import { ArrowsClockwiseIcon, WarningOctagonIcon } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { LinkProps } from 'react-router'
 
 import { V2DataType } from '~/api/v2/types'
@@ -8,11 +6,15 @@ import { useBreakdownDetailsQuery } from '~/hooks/v2/useV2Queries'
 import { useInViewOnce } from '~/hooks/useInViewOnce'
 import { Entry } from '~/lib/models/Entry'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
-import Button from '~/ui/Button'
 import { Text } from '~/ui/Text'
 import { getItem, setItem } from '~/utils/localstorage'
 
-import { Panel, PanelContainer, type PanelProps } from '../Panels'
+import {
+  Panel,
+  PanelContainer,
+  PanelErrorState,
+  type PanelProps,
+} from '../Panels'
 import { groupVersionRows, mapBreakdownRows } from './adapters'
 
 export interface BreakdownSubTab {
@@ -31,6 +33,8 @@ export interface BreakdownSubTab {
 }
 
 interface BreakdownPanelProps {
+  enabled?: boolean
+  eid?: string
   dataType: V2DataType
   panelId: string
   name: string
@@ -68,6 +72,8 @@ const subTabStorageKey = (dataType: string, panelId: string) =>
   `v2PanelTab:${dataType}:${panelId}`
 
 export const BreakdownPanel = ({
+  enabled = true,
+  eid,
   dataType,
   panelId,
   name,
@@ -92,7 +98,6 @@ export const BreakdownPanel = ({
   hidePercentageInDetails,
   disableRowClick,
 }: BreakdownPanelProps) => {
-  const { t } = useTranslation('common')
   const { getFilterLink: getFilterLinkContext } = useViewProjectContext()
   const { ref, hasBeenInView } = useInViewOnce()
 
@@ -124,33 +129,33 @@ export const BreakdownPanel = ({
     : (sort ?? `${primaryMetric}:desc`)
 
   const query = useBreakdownDetailsQuery(dataType, {
+    eid,
     dimension: activeSubTab.dimension || '',
     metrics: resolvedMetrics,
     measure,
     sort: resolvedSort,
-    enabled: hasBeenInView && !isSentinel,
+    enabled: enabled && hasBeenInView && !isSentinel,
   })
 
   const versionsQuery = useBreakdownDetailsQuery(dataType, {
+    eid,
     dimension: activeSubTab.versionsDimension || '',
     metrics: resolvedMetrics,
     measure,
     sort: resolvedSort,
-    enabled: hasBeenInView && Boolean(activeSubTab.versionsDimension),
+    enabled:
+      enabled && hasBeenInView && Boolean(activeSubTab.versionsDimension),
   })
 
   const entries = useMemo(() => {
     const mapped = mapBreakdownRows(
-      query.isPlaceholderData
-        ? undefined
-        : query.data?.pages.flatMap((page) => page.data),
+      query.data?.pages.flatMap((page) => page.data),
       resolvedPrimaryMetric,
       resolvedMetrics,
     )
     return transformEntries ? transformEntries(mapped, activeSubTabId) : mapped
   }, [
     query.data,
-    query.isPlaceholderData,
     resolvedPrimaryMetric,
     resolvedMetrics,
     transformEntries,
@@ -185,39 +190,16 @@ export const BreakdownPanel = ({
           tabs={containerTabs}
           onTabChange={onSubTabChange}
           activeTabId={activeSubTabId}
+          isLoading={!enabled || !hasBeenInView}
         >
-          {activeSubTab.render?.()}
+          {enabled && hasBeenInView ? activeSubTab.render?.() : null}
         </PanelContainer>
       </div>
     )
   }
 
-  // Panels below the fold only start fetching once scrolled into view, which
-  // leaves the query pending rather than loading — both mean "no rows yet".
   const isLoading =
-    query.isLoading ||
-    query.isPlaceholderData ||
-    (!hasBeenInView && !query.data)
-
-  const renderError = () => (
-    <div className='flex h-full flex-1 flex-col items-center justify-center px-4 py-8 text-center'>
-      <div className='mb-3 flex size-10 items-center justify-center rounded-lg bg-gray-100 dark:bg-slate-900'>
-        <WarningOctagonIcon className='size-5 text-gray-400 dark:text-slate-500' />
-      </div>
-      <Text as='p' size='sm' colour='secondary'>
-        {t('apiNotifications.somethingWentWrong')}
-      </Text>
-      <Button
-        className='mt-3 gap-1.5'
-        onClick={() => query.refetch()}
-        variant='secondary'
-        size='sm'
-      >
-        <ArrowsClockwiseIcon className='size-4' />
-        {t('project.refreshStats')}
-      </Button>
-    </div>
-  )
+    !enabled || query.isPending || (query.isPlaceholderData && !entries.length)
 
   return (
     <div ref={ref} className='min-w-0'>
@@ -229,8 +211,8 @@ export const BreakdownPanel = ({
         data={entries}
         isLoading={isLoading}
         customRenderer={
-          query.isError
-            ? renderError
+          query.isLoadingError
+            ? () => <PanelErrorState onRetry={() => void query.refetch()} />
             : !isLoading && entries.length === 0 && activeSubTab.emptyMessage
               ? () => (
                   <div className='flex flex-1 items-center justify-center px-6 py-8 text-center'>
@@ -275,9 +257,7 @@ export const BreakdownPanel = ({
         hidePercentageInDetails={hidePercentageInDetails}
         disableRowClick={activeSubTab.disableRowClick ?? disableRowClick}
         dataLoading={query.isFetching && !query.isFetchingNextPage}
-        isRefetching={
-          query.isFetching && !query.isLoading && !query.isFetchingNextPage
-        }
+        isRefetching={query.isRefetching}
         onLoadMore={query.hasNextPage ? () => query.fetchNextPage() : undefined}
         loadingMore={query.isFetchingNextPage}
       />

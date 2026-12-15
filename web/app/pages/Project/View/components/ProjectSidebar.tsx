@@ -109,6 +109,9 @@ interface ProjectSidebarProps {
   isEmbedded?: boolean
 }
 
+const isModifiedClick = (e: React.MouseEvent) =>
+  e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+
 const CollapsibleGroup: React.FC<{
   group: TabGroup
   activeTab: ProjectTabKey
@@ -158,6 +161,7 @@ const CollapsibleGroup: React.FC<{
               const iconColorClass = ICON_COLORS[tab.id] || 'text-gray-500'
 
               const handleClick = (e: React.MouseEvent) => {
+                if (isModifiedClick(e)) return
                 if (tab.id === 'settings') {
                   onMobileClose?.()
                   return
@@ -259,6 +263,7 @@ const CollapsibleGroup: React.FC<{
               const iconColorClass = ICON_COLORS[tab.id] || 'text-gray-500'
 
               const handleClick = (e: React.MouseEvent) => {
+                if (isModifiedClick(e)) return
                 if (tab.id === 'settings') {
                   onMobileClose?.()
                   return // Let the Link handle navigation
@@ -567,6 +572,7 @@ const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
               const iconColorClass = ICON_COLORS[askAiTab.id] || 'text-gray-500'
 
               const handleClick = (e: React.MouseEvent) => {
+                if (isModifiedClick(e)) return
                 e.preventDefault()
                 if (!dataLoading) {
                   handleTabChange(askAiTab.id as keyof typeof PROJECT_TABS)

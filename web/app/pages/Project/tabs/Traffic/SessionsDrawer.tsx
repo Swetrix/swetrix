@@ -58,7 +58,7 @@ const mapV1SessionKeys = (session: Record<string, any>): SessionType =>
   }) as SessionType
 
 async function fetchProxySessionsPage(
-  action: 'getGoalSessions' | 'getJourneySessions',
+  action: 'getGoalSessions',
   projectId: string,
   params: Record<string, unknown>,
   signal?: AbortSignal,
@@ -290,22 +290,18 @@ export const SessionsDrawer = ({
           )
           newSessions = result.data as unknown as ErrorAffectedSession[]
         } else if (isJourneyMode) {
-          newSessions = await fetchProxySessionsPage(
-            'getJourneySessions',
+          const result = await v2api.getJourneySessions(
             projectId,
             {
-              period,
-              from,
-              to,
-              timezone,
-              step: journeyStep,
-              page: journeyPage,
-              filters: stableFilters,
-              take: SESSIONS_TAKE,
-              skip: currentSkip,
+              ...commonParams,
+              step: journeyStep!,
+              page: journeyPage!,
+              limit: SESSIONS_TAKE,
+              offset: currentSkip,
             },
             signal,
           )
+          newSessions = result.data
         } else if (isGoalMode) {
           newSessions = await fetchProxySessionsPage(
             'getGoalSessions',

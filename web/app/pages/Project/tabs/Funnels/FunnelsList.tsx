@@ -15,10 +15,13 @@ import { useTranslation } from 'react-i18next'
 
 import type { AnalyticsFunnel, Funnel } from '~/lib/models/Project'
 import { FunnelChart } from '~/pages/Project/tabs/Funnels/FunnelChart'
-import { RefetchIndicator } from '~/pages/Project/View/v2/loading'
+import {
+  ChartErrorState,
+  ChartLoadingState,
+  RefetchIndicator,
+} from '~/pages/Project/View/v2/loading'
 import { useAuth } from '~/providers/AuthProvider'
 import Button from '~/ui/Button'
-import Loader from '~/ui/Loader'
 import { Text } from '~/ui/Text'
 import { nLocaleFormatter } from '~/utils/generic'
 
@@ -33,6 +36,7 @@ interface FunnelsListProps {
   funnelData: FunnelData | null
   funnelDataLoading: boolean
   funnelDataRefetching: boolean
+  onRetry?: () => void
   onToggleFunnel: (id: string) => void
   onBarClick: (stepIndex: number) => void
   openFunnelSettings: (funnel?: Funnel) => void
@@ -47,6 +51,7 @@ interface FunnelCardProps {
   funnelData: FunnelData | null
   funnelDataLoading: boolean
   funnelDataRefetching: boolean
+  onRetry?: () => void
   onToggleFunnel: (id: string) => void
   onBarClick: (stepIndex: number) => void
   openFunnelSettings: (funnel: Funnel) => void
@@ -188,6 +193,7 @@ const FunnelCard = ({
   funnelData,
   funnelDataLoading,
   funnelDataRefetching,
+  onRetry,
   onToggleFunnel,
   onBarClick,
   openFunnelSettings,
@@ -271,7 +277,9 @@ const FunnelCard = ({
           className='border-t border-gray-200 px-4 py-4 sm:px-6 dark:border-slate-700'
         >
           {funnelDataLoading ? (
-            <Loader />
+            <ChartLoadingState className='h-[388px]' />
+          ) : onRetry ? (
+            <ChartErrorState onRetry={onRetry} />
           ) : (
             <FunnelExpandedChart
               funnelData={funnelData}
@@ -320,6 +328,7 @@ const FunnelsList = ({
   funnelData,
   funnelDataLoading,
   funnelDataRefetching,
+  onRetry,
   onToggleFunnel,
   onBarClick,
   openFunnelSettings,
@@ -339,6 +348,7 @@ const FunnelsList = ({
           funnelData={funnelData}
           funnelDataLoading={funnelDataLoading}
           funnelDataRefetching={funnelDataRefetching}
+          onRetry={onRetry}
           onToggleFunnel={onToggleFunnel}
           onBarClick={onBarClick}
           deleteFunnel={deleteFunnel}

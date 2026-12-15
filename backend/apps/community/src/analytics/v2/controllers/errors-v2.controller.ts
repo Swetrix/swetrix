@@ -27,16 +27,13 @@ import { CacheableAnalytics } from '../../protection/cacheable-analytics.decorat
 import { PublicProjectCacheInterceptor } from '../../protection/public-project-cache.interceptor'
 import { AnalyticsV2Service } from '../analytics-v2.service'
 import {
+  V2ErrorBreakdownDto,
   V2ErrorDetailQueryDto,
   V2ErrorParamsDto,
   V2ErrorSessionsQueryDto,
   V2ErrorsQueryDto,
 } from '../dto/entities.dto'
-import {
-  V2BreakdownDto,
-  V2ProjectParamsDto,
-  V2TimeseriesDto,
-} from '../dto/v2-base.dto'
+import { V2ProjectParamsDto, V2TimeseriesDto } from '../dto/v2-base.dto'
 
 @ApiTags('Analytics v2')
 @ApiBearerAuth()
@@ -139,7 +136,7 @@ export class ErrorsV2Controller {
   })
   async getBreakdown(
     @Param() { pid }: V2ProjectParamsDto,
-    @Query() query: V2BreakdownDto,
+    @Query() query: V2ErrorBreakdownDto,
     @CurrentUserId() uid: string,
     @Headers() headers: { 'x-password'?: string },
   ) {

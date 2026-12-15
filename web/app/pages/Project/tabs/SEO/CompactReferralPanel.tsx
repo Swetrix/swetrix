@@ -1,12 +1,13 @@
-import _isEmpty from 'lodash/isEmpty'
 import _round from 'lodash/round'
 import React, { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { Entry } from '~/lib/models/Entry'
-import { PanelEmptyState, PanelLoadingState } from '~/pages/Project/View/Panels'
-import { RefetchIndicator } from '~/pages/Project/View/v2/loading'
-import { PanelHeader } from '~/pages/Project/View/components/PanelHeader'
+import {
+  PanelContainer,
+  PanelEmptyState,
+  PanelErrorState,
+} from '~/pages/Project/View/Panels'
 import { Text } from '~/ui/Text'
 import { nFormatter } from '~/utils/generic'
 
@@ -20,14 +21,17 @@ interface CompactReferralPanelProps {
   rowMapper: (entry: any) => React.ReactNode
   isLoading?: boolean
   isRefetching?: boolean
+  onRetry?: () => void
 }
 
 const CompactReferralPanel = ({
   title,
   data,
+  icon,
   rowMapper,
   isLoading,
   isRefetching,
+  onRetry,
 }: CompactReferralPanelProps) => {
   const { t } = useTranslation('common')
   const total = useMemo(() => data.reduce((sum, e) => sum + e.count, 0), [data])
@@ -57,20 +61,6 @@ const CompactReferralPanel = ({
 
   const col1 = allRows.slice(0, COMPACT_ENTRIES_PER_COL)
   const col2 = allRows.slice(COMPACT_ENTRIES_PER_COL)
-
-  if (isLoading || _isEmpty(data)) {
-    return (
-      <div className='relative min-w-0 overflow-hidden rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-slate-800/60 dark:bg-slate-900/25'>
-        {isRefetching ? <RefetchIndicator /> : null}
-        <PanelHeader name={title} />
-        {isLoading ? (
-          <PanelLoadingState />
-        ) : (
-          <PanelEmptyState message={t('project.noParamData')} />
-        )}
-      </div>
-    )
-  }
 
   const renderRow = (
     { entry, isOther }: { entry: Entry; isOther: boolean },
@@ -115,25 +105,36 @@ const CompactReferralPanel = ({
   }
 
   return (
-    <div className='relative min-w-0 overflow-hidden rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-slate-800/60 dark:bg-slate-900/25'>
-      {isRefetching ? <RefetchIndicator /> : null}
-      <PanelHeader
-        name={title}
-        actions={
+    <PanelContainer
+      type='referrals'
+      name={title}
+      icon={icon}
+      contentClassName='relative flex min-h-[180px] flex-col'
+      isLoading={isLoading}
+      isRefetching={isRefetching}
+      actions={
+        data.length && !isLoading ? (
           <Text size='sm' weight='medium' className='shrink-0 tabular-nums'>
             {nFormatter(total, 1)}
           </Text>
-        }
-      />
-      <div className='grid grid-cols-2 gap-x-3'>
-        <div className='space-y-0.5'>
-          {col1.map((row, i) => renderRow(row, i))}
+        ) : null
+      }
+    >
+      {onRetry ? (
+        <PanelErrorState onRetry={onRetry} />
+      ) : data.length ? (
+        <div className='grid grid-cols-2 gap-x-3'>
+          <div className='space-y-0.5'>
+            {col1.map((row, i) => renderRow(row, i))}
+          </div>
+          <div className='space-y-0.5'>
+            {col2.map((row, i) => renderRow(row, i + COMPACT_ENTRIES_PER_COL))}
+          </div>
         </div>
-        <div className='space-y-0.5'>
-          {col2.map((row, i) => renderRow(row, i + COMPACT_ENTRIES_PER_COL))}
-        </div>
-      </div>
-    </div>
+      ) : (
+        <PanelEmptyState message={t('project.noParamData')} />
+      )}
+    </PanelContainer>
   )
 }
 

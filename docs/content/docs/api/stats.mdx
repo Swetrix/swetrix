@@ -1263,14 +1263,14 @@ The number of sessions to skip (for pagination).
 
 ### GET /v1/log/journeys
 
-Returns the most popular journeys — the ordered sequences of pages visitors viewed within a session. This is the data behind the Journeys tab of the dashboard.
+Returns the most popular journeys — the ordered sequences of pages visitors viewed within a session. See the [v2 Journeys endpoints](/statistics-api-v2#journeys) for the dashboard report and session lookup.
 
 ```bash
 curl 'https://api.swetrix.com/v1/log/journeys?pid=YOUR_PROJECT_ID&period=7d&steps=3&journeys=20'\
   -H "X-Api-Key: ${SWETRIX_API_KEY}"
 ```
 
-Each journey in the response is a `path` (an array of page paths) together with `value` — the number of sessions that followed it. The response also includes `totalSessions`, the total number of sessions in the period.
+Each journey in the response is a `path` (an array of page paths) together with `value` — the number of sessions that followed it. The response also includes `totalSessions`, the number of sessions with at least two steps in the period.
 
 #### Parameters
 
@@ -1367,6 +1367,8 @@ The parameters are the same as for the [`/log` endpoint](#get-v1log).
 ### GET /v1/log/bots
 
 Returns the [Bots dashboard](/analytics-dashboard/bots) report for a project. Supply `pid` and `timeBucket` with a preset `period` or a `from` and `to` pair. Calendar dates use the supplied `timezone`.
+
+Use the [v2 Bots endpoints](/statistics-api-v2#bots) to request the summary, chart, individual breakdowns and AI referrals separately.
 
 ```http
 GET /v1/log/bots?pid=DEMODEMODEMO&period=7d&timeBucket=day&timezone=UTC&scope=ai&provider=OpenAI

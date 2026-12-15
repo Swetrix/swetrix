@@ -48,7 +48,6 @@ interface ErrorMetadataRow {
 export interface ErrorDetailsData {
   details: ErrorDetailsInfo
   metadata: ErrorMetadataRow[]
-  params: Record<string, { name: string | null; count: number }[]>
   chart: ErrorsChartData
   timeBucket: string
 }

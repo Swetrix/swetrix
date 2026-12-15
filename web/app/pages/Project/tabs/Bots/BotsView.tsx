@@ -6,24 +6,28 @@ import {
   SparkleIcon,
   XIcon,
 } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
-import type { BotScope, BotTrafficParams } from '~/api/api.server'
-import { fetchBotTraffic } from '~/hooks/useAnalyticsProxy'
+import type { BotParams, BotScope } from '~/api/v2/types'
+import {
+  useBotSummaryQuery,
+  useBotTimeseriesQuery,
+} from '~/hooks/v2/useBotQueries'
 import { DOCS_URL } from '~/lib/constants'
 import DashboardHeader from '~/pages/Project/View/components/DashboardHeader'
 import { panelControlClasses } from '~/pages/Project/View/components/PanelHeader'
 import {
   ChartErrorState,
+  ChartLoadingState,
   RefetchIndicator,
 } from '~/pages/Project/View/v2/loading'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
-import { MetricCard } from '~/pages/Project/tabs/Traffic/MetricCards'
-import { useCurrentProject } from '~/providers/CurrentProjectProvider'
+import {
+  MetricCard,
+  MetricRetry,
+} from '~/pages/Project/tabs/Traffic/MetricCards'
 import Button from '~/ui/Button'
-import Loader from '~/ui/Loader'
 import { CompactNumberFlow } from '~/ui/NumberFlow'
 import countries from '~/utils/isoCountries'
 
@@ -46,7 +50,6 @@ const metricsByScope = {
 
 const BotsView = () => {
   const { t, i18n } = useTranslation('common')
-  const { id } = useCurrentProject()
   const { period, timeBucket, timezone } = useViewProjectContext()
   const [searchParams, setSearchParams] = useSearchParams()
   const scope: BotScope =
@@ -69,7 +72,7 @@ const BotsView = () => {
     ],
   ] as const
   const hasFilters = filters.some(([, value]) => Boolean(value))
-  const params: BotTrafficParams = {
+  const params: BotParams = {
     scope,
     provider,
     purpose,
@@ -84,11 +87,14 @@ const BotsView = () => {
         }
       : { period }),
   }
-  const query = useQuery({
-    queryKey: ['v2', id, 'bots', params],
-    queryFn: ({ signal }) => fetchBotTraffic(id, params, signal),
-  })
-  const report = query.data
+  const summaryQuery = useBotSummaryQuery(params)
+  const timeseriesQuery = useBotTimeseriesQuery(params)
+  const summary = summaryQuery.data?.data
+  const chart = timeseriesQuery.data?.data
+  const isEmpty = summary?.total === 0
+  const chartEmpty =
+    chart && !chart.allowed.some(Boolean) && !chart.blocked.some(Boolean)
+
   const getFilterLink = (key: BotFilter | 'botScope', value?: string) => {
     const next = new URLSearchParams(searchParams)
     if (value) next.set(key, value)
@@ -103,11 +109,16 @@ const BotsView = () => {
     for (const [key] of filters) next.delete(key)
     setSearchParams(next, { preventScrollReset: true })
   }
-  const showReferrals =
-    report &&
-    scope === 'ai' &&
-    !purpose &&
-    (report.referrals.length > 0 || report.summary.total > 0)
+
+  const emptyState = (
+    <BotActivityEmptyState
+      scope={scope}
+      filtered={hasFilters}
+      onClearFilters={clearBotFilters}
+      onShowAll={() => setFilter('botScope')}
+    />
+  )
+
   return (
     <>
       <DashboardHeader
@@ -163,20 +174,11 @@ const BotsView = () => {
         className='relative overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-slate-800/60 dark:bg-slate-900/25'
         aria-label={t('project.bots.activity')}
       >
-        {query.isFetching && report ? <RefetchIndicator /> : null}
-        {query.isError ? (
-          <ChartErrorState onRetry={() => void query.refetch()} />
-        ) : !report ? (
-          <div className='flex h-80 items-center justify-center'>
-            <Loader className='pt-0!' />
-          </div>
-        ) : report.summary.total === 0 ? (
-          <BotActivityEmptyState
-            scope={scope}
-            filtered={hasFilters}
-            onClearFilters={clearBotFilters}
-            onShowAll={() => setFilter('botScope')}
-          />
+        {summaryQuery.isRefetching || timeseriesQuery.isRefetching ? (
+          <RefetchIndicator />
+        ) : null}
+        {isEmpty ? (
+          emptyState
         ) : (
           <div className='p-4'>
             <div className='mb-5 flex flex-wrap justify-center gap-5 lg:justify-start'>
@@ -184,15 +186,28 @@ const BotsView = () => {
                 <MetricCard
                   key={key}
                   label={t(`project.bots.metrics.${key}`)}
-                  value={<CompactNumberFlow value={report.summary[key]} />}
+                  isLoading={summaryQuery.isPending}
+                  isError={summaryQuery.isLoadingError}
+                  value={summary && <CompactNumberFlow value={summary[key]} />}
                 />
               ))}
+              {summaryQuery.isLoadingError ? (
+                <MetricRetry onRetry={() => void summaryQuery.refetch()} />
+              ) : null}
             </div>
-            <BotActivityChart
-              chart={report.chart}
-              timeBucket={report.timeBucket}
-              scope={scope}
-            />
+            {timeseriesQuery.isLoadingError ? (
+              <ChartErrorState onRetry={() => void timeseriesQuery.refetch()} />
+            ) : !chart || (chartEmpty && summaryQuery.isPending) ? (
+              <ChartLoadingState className='mt-5 md:mt-0' />
+            ) : chartEmpty ? (
+              emptyState
+            ) : (
+              <BotActivityChart
+                chart={chart}
+                timeBucket={timeseriesQuery.data?.meta.timeBucket ?? timeBucket}
+                scope={scope}
+              />
+            )}
           </div>
         )}
         <details className='group border-t border-gray-200 px-4 py-2.5 text-xs text-gray-600 dark:border-slate-800/60 dark:text-gray-400'>
@@ -220,51 +235,42 @@ const BotsView = () => {
           </p>
         </details>
       </section>
-      {report &&
-      !query.isError &&
-      (report.summary.total > 0 || showReferrals) ? (
-        <div className='mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2'>
-          {showReferrals ? (
-            <AIReferralPanel
-              referrals={report.referrals}
-              getProviderLink={(name) => getFilterLink('botProvider', name)}
+      <div className='mt-3 grid grid-cols-1 gap-3 empty:hidden sm:grid-cols-2'>
+        <AIReferralPanel
+          params={params}
+          hideWhenEmpty={isEmpty}
+          getProviderLink={(name) => getFilterLink('botProvider', name)}
+        />
+        {!isEmpty ? (
+          <>
+            <BotBreakdownPanel
+              params={params}
+              dimensions={['providers', 'bots']}
+              getFilterLink={getFilterLink}
             />
-          ) : null}
-          {report.summary.total > 0 ? (
-            <>
-              <BotBreakdownPanel
-                report={report}
-                dimensions={['providers', 'bots']}
-                blockedOnly={scope === 'blocked'}
-                getFilterLink={getFilterLink}
-              />
-              <BotBreakdownPanel
-                report={report}
-                dimensions={
-                  scope === 'blocked'
-                    ? ['reasons', 'purposes']
-                    : ['purposes', 'reasons']
-                }
-                blockedOnly={scope === 'blocked'}
-                getFilterLink={getFilterLink}
-                key={scope === 'blocked' ? 'reasons' : 'purposes'}
-              />
-              <BotBreakdownPanel
-                report={report}
-                dimensions={['pages']}
-                blockedOnly={scope === 'blocked'}
-                getFilterLink={getFilterLink}
-              />
-              <BotBreakdownPanel
-                report={report}
-                dimensions={['countries']}
-                blockedOnly={scope === 'blocked'}
-                getFilterLink={getFilterLink}
-              />
-            </>
-          ) : null}
-        </div>
-      ) : null}
+            <BotBreakdownPanel
+              params={params}
+              dimensions={
+                scope === 'blocked'
+                  ? ['reasons', 'purposes']
+                  : ['purposes', 'reasons']
+              }
+              getFilterLink={getFilterLink}
+              key={scope === 'blocked' ? 'reasons' : 'purposes'}
+            />
+            <BotBreakdownPanel
+              params={params}
+              dimensions={['pages']}
+              getFilterLink={getFilterLink}
+            />
+            <BotBreakdownPanel
+              params={params}
+              dimensions={['countries']}
+              getFilterLink={getFilterLink}
+            />
+          </>
+        ) : null}
+      </div>
     </>
   )
 }

@@ -85,7 +85,7 @@ export interface BotReferral {
   sessions: number
 }
 
-export const botReportQuery = `
+const observations = `
   WITH observations AS (
     SELECT created, botName, botProvider, botPurpose, pg, cc, reason, 1 AS wasBlocked
     FROM bot_blocks WHERE ${conditions}
@@ -94,18 +94,63 @@ export const botReportQuery = `
     FROM events WHERE ${conditions} AND {scope:String} != 'blocked' AND ${allowedBotEvents}
   ),
   ${pagePathColumns}
-  SELECT
-    dimension.1 AS kind, dimension.2 AS name,
-    count() AS requests, sum(wasBlocked) AS blocked, countIf(startsWith(botPurpose, 'ai_')) AS ai,
-    countIf(botPurpose = 'ai_answer') AS aiAnswer, countIf(botPurpose = 'ai_search') AS aiSearch,
-    countIf(botPurpose = 'ai_training') AS aiTraining, countIf(botPurpose = 'ai_other') AS aiOther
+`
+
+const counts = 'count() AS requests, sum(wasBlocked) AS blocked'
+const aiCount = "countIf(startsWith(botPurpose, 'ai_')) AS ai"
+const aiPurposeCounts = `
+  countIf(botPurpose = 'ai_answer') AS aiAnswer, countIf(botPurpose = 'ai_search') AS aiSearch,
+  countIf(botPurpose = 'ai_training') AS aiTraining, countIf(botPurpose = 'ai_other') AS aiOther
+`
+const bucket =
+  'formatDateTime(created, {bucketFormat:String}, {timezone:String})'
+const breakdownColumns = {
+  providers: 'botProvider',
+  purposes: 'botPurpose',
+  bots: 'botName',
+  countries: countryCode,
+  pages: 'pagePath',
+  reasons: 'reason',
+}
+
+export type BotDimension = keyof typeof breakdownColumns
+export const botDimensions = Object.keys(breakdownColumns) as BotDimension[]
+
+export const botSummaryQuery = `
+  ${observations}
+  SELECT ${counts}, ${aiCount}
+  FROM observations
+  WHERE ${matchesPageAndCountry}
+`
+
+export const botTimeseriesQuery = `
+  ${observations}
+  SELECT ${bucket} AS name, ${counts}, ${aiPurposeCounts}
+  FROM observations
+  WHERE ${matchesPageAndCountry}
+  GROUP BY name
+`
+
+export const botBreakdownQuery = (dimension: BotDimension) => `
+  ${observations}
+  SELECT ${breakdownColumns[dimension]} AS name, ${counts}
+  FROM observations
+  WHERE ${matchesPageAndCountry}
+  GROUP BY name WITH TOTALS
+  HAVING name != ''
+  ORDER BY requests DESC, name
+  LIMIT 20
+  SETTINGS totals_mode = 'before_having'
+`
+
+export const botReportQuery = `
+  ${observations}
+  SELECT dimension.1 AS kind, dimension.2 AS name, ${counts}, ${aiCount}, ${aiPurposeCounts}
   FROM observations
   ARRAY JOIN [
     ('summary', 'total'),
-    ('chart', formatDateTime(created, {bucketFormat:String}, {timezone:String})),
-    ('providers', botProvider), ('purposes', botPurpose), ('bots', botName),
-    ('countries', ${countryCode}), ('pages', pagePath),
-    ('reasons', reason)
+    ('chart', ${bucket}),
+    ${botDimensions.map((key) => `('${key}', ${breakdownColumns[key]})`).join(', ')}
   ] AS dimension
   WHERE dimension.2 != '' AND ${matchesPageAndCountry}
   GROUP BY kind, name
@@ -113,24 +158,27 @@ export const botReportQuery = `
   ORDER BY kind, requests DESC, name
 `
 
-type RankingKind =
-  | 'providers'
-  | 'purposes'
-  | 'bots'
-  | 'countries'
-  | 'pages'
-  | 'reasons'
-
-export interface BotReportRow {
-  kind: RankingKind | 'chart' | 'summary'
-  name: string
+export interface BotSummaryRow {
   requests: number
   blocked: number
   ai: number
+}
+
+export interface BotBreakdownRow {
+  name: string
+  requests: number
+  blocked: number
+}
+
+export interface BotChartRow extends BotBreakdownRow {
   aiAnswer: number
   aiSearch: number
   aiTraining: number
   aiOther: number
+}
+
+export interface BotReportRow extends BotSummaryRow, BotChartRow {
+  kind: BotDimension | 'chart' | 'summary'
 }
 
 export function getBotSubdayAxis(
@@ -156,12 +204,21 @@ export function getBotSubdayAxis(
   return [...labels]
 }
 
-export function formatBotReport(
-  rows: BotReportRow[],
-  x: string[],
-  timeBucket: TimeBucketType,
-) {
-  const summary = { total: 0, ai: 0, blocked: 0, allowed: 0 }
+export function formatBotSummary(row?: BotSummaryRow) {
+  const total = Number(row?.requests ?? 0)
+  const blocked = Number(row?.blocked ?? 0)
+  return { total, ai: Number(row?.ai ?? 0), blocked, allowed: total - blocked }
+}
+
+export function formatBotBreakdownRow(row: BotBreakdownRow) {
+  return {
+    name: row.name,
+    count: Number(row.requests),
+    blocked: Number(row.blocked),
+  }
+}
+
+export function formatBotChart(rows: BotChartRow[], x: string[]) {
   const zeros = (): number[] => Array(x.length).fill(0)
   const chart = {
     x,
@@ -173,9 +230,34 @@ export function formatBotReport(
     aiOther: zeros(),
   }
   const positions = new Map(x.map((date, index) => [date, index]))
+
+  for (const row of rows) {
+    const index = positions.get(row.name)
+    if (index === undefined) continue
+    chart.allowed[index] = Number(row.requests) - Number(row.blocked)
+    chart.blocked[index] = Number(row.blocked)
+    chart.aiAnswer[index] = Number(row.aiAnswer)
+    chart.aiSearch[index] = Number(row.aiSearch)
+    chart.aiTraining[index] = Number(row.aiTraining)
+    chart.aiOther[index] = Number(row.aiOther)
+  }
+
+  return chart
+}
+
+export function formatBotReport(
+  rows: BotReportRow[],
+  x: string[],
+  timeBucket: TimeBucketType,
+) {
+  const summary = formatBotSummary(rows.find((row) => row.kind === 'summary'))
+  const chart = formatBotChart(
+    rows.filter((row) => row.kind === 'chart'),
+    x,
+  )
   const rankings: Record<
-    RankingKind,
-    { name: string; count: number; blocked: number }[]
+    BotDimension,
+    ReturnType<typeof formatBotBreakdownRow>[]
   > = {
     providers: [],
     purposes: [],
@@ -186,25 +268,8 @@ export function formatBotReport(
   }
 
   for (const row of rows) {
-    const count = Number(row.requests)
-    const blocked = Number(row.blocked)
-    if (row.kind === 'summary') {
-      summary.total = count
-      summary.ai = Number(row.ai)
-      summary.blocked = blocked
-      summary.allowed = count - blocked
-    } else if (row.kind === 'chart') {
-      const index = positions.get(row.name)
-      if (index !== undefined) {
-        chart.allowed[index] = count - blocked
-        chart.blocked[index] = blocked
-        chart.aiAnswer[index] = Number(row.aiAnswer)
-        chart.aiSearch[index] = Number(row.aiSearch)
-        chart.aiTraining[index] = Number(row.aiTraining)
-        chart.aiOther[index] = Number(row.aiOther)
-      }
-    } else {
-      rankings[row.kind].push({ name: row.name, count, blocked })
+    if (row.kind !== 'summary' && row.kind !== 'chart') {
+      rankings[row.kind].push(formatBotBreakdownRow(row))
     }
   }
 

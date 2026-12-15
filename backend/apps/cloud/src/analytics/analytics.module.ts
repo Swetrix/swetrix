@@ -25,6 +25,7 @@ import { AnalyticsV2Service } from './v2/analytics-v2.service'
 import { SeoV2Service } from './v2/seo-v2.service'
 import { TrafficV2Controller } from './v2/controllers/traffic-v2.controller'
 import { PerformanceV2Controller } from './v2/controllers/performance-v2.controller'
+import { BotsV2Controller } from './v2/controllers/bots-v2.controller'
 import { CaptchaV2Controller } from './v2/controllers/captcha-v2.controller'
 import { ErrorsV2Controller } from './v2/controllers/errors-v2.controller'
 import { SessionsV2Controller } from './v2/controllers/sessions-v2.controller'
@@ -60,6 +61,7 @@ import { SeoV2Controller } from './v2/controllers/seo-v2.controller'
     AnalyticsController,
     TrafficV2Controller,
     PerformanceV2Controller,
+    BotsV2Controller,
     CaptchaV2Controller,
     ErrorsV2Controller,
     SessionsV2Controller,

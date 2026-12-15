@@ -19,6 +19,7 @@ import {
   WarningIcon,
   VirtualRealityIcon,
 } from '@phosphor-icons/react'
+import type { UseInfiniteQueryResult } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +27,8 @@ import { useTranslation } from 'react-i18next'
 import { PROJECT_TABS } from '~/lib/constants'
 import { ProfileDetails as ProfileDetailsType } from '~/lib/models/Project'
 import { BackButton } from '~/pages/Project/View/components/BackButton'
+import { LoaderView } from '~/pages/Project/View/components/LoaderView'
+import { PanelErrorState } from '~/pages/Project/View/Panels'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import {
   getUsageTypeLabel,
@@ -35,9 +38,7 @@ import { useCurrentProject } from '~/providers/CurrentProjectProvider'
 import { useTheme } from '~/providers/ThemeProvider'
 import Button from '~/ui/Button'
 import Flag from '~/ui/Flag'
-import InfiniteScrollTrigger from '~/ui/InfiniteScrollTrigger'
 import PulsatingCircle from '~/ui/icons/PulsatingCircle'
-import Loader from '~/ui/Loader'
 import { Text } from '~/ui/Text'
 import Tooltip from '~/ui/Tooltip'
 import {
@@ -51,6 +52,7 @@ import { getProfileDisplayName, ProfileAvatar } from '~/utils/profileAvatars'
 
 import { BrowserIcon, OSIcon } from '../SharedIcons'
 import { InfoRow, PanelSection } from '../components/DetailPanels'
+import { QueryList } from '../components/QueryList'
 import { Pageflow } from '../Sessions/Pageflow'
 
 dayjs.extend(relativeTime)
@@ -91,10 +93,10 @@ export interface ProfileSession {
 interface ProfileDetailsProps {
   details: ProfileDetailsType | null
   sessions: ProfileSession[]
-  sessionsLoading: boolean | null
+  sessionsQuery: UseInfiniteQueryResult
+  loading: boolean
+  onRetry: () => void
   timeFormat: '12-hour' | '24-hour'
-  onLoadMoreSessions: () => void
-  canLoadMoreSessions: boolean
   currency?: string
   websiteUrl?: string | null
   backLink?: string
@@ -581,18 +583,89 @@ const ProfileSessionFlow = ({
   )
 }
 
-export const ProfileDetails = ({
-  details,
+const ProfileLayout = ({
   sessions,
-  sessionsLoading,
+  sessionsQuery,
   timeFormat,
-  onLoadMoreSessions,
-  canLoadMoreSessions,
-  currency,
   websiteUrl,
   backLink,
   backButtonLabel,
+  children,
+}: Omit<ProfileDetailsProps, 'details' | 'loading' | 'onRetry' | 'currency'> & {
+  children: ReactNode
+}) => {
+  const { t } = useTranslation('common')
+
+  return (
+    <div className='grid gap-x-3 gap-y-2 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start xl:grid-cols-[minmax(0,1fr)_390px]'>
+      {backLink ? (
+        <div className='order-1 lg:hidden'>
+          <BackButton to={backLink} label={backButtonLabel} className='w-fit' />
+        </div>
+      ) : null}
+
+      <div className='order-3 min-w-0 space-y-2 lg:order-1'>
+        {backLink ? (
+          <div className='hidden lg:block'>
+            <BackButton
+              to={backLink}
+              label={backButtonLabel}
+              className='w-fit'
+            />
+          </div>
+        ) : null}
+        <section className='min-w-0 rounded-lg border border-gray-200 bg-white py-4 dark:border-slate-800/60 dark:bg-slate-900/25'>
+          <div className='mb-3 flex items-center justify-between gap-3 px-4'>
+            <Text
+              as='h3'
+              size='xs'
+              weight='semibold'
+              tracking='wide'
+              className='uppercase'
+            >
+              {t('project.userSessions')}
+            </Text>
+          </div>
+
+          <QueryList
+            query={sessionsQuery}
+            empty={!sessions.length}
+            emptyState={
+              <Text
+                size='sm'
+                colour='secondary'
+                className='px-4 py-4 text-center'
+              >
+                {t('project.noSessions')}
+              </Text>
+            }
+          >
+            {sessions.map((session, index) => (
+              <ProfileSessionFlow
+                key={session.psid}
+                session={session}
+                index={index}
+                timeFormat={timeFormat}
+                websiteUrl={websiteUrl}
+              />
+            ))}
+          </QueryList>
+        </section>
+      </div>
+
+      {children}
+    </div>
+  )
+}
+
+export const ProfileDetails = ({
+  details,
+  loading,
+  onRetry,
+  currency,
+  ...layout
 }: ProfileDetailsProps) => {
+  const { timeFormat } = layout
   const {
     t,
     i18n: { language },
@@ -620,7 +693,22 @@ export const ProfileDetails = ({
     [details?.traits],
   )
 
-  if (!details) return <Loader />
+  const sidebarClassName =
+    'order-2 mb-1 lg:sticky lg:top-14 lg:mb-0 lg:self-start'
+
+  if (!details) {
+    return (
+      <ProfileLayout {...layout}>
+        <aside className={sidebarClassName}>
+          {loading ? (
+            <LoaderView title={t('common.details')} />
+          ) : (
+            <PanelErrorState onRetry={onRetry} />
+          )}
+        </aside>
+      </ProfileLayout>
+    )
+  }
 
   const avgDurationStr = details.avgDuration
     ? getStringFromTime(getTimeFromSeconds(details.avgDuration))
@@ -736,79 +824,8 @@ export const ProfileDetails = ({
   )
 
   return (
-    <div className='grid gap-x-3 gap-y-2 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start xl:grid-cols-[minmax(0,1fr)_390px]'>
-      {backLink ? (
-        <div className='order-1 lg:hidden'>
-          <BackButton to={backLink} label={backButtonLabel} className='w-fit' />
-        </div>
-      ) : null}
-
-      <div className='order-3 min-w-0 space-y-2 lg:order-1'>
-        {backLink ? (
-          <div className='hidden lg:block'>
-            <BackButton
-              to={backLink}
-              label={backButtonLabel}
-              className='w-fit'
-            />
-          </div>
-        ) : null}
-        <section className='min-w-0 rounded-lg border border-gray-200 bg-white py-4 dark:border-slate-800/60 dark:bg-slate-900/25'>
-          <div className='mb-3 flex items-center justify-between gap-3 px-4'>
-            <Text
-              as='h3'
-              size='xs'
-              weight='semibold'
-              tracking='wide'
-              className='uppercase'
-            >
-              {t('project.userSessions')}
-            </Text>
-            {sessionsLoading && !_isEmpty(sessions) ? (
-              <Text size='xs' colour='secondary'>
-                {t('common.loading')}
-              </Text>
-            ) : null}
-          </div>
-
-          {sessionsLoading && sessions.length === 0 ? (
-            <div className='py-8'>
-              <Loader />
-            </div>
-          ) : sessions.length === 0 ? (
-            <Text
-              size='sm'
-              colour='secondary'
-              className='px-4 py-4 text-center'
-            >
-              {t('project.noSessions')}
-            </Text>
-          ) : (
-            <>
-              <div>
-                {sessions.map((session, index) => (
-                  <ProfileSessionFlow
-                    key={session.psid}
-                    session={session}
-                    index={index}
-                    timeFormat={timeFormat}
-                    websiteUrl={websiteUrl}
-                  />
-                ))}
-              </div>
-              <InfiniteScrollTrigger
-                hasMore={canLoadMoreSessions}
-                isLoading={!!sessionsLoading}
-                onLoadMore={onLoadMoreSessions}
-                disabled={!!sessionsLoading}
-                className='mt-2'
-              />
-            </>
-          )}
-        </section>
-      </div>
-
-      <aside className='order-2 mb-1 lg:sticky lg:top-14 lg:mb-0 lg:self-start'>
+    <ProfileLayout {...layout}>
+      <aside className={sidebarClassName}>
         <div className='space-y-3 rounded-lg border border-gray-200 bg-white px-4 py-4 lg:min-h-[calc(100dvh-3.5rem)] dark:border-slate-800/60 dark:bg-slate-900/25'>
           <div className='pb-1'>
             <div className='flex items-start gap-3'>
@@ -1083,6 +1100,6 @@ export const ProfileDetails = ({
           </PanelSection>
         </div>
       </aside>
-    </div>
+    </ProfileLayout>
   )
 }

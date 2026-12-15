@@ -20,6 +20,7 @@ import {
   OS_LOGO_MAP,
   OS_LOGO_MAP_DARK,
 } from '~/lib/constants'
+import { PanelErrorState } from '~/pages/Project/View/Panels'
 import { useTheme } from '~/providers/ThemeProvider'
 import { Badge } from '~/ui/Badge'
 import Flag from '~/ui/Flag'
@@ -35,7 +36,8 @@ import type { ErrorDetailsInfo, ErrorSessionItem } from './types'
 const STACK_PREVIEW_LINES_COUNT = 5
 
 interface ErrorDetailsProps {
-  details: ErrorDetailsInfo
+  eid: string
+  details?: ErrorDetailsInfo
   chart?: React.ReactNode
 }
 
@@ -207,7 +209,7 @@ const SessionRow = ({ session, onClick }: SessionRowProps) => {
   )
 }
 
-export const ErrorDetails = ({ details, chart }: ErrorDetailsProps) => {
+export const ErrorDetails = ({ eid, details, chart }: ErrorDetailsProps) => {
   const { t } = useTranslation('common')
 
   const [isStackTraceExpanded, setIsStackTraceExpanded] = useState(false)
@@ -220,37 +222,35 @@ export const ErrorDetails = ({ details, chart }: ErrorDetailsProps) => {
 
   const SESSIONS_PREVIEW_COUNT = 5
 
-  const sessionsQuery = useErrorSessionsQuery(details.eid)
+  const sessionsQuery = useErrorSessionsQuery(eid)
   const sessions = useMemo(
     () =>
       (sessionsQuery.data?.pages.flatMap((page) => page.data) ||
         []) as ErrorSessionItem[],
     [sessionsQuery.data],
   )
-  const sessionsLoading = sessionsQuery.isLoading
+  const sessionsLoading = sessionsQuery.isPending
   const canLoadMoreSessions = Boolean(sessionsQuery.hasNextPage)
   const sessionsCountLabel = `${sessions.length.toLocaleString()}${canLoadMoreSessions ? '+' : ''}`
 
   const status: { label: string; colour: 'red' | 'yellow' | 'slate' } =
     useMemo(() => {
-      if (details.status === 'active') {
+      if (details?.status === 'active') {
         return { label: t('error.status.active'), colour: 'red' }
       }
-      if (details.status === 'regressed') {
+      if (details?.status === 'regressed') {
         return { label: t('error.status.regressed'), colour: 'yellow' }
       }
       return { label: t('error.status.resolved'), colour: 'slate' }
-    }, [details.status, t])
+    }, [details?.status, t])
 
   const stackTraceLines = useMemo(
-    () => (details.stackTrace ? details.stackTrace.split('\n') : []),
-    [details.stackTrace],
+    () => details?.stackTrace?.split('\n') ?? [],
+    [details?.stackTrace],
   )
-  const fileLocation = useMemo(() => {
-    if (!details.filename) return ''
-
-    return `${details.filename}${details.lineno ? `:${details.lineno}` : ''}${details.colno ? `:${details.colno}` : ''}`
-  }, [details.filename, details.lineno, details.colno])
+  const fileLocation = details?.filename
+    ? `${details.filename}${details.lineno ? `:${details.lineno}` : ''}${details.colno ? `:${details.colno}` : ''}`
+    : ''
 
   useEffect(() => {
     const shouldExpand =
@@ -261,10 +261,10 @@ export const ErrorDetails = ({ details, chart }: ErrorDetailsProps) => {
     setIsCopiedFile(false)
     setIsSessionsModalOpened(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [details.eid])
+  }, [details?.eid])
 
   const handleCopyStackTrace = async () => {
-    if (!details.stackTrace) return
+    if (!details?.stackTrace) return
 
     try {
       await navigator.clipboard.writeText(details.stackTrace)
@@ -276,10 +276,8 @@ export const ErrorDetails = ({ details, chart }: ErrorDetailsProps) => {
   }
 
   const handleCopyEid = async () => {
-    if (!details.eid) return
-
     try {
-      await navigator.clipboard.writeText(details.eid)
+      await navigator.clipboard.writeText(eid)
       setIsCopiedEid(true)
       setTimeout(() => setIsCopiedEid(false), 2000)
     } catch (err) {
@@ -352,70 +350,77 @@ export const ErrorDetails = ({ details, chart }: ErrorDetailsProps) => {
 
   return (
     <div className='space-y-3'>
-      <header className='flex flex-col gap-3'>
-        <div className='flex flex-wrap items-center gap-x-3 gap-y-1.5'>
-          <Badge label={status.label} colour={status.colour} />
-          <button
-            type='button'
-            onClick={handleCopyEid}
-            className='group inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-[11px] text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-            aria-label={t('project.copy')}
-          >
-            <span>{details.eid}</span>
-            {isCopiedEid ? (
-              <CheckIcon className='size-3 text-emerald-500' />
-            ) : (
-              <ClipboardIcon className='size-3 opacity-60 transition-opacity group-hover:opacity-100' />
-            )}
-          </button>
-        </div>
-
-        <div className='space-y-1'>
-          <Text
-            as='h2'
-            size='2xl'
-            weight='bold'
-            tracking='tight'
-            className='leading-tight wrap-break-word'
-          >
-            {details.name}
-          </Text>
-          {details.message ? (
-            <Text
-              as='p'
-              size='sm'
-              colour='muted'
-              className='font-mono wrap-break-word'
-            >
-              {details.message}
-            </Text>
-          ) : null}
-        </div>
-
-        {details.filename ? (
-          <div className='inline-flex w-fit max-w-full items-center gap-2 rounded-md bg-gray-100 px-2.5 py-1.5 font-mono text-xs text-gray-700 dark:bg-slate-900 dark:text-slate-300'>
-            <FileCodeIcon className='size-3.5 shrink-0 text-gray-500 dark:text-slate-500' />
-            <span className='min-w-0 truncate'>{fileLocation}</span>
+      {details ? (
+        <header className='flex flex-col gap-3'>
+          <div className='flex flex-wrap items-center gap-x-3 gap-y-1.5'>
+            <Badge label={status.label} colour={status.colour} />
             <button
               type='button'
-              onClick={handleCopyFile}
-              className='-mr-1 ml-0.5 shrink-0 rounded-sm p-0.5 text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+              onClick={handleCopyEid}
+              className='group inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-[11px] text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
               aria-label={t('project.copy')}
             >
-              {isCopiedFile ? (
-                <CheckIcon className='size-3.5 text-emerald-500' />
+              <span>{details.eid}</span>
+              {isCopiedEid ? (
+                <CheckIcon className='size-3 text-emerald-500' />
               ) : (
-                <ClipboardIcon className='size-3.5' />
+                <ClipboardIcon className='size-3 opacity-60 transition-opacity group-hover:opacity-100' />
               )}
             </button>
           </div>
-        ) : null}
-      </header>
+
+          <div className='space-y-1'>
+            <Text
+              as='h2'
+              size='2xl'
+              weight='bold'
+              tracking='tight'
+              className='leading-tight wrap-break-word'
+            >
+              {details.name}
+            </Text>
+            {details.message ? (
+              <Text
+                as='p'
+                size='sm'
+                colour='muted'
+                className='font-mono wrap-break-word'
+              >
+                {details.message}
+              </Text>
+            ) : null}
+          </div>
+
+          {details.filename ? (
+            <div className='inline-flex w-fit max-w-full items-center gap-2 rounded-md bg-gray-100 px-2.5 py-1.5 font-mono text-xs text-gray-700 dark:bg-slate-900 dark:text-slate-300'>
+              <FileCodeIcon className='size-3.5 shrink-0 text-gray-500 dark:text-slate-500' />
+              <span className='min-w-0 truncate'>{fileLocation}</span>
+              <button
+                type='button'
+                onClick={handleCopyFile}
+                className='-mr-1 ml-0.5 shrink-0 rounded-sm p-0.5 text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                aria-label={t('project.copy')}
+              >
+                {isCopiedFile ? (
+                  <CheckIcon className='size-3.5 text-emerald-500' />
+                ) : (
+                  <ClipboardIcon className='size-3.5' />
+                )}
+              </button>
+            </div>
+          ) : null}
+        </header>
+      ) : (
+        <div className='space-y-3 motion-safe:animate-pulse' aria-hidden>
+          <div className='h-5 w-48 rounded bg-gray-200 dark:bg-slate-700' />
+          <div className='h-8 w-1/2 rounded bg-gray-200 dark:bg-slate-700' />
+        </div>
+      )}
 
       {chart}
 
       <div className='grid grid-cols-1 gap-3 lg:grid-cols-3'>
-        {details.stackTrace ? (
+        {details?.stackTrace ? (
           <SectionCard
             className='lg:col-span-2'
             title={
@@ -502,7 +507,7 @@ export const ErrorDetails = ({ details, chart }: ErrorDetailsProps) => {
         ) : null}
 
         <SectionCard
-          className={!details.stackTrace ? 'lg:col-span-3' : undefined}
+          className={!details?.stackTrace ? 'lg:col-span-3' : undefined}
           title={
             <span className='inline-flex items-center gap-1.5'>
               <UsersIcon className='size-4 text-gray-500 dark:text-slate-400' />
@@ -513,7 +518,9 @@ export const ErrorDetails = ({ details, chart }: ErrorDetailsProps) => {
             sessionsLoading && sessions.length === 0 ? '…' : sessionsCountLabel
           }
         >
-          {sessionsLoading && sessions.length === 0 ? (
+          {sessionsQuery.isLoadingError ? (
+            <PanelErrorState onRetry={() => void sessionsQuery.refetch()} />
+          ) : sessionsLoading && sessions.length === 0 ? (
             <div className='flex items-center justify-center py-8'>
               <Loader className='pt-0!' />
             </div>

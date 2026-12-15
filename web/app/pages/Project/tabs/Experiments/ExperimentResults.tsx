@@ -55,7 +55,7 @@ import type { ProjectViewActionData } from '~/routes/projects.$id'
 import Alert from '~/ui/Alert'
 import BillboardChart from '~/ui/BillboardChart'
 import Button from '~/ui/Button'
-import Loader from '~/ui/Loader'
+import { LoaderView } from '~/pages/Project/View/components/LoaderView'
 import { Badge } from '~/ui/Badge'
 import Modal from '~/ui/Modal'
 import { Text } from '~/ui/Text'
@@ -718,7 +718,6 @@ const ExperimentResults = ({
   refreshTrigger,
 }: ExperimentResultsProps) => {
   const { t } = useTranslation()
-  const isMountedRef = useRef(true)
   const experimentProxy = useExperimentProxy()
   const resultsProxy = useExperimentResultsProxy()
   const goalProxy = useGoalProxy()
@@ -746,13 +745,7 @@ const ExperimentResults = ({
   }, [results])
 
   useEffect(() => {
-    isMountedRef.current = true
-    return () => {
-      isMountedRef.current = false
-    }
-  }, [])
-
-  useEffect(() => {
+    let current = true
     const loadData = async () => {
       const hasData = !!experiment && !!results
       if (!hasData) {
@@ -789,23 +782,26 @@ const ExperimentResults = ({
           }
         }
 
-        if (isMountedRef.current) {
+        if (current) {
           setExperiment(experimentData)
           setResults(resultsData)
           setGoal(goalData)
         }
       } catch (err: any) {
-        if (isMountedRef.current) {
+        if (current) {
           setError(err?.message || 'Failed to load results')
         }
       } finally {
-        if (isMountedRef.current) {
+        if (current) {
           setIsLoading(false)
         }
       }
     }
 
     loadData()
+    return () => {
+      current = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     experimentId,
@@ -1035,20 +1031,24 @@ const ExperimentResults = ({
   const isCompleted = results?.status === 'completed'
 
   if (!experiment || !results) {
-    if (isLoading) {
-      return (
-        <div className='mt-4'>
-          <Loader />
-        </div>
-      )
-    }
-
     return (
       <>
         <DashboardHeader onBack={onBack} showLiveVisitors={false} />
-        <div className='rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20'>
-          <Text colour='muted'>{error || t('experiments.loadError')}</Text>
-        </div>
+        {isLoading ? (
+          <LoaderView title={t('dashboard.experiments')} />
+        ) : (
+          <div className='rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20'>
+            <Text colour='muted'>{error || t('experiments.loadError')}</Text>
+            <Button
+              className='mt-3'
+              variant='secondary'
+              size='sm'
+              onClick={() => setReloadToken((value) => value + 1)}
+            >
+              {t('project.refreshStats')}
+            </Button>
+          </div>
+        )}
       </>
     )
   }

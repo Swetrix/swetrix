@@ -22,9 +22,6 @@ import {
   getFiltersServer,
   getDataDeletionPreviewServer,
   getLiveVisitorsServer,
-  getBotTrafficServer,
-  getJourneysServer,
-  getJourneySessionsServer,
   getGSCKeywordsServer,
   getRevenueStatusServer,
   getRevenueDataServer,
@@ -45,10 +42,6 @@ import {
   type FeatureFlagsResponse,
   type Project,
   type LiveStats,
-  type BotTrafficReport,
-  type BotScope,
-  type JourneysResponse,
-  type JourneySessionsResponse,
   type GSCKeywordsResponse,
   type RevenueStatus,
   type RevenueDataResponse,
@@ -56,10 +49,7 @@ import {
   type DataDeletionPreview,
 } from '~/api/api.server'
 import type { V2Filter } from '~/api/v2/types'
-import {
-  createHeadersWithCookies,
-  getProjectPasswordCookie,
-} from '~/utils/session.server'
+import { getProjectPasswordCookie } from '~/utils/session.server'
 
 function formatDateForBackend(dateStr: string | undefined): string | undefined {
   if (!dateStr) return undefined
@@ -94,9 +84,6 @@ interface ProxyRequest {
     | 'getFilters'
     | 'getDataDeletionPreview'
     | 'getLiveVisitors'
-    | 'getBotTraffic'
-    | 'getJourneys'
-    | 'getJourneySessions'
     | 'getGSCKeywords'
     | 'getRevenueStatus'
     | 'getRevenueData'
@@ -112,10 +99,6 @@ interface ProxyRequest {
   filterType?: string
   params: {
     timeBucket?: string
-    scope?: BotScope
-    provider?: string
-    purpose?: string
-    country?: string
     period?: string
     from?: string
     to?: string
@@ -125,11 +108,7 @@ interface ProxyRequest {
     skip?: number
     resultFilter?: string
     search?: string
-    page?: string
     query?: string
-    step?: number
-    steps?: number
-    journeys?: number
     goalId?: string
     sessionEvent?: 'traffic' | 'performance' | 'error'
   }
@@ -549,82 +528,6 @@ export async function action({ request }: ActionFunctionArgs) {
           password || undefined,
         )
         return data<ProxyResponse<LiveStats>>({
-          data: result.data,
-          error: result.error
-            ? Array.isArray(result.error)
-              ? result.error.join(', ')
-              : result.error
-            : null,
-        })
-      }
-
-      case 'getBotTraffic': {
-        const result = await getBotTrafficServer(
-          request,
-          projectId,
-          {
-            scope: params.scope || 'all',
-            provider: params.provider,
-            purpose: params.purpose,
-            page: params.page,
-            country: params.country,
-            period: params.period,
-            from: analyticsParams.from,
-            to: analyticsParams.to,
-            timezone: analyticsParams.timezone,
-            timeBucket: analyticsParams.timeBucket,
-          },
-          password || undefined,
-        )
-        return data<ProxyResponse<BotTrafficReport>>(
-          {
-            data: result.data,
-            error: Array.isArray(result.error)
-              ? result.error.join(', ')
-              : result.error,
-          },
-          {
-            status: result.status,
-            headers: createHeadersWithCookies(result.cookies),
-          },
-        )
-      }
-
-      case 'getJourneys': {
-        const result = await getJourneysServer(request, projectId, {
-          period: params.period,
-          filters: params.filters,
-          from: formatDateForBackend(params.from),
-          to: formatDateForBackend(params.to),
-          timezone: params.timezone,
-          steps: params.steps,
-          journeys: params.journeys,
-          password: password || undefined,
-        })
-        return data<ProxyResponse<JourneysResponse>>({
-          data: result.data,
-          error: result.error
-            ? Array.isArray(result.error)
-              ? result.error.join(', ')
-              : result.error
-            : null,
-        })
-      }
-
-      case 'getJourneySessions': {
-        const result = await getJourneySessionsServer(request, projectId, {
-          period: analyticsParams.period,
-          from: analyticsParams.from,
-          to: analyticsParams.to,
-          timezone: analyticsParams.timezone,
-          step: params.step ?? 1,
-          page: params.page ?? '',
-          take: params.take,
-          skip: params.skip,
-          password: analyticsParams.password,
-          filters: params.filters || [],
-        })
-        return data<ProxyResponse<JourneySessionsResponse>>({
           data: result.data,
           error: result.error
             ? Array.isArray(result.error)

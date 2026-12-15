@@ -3,7 +3,20 @@ import cx from 'clsx'
 import { useTranslation } from 'react-i18next'
 
 import Button from '~/ui/Button'
+import Loader from '~/ui/Loader'
 import { Text } from '~/ui/Text'
+import { cn } from '~/utils/generic'
+
+export const MetricLoadingState = () => (
+  <span
+    aria-hidden
+    className='inline-block h-[0.75em] w-[2ch] rounded bg-gray-200 align-middle motion-safe:animate-pulse dark:bg-slate-700'
+  />
+)
+
+export const ChartLoadingState = ({ className }: { className?: string }) => (
+  <Loader className={cn('h-80 pt-0', className)} />
+)
 
 export const RefetchIndicator = ({ className }: { className?: string }) => (
   <div

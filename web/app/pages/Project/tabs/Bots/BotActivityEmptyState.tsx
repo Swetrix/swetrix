@@ -9,7 +9,7 @@ import {
 } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
 
-import type { BotScope } from '~/api/api.server'
+import type { BotScope } from '~/api/v2/types'
 import { DOCS_URL } from '~/lib/constants'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import Button from '~/ui/Button'

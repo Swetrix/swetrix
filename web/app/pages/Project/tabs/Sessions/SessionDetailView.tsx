@@ -25,6 +25,8 @@ import {
   SessionReplayMetadata,
 } from '~/lib/models/Project'
 import { BackButton } from '~/pages/Project/View/components/BackButton'
+import { LoaderView } from '~/pages/Project/View/components/LoaderView'
+import { PanelErrorState } from '~/pages/Project/View/Panels'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import {
   getUsageTypeLabel,
@@ -34,7 +36,6 @@ import { useCurrentProject } from '~/providers/CurrentProjectProvider'
 import { useTheme } from '~/providers/ThemeProvider'
 import Button from '~/ui/Button'
 import PulsatingCircle from '~/ui/icons/PulsatingCircle'
-import Loader from '~/ui/Loader'
 import { Text } from '~/ui/Text'
 import Tooltip from '~/ui/Tooltip'
 import {
@@ -71,6 +72,7 @@ interface SessionDetailViewProps {
   } | null
   sessionId?: string | null
   sessionLoading: boolean
+  onRetry?: () => void
   timeFormat: '12-hour' | '24-hour'
   rotateXAxis: boolean
   dataNames: Record<string, string>
@@ -165,6 +167,7 @@ export const SessionDetailView = ({
   activeSession,
   sessionId,
   sessionLoading,
+  onRetry,
   timeFormat,
   rotateXAxis,
   dataNames,
@@ -234,25 +237,30 @@ export const SessionDetailView = ({
     setIsReplayDeleted(false)
   }, [activeSession?.replay?.replayId, sessionId])
 
-  if (_isEmpty(activeSession) && sessionLoading) {
-    return <Loader />
-  }
-
   if (
-    activeSession !== null &&
-    _isEmpty(activeSession?.chart) &&
-    _isEmpty(activeSession?.pages) &&
-    !sessionLoading
+    !activeSession?.details ||
+    (_isEmpty(activeSession.chart) && _isEmpty(activeSession.pages))
   ) {
-    return <NoSessionDetails />
+    return (
+      <div className='space-y-2'>
+        {backLink ? (
+          <BackButton to={backLink} label={backButtonLabel} className='w-fit' />
+        ) : null}
+        {sessionLoading ? (
+          <div className='grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_390px]'>
+            <LoaderView title={t('project.pageflow')} />
+            <LoaderView title={t('common.details')} />
+          </div>
+        ) : onRetry ? (
+          <PanelErrorState onRetry={onRetry} />
+        ) : (
+          <NoSessionDetails />
+        )}
+      </div>
+    )
   }
 
-  const details = activeSession?.details
-
-  if (!details) {
-    return <Loader />
-  }
-
+  const { details } = activeSession
   const countryName = details.country
     ? countries.getName(details.country, language) || details.country
     : null

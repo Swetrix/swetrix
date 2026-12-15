@@ -8,6 +8,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -15,11 +16,15 @@ import {
 
 import { TimeBucketType } from '../../dto/getData.dto'
 import { MAX_STORED_PROFILE_ID_LENGTH } from '../../dto/identify.dto'
-import { V2BaseQueryDto, V2ProjectParamsDto } from './v2-base.dto'
+import {
+  V2BaseQueryDto,
+  V2BreakdownDto,
+  V2ProjectParamsDto,
+} from './v2-base.dto'
 
 export const V2_MAX_ENTITY_LIMIT = 150
 
-class V2EntityListDto extends V2BaseQueryDto {
+export class V2EntityListDto extends V2BaseQueryDto {
   @ApiProperty({
     required: false,
     default: 30,
@@ -90,7 +95,36 @@ export class V2ErrorsQueryDto extends V2EntityListDto {
   show_resolved?: boolean
 }
 
+export class V2ErrorBreakdownDto extends V2BreakdownDto {
+  @ApiProperty({
+    required: false,
+    description: 'Restrict results to one error group',
+  })
+  @IsOptional()
+  @Matches(/^[a-f0-9]{32}$/i)
+  eid?: string
+
+  @ApiProperty({ required: false, enum: TimeBucketType })
+  @IsOptional()
+  @IsEnum(TimeBucketType)
+  timeBucket?: TimeBucketType
+}
+
 export class V2ErrorDetailQueryDto extends V2BaseQueryDto {
+  @ApiProperty({
+    required: false,
+    default: true,
+    description: 'Include the breakdowns for this error group',
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === 'true') return true
+    if (value === 'false') return false
+    return value
+  })
+  @IsBoolean()
+  includeBreakdowns?: boolean
+
   @ApiProperty({
     required: false,
     enum: TimeBucketType,

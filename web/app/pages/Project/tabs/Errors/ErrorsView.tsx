@@ -19,7 +19,6 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from '~/ui/Link'
 import { useLocation, useSearchParams, useFetcher } from 'react-router'
-import { ClientOnly } from 'remix-utils/client-only'
 
 import { toast } from 'sonner'
 
@@ -40,7 +39,6 @@ import {
 import { Entry } from '~/lib/models/Entry'
 import { ErrorChart } from '~/pages/Project/tabs/Errors/ErrorChart'
 import { ErrorDetails } from '~/pages/Project/tabs/Errors/ErrorDetails'
-import { ErrorsMap } from '~/pages/Project/tabs/Errors/ErrorsMap'
 import NoErrorDetails from '~/pages/Project/tabs/Errors/NoErrorDetails'
 import type {
   ErrorDetailsData,
@@ -55,10 +53,18 @@ import Filters from '~/pages/Project/View/components/Filters'
 import NoEvents from '~/pages/Project/View/components/NoEvents'
 import ProjectViewHeaderActions from '~/pages/Project/View/components/ProjectViewHeaderActions'
 import TabErrorBoundary from '~/pages/Project/View/components/TabErrorBoundary'
-import { MetadataPanel, Panel } from '~/pages/Project/View/Panels'
+import { MetadataPanel, PanelErrorState } from '~/pages/Project/View/Panels'
 import { ERROR_FILTERS_MAPPING } from '~/pages/Project/View/utils/filters'
-import { BreakdownSubTab } from '~/pages/Project/View/v2/BreakdownPanel'
-import { RefetchIndicator } from '~/pages/Project/View/v2/loading'
+import {
+  BreakdownPanel,
+  type BreakdownSubTab,
+} from '~/pages/Project/View/v2/BreakdownPanel'
+import {
+  ChartLoadingState,
+  MetricLoadingState,
+  RefetchIndicator,
+} from '~/pages/Project/View/v2/loading'
+import { BreakdownMap } from '~/pages/Project/View/v2/BreakdownMap'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import {
   typeNameMapping,
@@ -79,8 +85,7 @@ import { Badge } from '~/ui/Badge'
 import BillboardChart from '~/ui/BillboardChart'
 import Checkbox from '~/ui/Checkbox'
 import Dropdown from '~/ui/Dropdown'
-import InfiniteScrollTrigger from '~/ui/InfiniteScrollTrigger'
-import Loader from '~/ui/Loader'
+import { QueryList } from '../components/QueryList'
 import { Text } from '~/ui/Text'
 import Tooltip from '~/ui/Tooltip'
 import { getRelativeDateIfPossible } from '~/utils/date'
@@ -295,184 +300,28 @@ const getErrorTrendsChartSettings = (
   }
 }
 
-const PER_ERROR_SUBTAB_TO_V1: Record<string, string> = {
-  country: 'cc',
-  region: 'rg',
-  city: 'ct',
-  locale: 'lc',
-  page: 'pg',
-  host: 'host',
-  browser: 'br',
-  os: 'os',
-  device: 'dv',
-  isp: 'isp',
-  organization: 'og',
-  user_type: 'ut',
-  connection_type: 'ctp',
-}
-
-interface PerErrorPanelsProps {
-  params: ErrorDetailsData['params']
-  locationSubTabs: BreakdownSubTab[]
-  pagesSubTabs: BreakdownSubTab[]
-  devicesSubTabs: BreakdownSubTab[]
-  networkSubTabs: BreakdownSubTab[]
-  locationRowMapper: (entry: Entry, subTabId: string) => React.ReactNode
-  pagesRowMapper: (entry: Entry, subTabId: string) => React.ReactNode
-  devicesRowMapper: (entry: Entry, subTabId: string) => React.ReactNode
-  networkRowMapper: (entry: Entry, subTabId: string) => React.ReactNode
-  isRefetching: boolean
-}
-
-const PerErrorPanels = ({
-  params,
-  locationSubTabs,
-  pagesSubTabs,
-  devicesSubTabs,
-  networkSubTabs,
-  locationRowMapper,
-  pagesRowMapper,
-  devicesRowMapper,
-  networkRowMapper,
-  isRefetching,
-}: PerErrorPanelsProps) => {
-  const { t } = useTranslation('common')
-  const { getFilterLink, getVersionFilterLink } = useViewProjectContext()
-
-  const [activeTabs, setActiveTabs] = useState({
-    location: 'country',
-    pages: 'page',
-    devices: 'browser',
-    network: 'isp',
-  })
-
-  const setPanelTab = (panel: keyof typeof activeTabs, tab: string) =>
-    setActiveTabs((prev) => ({ ...prev, [panel]: tab }))
-
-  const toEntries = (subTabId: string): Entry[] =>
-    (params?.[PER_ERROR_SUBTAB_TO_V1[subTabId]] || []) as Entry[]
-
-  const versionData = useMemo(() => {
-    const browserVersions: Record<string, Entry[]> = {}
-    const osVersions: Record<string, Entry[]> = {}
-
-    for (const entry of (params?.brv || []) as any[]) {
-      const { br, name, count } = entry
-      if (!br) continue
-      ;(browserVersions[br] ||= []).push({ name, count })
-    }
-    for (const entry of (params?.osv || []) as any[]) {
-      const { os, name, count } = entry
-      if (!os) continue
-      ;(osVersions[os] ||= []).push({ name, count })
-    }
-
-    return { browserVersions, osVersions }
-  }, [params])
-
-  const panels: {
-    panelKey: keyof typeof activeTabs
-    name: string
-    icon: React.ReactNode
-    subTabs: BreakdownSubTab[]
-    rowMapper: (entry: Entry, subTabId: string) => React.ReactNode
-  }[] = [
-    {
-      panelKey: 'location',
-      name: t('project.location'),
-      icon: panelIconMapping.country,
-      subTabs: locationSubTabs,
-      rowMapper: locationRowMapper,
-    },
-    {
-      panelKey: 'pages',
-      name: t('project.pages'),
-      icon: panelIconMapping.page,
-      subTabs: pagesSubTabs,
-      rowMapper: pagesRowMapper,
-    },
-    {
-      panelKey: 'devices',
-      name: t('project.devices'),
-      icon: panelIconMapping.os,
-      subTabs: devicesSubTabs,
-      rowMapper: devicesRowMapper,
-    },
-    {
-      panelKey: 'network',
-      name: t('project.network'),
-      icon: panelIconMapping.isp,
-      subTabs: networkSubTabs,
-      rowMapper: networkRowMapper,
-    },
-  ]
-
-  return (
-    <>
-      {panels.map(({ panelKey, name, icon, subTabs, rowMapper }) => {
-        const activeTabId = activeTabs[panelKey]
-
-        return (
-          <Panel
-            key={`${panelKey}-${activeTabId}`}
-            id={activeTabId}
-            name={name}
-            icon={icon}
-            tabs={subTabs.map(({ id, label }) => ({ id, label }))}
-            onTabChange={(tab) => setPanelTab(panelKey, tab)}
-            activeTabId={activeTabId}
-            data={toEntries(activeTabId)}
-            rowMapper={(entry) => rowMapper(entry, activeTabId)}
-            getFilterLink={getFilterLink}
-            highlightColour='red'
-            valuesHeaderName={t('project.occurrences')}
-            isRefetching={isRefetching}
-            customRenderer={
-              activeTabId === 'map'
-                ? () => (
-                    <ErrorsMap
-                      staticCountryData={toEntries('country')}
-                      staticRegionData={toEntries('region')}
-                    />
-                  )
-                : undefined
-            }
-            capitalize={activeTabId === 'device'}
-            versionData={
-              activeTabId === 'browser'
-                ? versionData.browserVersions
-                : activeTabId === 'os'
-                  ? versionData.osVersions
-                  : undefined
-            }
-            getVersionFilterLink={(parent, version) =>
-              getVersionFilterLink(
-                parent,
-                version,
-                activeTabId === 'browser' ? 'browser' : 'os',
-              )
-            }
-          />
-        )
-      })}
-    </>
-  )
-}
-
 interface StatCardProps {
+  isLoading: boolean
+  isError: boolean
   icon: React.ReactNode
   value: React.ReactNode
   label: string
 }
 
-const StatCard = ({ icon, value, label }: StatCardProps) => (
+const StatCard = ({
+  icon,
+  value,
+  label,
+  isLoading,
+  isError,
+}: StatCardProps) => (
   <div className='relative overflow-hidden rounded-lg border border-gray-200 bg-white p-4 dark:border-slate-800/60 dark:bg-slate-900/25'>
     <div className='pointer-events-none absolute -bottom-5 -left-5 opacity-10 [&>svg]:size-24'>
       {icon}
     </div>
     <div className='relative'>
       <Text as='p' size='3xl' weight='bold' className='leading-tight'>
-        {value}
+        {isLoading ? <MetricLoadingState /> : isError ? '—' : value}
       </Text>
       <Text as='p' size='sm' colour='secondary' className='leading-tight'>
         {label}
@@ -670,8 +519,14 @@ function ErrorsViewWrapper() {
 const ErrorsViewInner = () => {
   const { id, projectPath, allowedToManage, project } = useCurrentProject()
   const queryClient = useQueryClient()
-  const { timeBucket, timeFormat, timezone, filters, size } =
-    useViewProjectContext()
+  const {
+    timeBucket,
+    timeFormat,
+    timezone,
+    filters,
+    size,
+    getVersionFilterLink,
+  } = useViewProjectContext()
   const {
     t,
     i18n: { language },
@@ -841,28 +696,17 @@ const ErrorsViewInner = () => {
     t,
   ])
 
-  const hasErrorsRaw =
-    !_isEmpty(errors) || Boolean(overview?.stats?.totalErrors)
-
-  // Track if we've ever shown actual content to prevent NoEvents flash during exit animation
-  const hasShownContentRef = useRef(false)
-
-  if (hasErrorsRaw) {
-    hasShownContentRef.current = true
+  const isEmpty =
+    overviewQuery.isSuccess &&
+    !overviewQuery.isPlaceholderData &&
+    errorsListQuery.isSuccess &&
+    !errorsListQuery.isPlaceholderData &&
+    !overview?.stats?.totalErrors &&
+    _isEmpty(errors)
+  const statState = {
+    isLoading: overviewQuery.isPending,
+    isError: overviewQuery.isLoadingError,
   }
-
-  // Don't show NoEvents if we've previously shown content (prevents flash during tab switch)
-  const hasErrors = hasErrorsRaw || hasShownContentRef.current
-
-  const isInitialLoading =
-    (overviewQuery.isLoading || errorsListQuery.isLoading) &&
-    !hasShownContentRef.current
-
-  const isRefetching =
-    (overviewQuery.isFetching && !overviewQuery.isLoading) ||
-    (errorsListQuery.isFetching &&
-      !errorsListQuery.isLoading &&
-      !errorsListQuery.isFetchingNextPage)
 
   const dataNames = useMemo(
     () => ({
@@ -893,10 +737,11 @@ const ErrorsViewInner = () => {
       {
         id: 'map',
         label: t('project.mapping.map'),
-        render: () => <ErrorsMap />,
+        render: () =>
+          activeEID ? <BreakdownMap dataType='errors' eid={activeEID} /> : null,
       },
     ],
-    [t],
+    [activeEID, t],
   )
 
   const pagesSubTabs = useMemo<BreakdownSubTab[]>(
@@ -1066,8 +911,43 @@ const ErrorsViewInner = () => {
   }
 
   if (activeEID) {
-    const detailsLoading = detailsQuery.isLoading
-    const detailsRefetching = detailsQuery.isFetching && !detailsQuery.isLoading
+    const detailsLoading = detailsQuery.isPending
+    const detailsRefetching = detailsQuery.isRefetching
+    const noDetails =
+      (detailsQuery.isSuccess && !activeError?.details) ||
+      (detailsQuery.isLoadingError &&
+        'status' in detailsQuery.error &&
+        detailsQuery.error.status === 400)
+    const panels = [
+      {
+        id: 'location',
+        name: t('project.location'),
+        icon: panelIconMapping.country,
+        subTabs: locationSubTabs,
+        rowMapper: locationRowMapper,
+      },
+      {
+        id: 'pages',
+        name: t('project.pages'),
+        icon: panelIconMapping.page,
+        subTabs: pagesSubTabs,
+        rowMapper: pagesRowMapper,
+      },
+      {
+        id: 'devices',
+        name: t('project.devices'),
+        icon: panelIconMapping.os,
+        subTabs: devicesSubTabs,
+        rowMapper: devicesRowMapper,
+      },
+      {
+        id: 'network',
+        name: t('project.network'),
+        icon: panelIconMapping.isp,
+        subTabs: networkSubTabs,
+        rowMapper: networkRowMapper,
+      },
+    ]
 
     const resolveButton =
       allowedToManage &&
@@ -1120,96 +1000,101 @@ const ErrorsViewInner = () => {
 
         <Filters className='mb-3' tnMapping={tnMapping} />
 
-        {detailsLoading ? (
-          <Loader className='min-h-including-header items-start' />
-        ) : null}
-
-        {activeError?.details ? (
-          <div>
-            <ErrorDetails
-              details={activeError.details}
-              chart={
-                <ErrorChart
-                  chart={activeError.chart}
-                  timeBucket={activeError.timeBucket}
-                  timeFormat={timeFormat}
-                  rotateXAxis={rotateXAxis}
-                  chartType={chartTypes.line}
-                  dataNames={dataNames}
-                  onDataPointClick={handleActiveErrorDataPointClick}
-                  isRefetching={detailsRefetching}
-                  stats={[
-                    {
-                      key: 'occurrences',
-                      label: t('project.occurrences'),
-                      value: (
-                        <CompactNumberFlow
-                          value={activeError.details.count || 0}
-                        />
-                      ),
-                      valueClassName: 'text-xl sm:text-2xl',
-                    },
-                    {
-                      key: 'users',
-                      label: t('dashboard.users'),
-                      value: (
-                        <CompactNumberFlow
-                          value={activeError.details.users || 0}
-                        />
-                      ),
-                      valueClassName: 'text-xl sm:text-2xl',
-                    },
-                    {
-                      key: 'firstSeen',
-                      label: t('dashboard.firstSeen'),
-                      value:
-                        getRelativeDateIfPossible(
+        {noDetails ? (
+          <NoErrorDetails />
+        ) : detailsQuery.isLoadingError ? (
+          <PanelErrorState onRetry={() => void detailsQuery.refetch()} />
+        ) : (
+          <ErrorDetails
+            eid={activeEID}
+            details={activeError?.details}
+            chart={
+              <ErrorChart
+                isLoading={detailsLoading}
+                chart={activeError?.chart}
+                timeBucket={activeError?.timeBucket}
+                timeFormat={timeFormat}
+                rotateXAxis={rotateXAxis}
+                chartType={chartTypes.line}
+                dataNames={dataNames}
+                onDataPointClick={handleActiveErrorDataPointClick}
+                isRefetching={detailsRefetching}
+                stats={[
+                  {
+                    key: 'occurrences',
+                    label: t('project.occurrences'),
+                    value: (
+                      <CompactNumberFlow value={activeError?.details.count} />
+                    ),
+                    valueClassName: 'text-xl sm:text-2xl',
+                  },
+                  {
+                    key: 'users',
+                    label: t('dashboard.users'),
+                    value: (
+                      <CompactNumberFlow value={activeError?.details.users} />
+                    ),
+                    valueClassName: 'text-xl sm:text-2xl',
+                  },
+                  {
+                    key: 'firstSeen',
+                    label: t('dashboard.firstSeen'),
+                    value: activeError
+                      ? getRelativeDateIfPossible(
                           activeError.details.first_seen,
                           language,
-                        ) || '-',
-                      // A relative date is a sentence, not a figure — at the
-                      // default card size it dwarfs the row, so all four stats
-                      // share this smaller size.
-                      valueClassName: 'text-xl sm:text-2xl',
-                    },
-                    {
-                      key: 'lastSeen',
-                      label: t('dashboard.lastSeen'),
-                      value:
-                        getRelativeDateIfPossible(
+                        ) || '-'
+                      : null,
+                    // A relative date is a sentence, not a figure — at the
+                    // default card size it dwarfs the row, so all four stats
+                    // share this smaller size.
+                    valueClassName: 'text-xl sm:text-2xl',
+                  },
+                  {
+                    key: 'lastSeen',
+                    label: t('dashboard.lastSeen'),
+                    value: activeError
+                      ? getRelativeDateIfPossible(
                           activeError.details.last_seen,
                           language,
-                        ) || '-',
-                      valueClassName: 'text-xl sm:text-2xl',
-                    },
-                  ]}
-                />
-              }
-            />
-          </div>
-        ) : null}
+                        ) || '-'
+                      : null,
+                    valueClassName: 'text-xl sm:text-2xl',
+                  },
+                ]}
+              />
+            }
+          />
+        )}
 
-        {activeError?.details ? (
+        {!noDetails ? (
           <div className='mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2'>
-            <PerErrorPanels
-              params={activeError.params}
-              locationSubTabs={locationSubTabs}
-              pagesSubTabs={pagesSubTabs}
-              devicesSubTabs={devicesSubTabs}
-              networkSubTabs={networkSubTabs}
-              locationRowMapper={locationRowMapper}
-              pagesRowMapper={pagesRowMapper}
-              devicesRowMapper={devicesRowMapper}
-              networkRowMapper={networkRowMapper}
-              isRefetching={detailsRefetching}
-            />
+            {panels.map(({ id, ...panel }) => (
+              <BreakdownPanel
+                key={id}
+                panelId={id}
+                {...panel}
+                eid={activeEID}
+                dataType='errors'
+                primaryMetric='occurrences'
+                valuesHeaderName={t('project.occurrences')}
+                highlightColour='red'
+                capitalize={['device']}
+                getVersionFilterLink={(parent, version, subTabId) =>
+                  getVersionFilterLink(
+                    parent,
+                    version,
+                    subTabId === 'browser' ? 'browser' : 'os',
+                  )
+                }
+              />
+            ))}
             {activeError?.metadata ? (
               <MetadataPanel metadata={activeError.metadata} />
             ) : null}
           </div>
         ) : null}
 
-        {!detailsLoading && !activeError?.details ? <NoErrorDetails /> : null}
         <SessionsDrawer
           isOpen={!!sessionsDrawer}
           onClose={() => setSessionsDrawer(null)}
@@ -1228,7 +1113,7 @@ const ErrorsViewInner = () => {
     )
   }
 
-  const filtersDropdown = hasErrors ? (
+  const filtersDropdown = (
     <Dropdown
       items={errorFilters}
       title={t('project.filters')}
@@ -1255,26 +1140,7 @@ const ErrorsViewInner = () => {
       chevron='mini'
       headless
     />
-  ) : null
-
-  if (isInitialLoading) {
-    return (
-      <div>
-        <DashboardHeader
-          showLiveVisitors
-          showSearchButton={false}
-          hideTimeBucket
-          rightContent={
-            <ProjectViewHeaderActions
-              tnMapping={tnMapping}
-              extraActions={filtersDropdown}
-            />
-          }
-        />
-        <Loader className='min-h-including-header items-start' />
-      </div>
-    )
-  }
+  )
 
   return (
     <div>
@@ -1290,24 +1156,26 @@ const ErrorsViewInner = () => {
         }
       />
 
-      {hasErrors ? <Filters className='mb-3' tnMapping={tnMapping} /> : null}
-
-      {!hasErrors && !overviewQuery.isLoading && !errorsListQuery.isLoading ? (
+      {isEmpty ? (
         <NoEvents filters={filters} />
-      ) : null}
-
-      {hasErrors ? (
+      ) : (
         <>
+          <Filters className='mb-3' tnMapping={tnMapping} />
           <div className='flex flex-col gap-2 lg:flex-row'>
-            {chartOptions && overview?.chart ? (
-              <div className='relative w-full overflow-hidden rounded-lg border border-gray-200 bg-white p-4 lg:w-[65%] dark:border-slate-800/60 dark:bg-slate-900/25'>
-                {isRefetching ? <RefetchIndicator /> : null}
+            <div className='relative w-full overflow-hidden rounded-lg border border-gray-200 bg-white p-4 lg:w-[65%] dark:border-slate-800/60 dark:bg-slate-900/25'>
+              {overviewQuery.isRefetching ? <RefetchIndicator /> : null}
+              {overviewQuery.isPending ? (
+                <ChartLoadingState className='h-[220px]' />
+              ) : overviewQuery.isLoadingError ? (
+                <PanelErrorState onRetry={() => void overviewQuery.refetch()} />
+              ) : chartOptions ? (
                 <BillboardChart options={chartOptions} className='h-[220px]' />
-              </div>
-            ) : null}
+              ) : null}
+            </div>
 
             <div className='grid w-full grid-cols-2 gap-2 lg:w-[35%]'>
               <StatCard
+                {...statState}
                 icon={<WarningIcon className='text-red-600' />}
                 value={
                   <CompactNumberFlow
@@ -1317,11 +1185,13 @@ const ErrorsViewInner = () => {
                 label={t('project.totalErrors')}
               />
               <StatCard
+                {...statState}
                 icon={<PercentIcon className='text-orange-600' />}
                 value={<PercentFlow value={overview?.stats?.errorRate || 0} />}
                 label={t('project.errorRate')}
               />
               <StatCard
+                {...statState}
                 icon={<UsersIcon className='text-blue-600' />}
                 value={
                   <CompactNumberFlow
@@ -1331,6 +1201,7 @@ const ErrorsViewInner = () => {
                 label={t('project.affectedUsers')}
               />
               <StatCard
+                {...statState}
                 icon={<MonitorIcon className='text-purple-600' />}
                 value={
                   <CompactNumberFlow
@@ -1343,35 +1214,23 @@ const ErrorsViewInner = () => {
           </div>
 
           <div className='relative mt-4'>
-            {isRefetching ? <RefetchIndicator /> : null}
             <Text as='h3' weight='semibold' className='mb-3'>
               {t('project.recentErrors')}
             </Text>
-            <ClientOnly
-              fallback={
-                <div className='bg-gray-50 dark:bg-slate-950'>
-                  <Loader />
-                </div>
-              }
+            <QueryList
+              query={errorsListQuery}
+              empty={!errors.length}
+              emptyState={null}
             >
-              {() => (
-                <ul>
-                  {_map(errors, (error) => (
-                    <ErrorItem key={error.eid} error={error} />
-                  ))}
-                </ul>
-              )}
-            </ClientOnly>
-
-            <InfiniteScrollTrigger
-              hasMore={Boolean(errorsListQuery.hasNextPage)}
-              isLoading={errorsListQuery.isFetchingNextPage}
-              onLoadMore={() => errorsListQuery.fetchNextPage()}
-              disabled={errorsListQuery.isFetching}
-            />
+              <ul>
+                {_map(errors, (error) => (
+                  <ErrorItem key={error.eid} error={error} />
+                ))}
+              </ul>
+            </QueryList>
           </div>
         </>
-      ) : null}
+      )}
       <SessionsDrawer
         isOpen={!!sessionsDrawer}
         onClose={() => setSessionsDrawer(null)}

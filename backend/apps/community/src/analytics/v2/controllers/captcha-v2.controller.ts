@@ -26,10 +26,10 @@ import { AnalyticsReadGuard } from '../../protection/analytics-read.guard'
 import { CacheableAnalytics } from '../../protection/cacheable-analytics.decorator'
 import { PublicProjectCacheInterceptor } from '../../protection/public-project-cache.interceptor'
 import { AnalyticsV2Service } from '../analytics-v2.service'
+import { V2CaptchaSummaryDto } from '../dto/captcha.dto'
 import {
   V2BreakdownDto,
   V2ProjectParamsDto,
-  V2SummaryDto,
   V2TimeseriesDto,
 } from '../dto/v2-base.dto'
 
@@ -57,7 +57,7 @@ export class CaptchaV2Controller {
   })
   async getSummary(
     @Param() { pid }: V2ProjectParamsDto,
-    @Query() query: V2SummaryDto,
+    @Query() query: V2CaptchaSummaryDto,
     @CurrentUserId() uid: string,
     @Headers() headers: { 'x-password'?: string },
   ) {

@@ -29,6 +29,8 @@ import type {
 import type { V2Filter } from '~/api/v2/types'
 import { DOCS_URL } from '~/lib/constants'
 import DashboardHeader from '~/pages/Project/View/components/DashboardHeader'
+import { PanelErrorState } from '~/pages/Project/View/Panels'
+import { RefetchIndicator } from '~/pages/Project/View/v2/loading'
 import {
   useViewProjectContext,
   useRefreshTriggers,
@@ -43,12 +45,9 @@ import { Badge } from '~/ui/Badge'
 import Input from '~/ui/Input'
 import Spin from '~/ui/icons/Spin'
 import InfiniteScrollTrigger from '~/ui/InfiniteScrollTrigger'
-import LoadingBar from '~/ui/LoadingBar'
 import Modal from '~/ui/Modal'
-import StatusPage from '~/ui/StatusPage'
 import { Text } from '~/ui/Text'
 import Tooltip from '~/ui/Tooltip'
-import routes from '~/utils/routes'
 
 import ExperimentResults from './ExperimentResults'
 import ExperimentSettingsModal from './ExperimentSettingsModal'
@@ -228,7 +227,8 @@ const ExperimentWinningRail = ({
     Boolean(results?.totalExposures) &&
     resultVariants.length > 0 &&
     totalProbability > 0
-  const isLoading = shouldLoadResults && winningState !== 'idle' && !results
+  const isLoading =
+    shouldLoadResults && (!winningData || winningState !== 'idle') && !results
   const leader = hasResultData
     ? resultVariants.reduce((current, variant) =>
         variant.probabilityOfBeingBest > current.probabilityOfBeingBest
@@ -857,7 +857,7 @@ const ExperimentsView = ({
   const listFetcher = useFetcher<ProjectViewActionData>()
   const actionFetcher = useFetcher<ProjectViewActionData>()
 
-  const [isLoading, setIsLoading] = useState<boolean | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
   const isMountedRef = useRef(true)
   const [total, setTotal] = useState(0)
   const [experiments, setExperiments] = useState<Experiment[]>([])
@@ -1201,31 +1201,10 @@ const ExperimentsView = ({
     loadExperiments,
   ])
 
-  if (error && isLoading === false && _isEmpty(experiments)) {
-    return (
-      <StatusPage
-        type='error'
-        title={t('apiNotifications.somethingWentWrong')}
-        description={t('apiNotifications.errorCode', { error })}
-        actions={[
-          {
-            label: t('dashboard.reloadPage'),
-            onClick: () => window.location.reload(),
-            primary: true,
-          },
-          { label: t('notFoundPage.support'), to: routes.contact },
-        ]}
-      />
-    )
-  }
-
-  if ((isLoading === null || isLoading) && _isEmpty(experiments)) {
-    return <LoaderView />
-  }
-
   if (viewingResultsId) {
     return (
       <ExperimentResults
+        key={viewingResultsId}
         experimentId={viewingResultsId}
         period={period}
         timeBucket={timeBucket}
@@ -1241,9 +1220,9 @@ const ExperimentsView = ({
   return (
     <>
       <DashboardHeader showLiveVisitors />
-      <div>
-        {isLoading && !_isEmpty(experiments) ? <LoadingBar /> : null}
-        {_isEmpty(experiments) && !filterQuery ? (
+      <div className='relative'>
+        {isLoading && !_isEmpty(experiments) ? <RefetchIndicator /> : null}
+        {_isEmpty(experiments) && !filterQuery && !isLoading && !error ? (
           <div className='mx-auto w-full max-w-2xl py-16 text-center'>
             <div className='mx-auto mb-6 flex size-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-slate-900'>
               <FlaskIcon className='size-7 text-gray-700 dark:text-gray-200' />
@@ -1318,7 +1297,9 @@ const ExperimentsView = ({
               ))}
             </ul>
 
-            {_isEmpty(experiments) && filterQuery ? (
+            {_isEmpty(experiments) && isLoading ? (
+              <LoaderView title={t('dashboard.experiments')} />
+            ) : _isEmpty(experiments) && filterQuery && !error ? (
               <Text
                 as='p'
                 size='sm'
@@ -1330,8 +1311,20 @@ const ExperimentsView = ({
             ) : null}
           </>
         )}
+        {error && !isLoading ? (
+          <PanelErrorState
+            onRetry={() =>
+              loadExperiments(
+                Math.max(experiments.length, DEFAULT_EXPERIMENTS_TAKE),
+                0,
+                true,
+                filterQuery || undefined,
+              )
+            }
+          />
+        ) : null}
         <InfiniteScrollTrigger
-          hasMore={canLoadMoreExperiments}
+          hasMore={canLoadMoreExperiments && !error}
           isLoading={!!isLoading}
           onLoadMore={loadMoreExperiments}
           disabled={!!isLoading}

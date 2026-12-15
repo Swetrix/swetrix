@@ -8,7 +8,6 @@ import {
   type LinksFunction,
   type LoaderFunctionArgs,
   type MetaFunction,
-  type ShouldRevalidateFunctionArgs,
 } from 'react-router'
 
 import {
@@ -121,51 +120,6 @@ type GoalJsonFieldsResult =
       conditions: unknown
     }
   | { ok: false; error: string }
-
-function computeDateRangeForPeriod(
-  period: string,
-  from?: string,
-  to?: string,
-): { from: string; to: string } | null {
-  if (from && to) {
-    return { from: `${from} 00:00:00`, to: `${to} 23:59:59` }
-  }
-
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const fmt = (d: Date) =>
-    `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
-
-  const subtract = (ms: number) => new Date(now.getTime() - ms)
-  const MS_HOUR = 3_600_000
-  const MS_DAY = 86_400_000
-
-  const periodMap: Record<string, () => { from: string; to: string }> = {
-    '1h': () => ({ from: fmt(subtract(MS_HOUR)), to: fmt(now) }),
-    today: () => {
-      const start = new Date(now)
-      start.setUTCHours(0, 0, 0, 0)
-      return { from: fmt(start), to: fmt(now) }
-    },
-    yesterday: () => {
-      const dayStart = new Date(now.getTime() - MS_DAY)
-      dayStart.setUTCHours(0, 0, 0, 0)
-      const dayEnd = new Date(now.getTime() - MS_DAY)
-      dayEnd.setUTCHours(23, 59, 59, 999)
-      return { from: fmt(dayStart), to: fmt(dayEnd) }
-    },
-    '1d': () => ({ from: fmt(subtract(MS_DAY)), to: fmt(now) }),
-    '7d': () => ({ from: fmt(subtract(7 * MS_DAY)), to: fmt(now) }),
-    '4w': () => ({ from: fmt(subtract(28 * MS_DAY)), to: fmt(now) }),
-    '3M': () => ({ from: fmt(subtract(90 * MS_DAY)), to: fmt(now) }),
-    '12M': () => ({ from: fmt(subtract(365 * MS_DAY)), to: fmt(now) }),
-    '24M': () => ({ from: fmt(subtract(730 * MS_DAY)), to: fmt(now) }),
-    all: () => ({ from: '2020-01-01 00:00:00', to: fmt(now) }),
-  }
-
-  const compute = periodMap[period]
-  return compute ? compute() : null
-}
 
 const parseJsonFormField = (
   formData: FormData,
@@ -380,60 +334,9 @@ export interface ProjectLoaderData {
   replaysData?: Promise<SessionReplaysResponse | null>
   featureFlagsData?: Promise<FeatureFlagsResponse | null>
   goalsData?: Promise<GoalsResponse | null>
-  hasImportedData?: Promise<boolean>
 }
 
-const LOADER_BACKED_TABS = new Set<string>([
-  PROJECT_TABS.replays,
-  PROJECT_TABS.featureFlags,
-  PROJECT_TABS.goals,
-])
-
-export function shouldRevalidate({
-  currentUrl,
-  nextUrl,
-  formAction,
-  defaultShouldRevalidate,
-}: ShouldRevalidateFunctionArgs) {
-  if (formAction || currentUrl.href === nextUrl.href) {
-    return defaultShouldRevalidate
-  }
-
-  if (currentUrl.pathname !== nextUrl.pathname) {
-    return true
-  }
-
-  const currentTab = currentUrl.searchParams.get('tab') || PROJECT_TABS.traffic
-  const nextTab = nextUrl.searchParams.get('tab') || PROJECT_TABS.traffic
-
-  if (currentTab !== nextTab) {
-    return true
-  }
-
-  if (
-    nextUrl.searchParams.get('password') !==
-    currentUrl.searchParams.get('password')
-  ) {
-    return true
-  }
-
-  if (LOADER_BACKED_TABS.has(nextTab)) {
-    return defaultShouldRevalidate
-  }
-
-  if (
-    nextTab === PROJECT_TABS.traffic &&
-    (nextUrl.searchParams.get('period') !==
-      currentUrl.searchParams.get('period') ||
-      nextUrl.searchParams.get('from') !==
-        currentUrl.searchParams.get('from') ||
-      nextUrl.searchParams.get('to') !== currentUrl.searchParams.get('to'))
-  ) {
-    return true
-  }
-
-  return false
-}
+export { shouldRevalidateProject as shouldRevalidate } from '~/utils/projectNavigation'
 
 export async function loader({ request, params }: LoaderFunctionArgs) {
   const { id: projectId } = params
@@ -495,44 +398,12 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     cookies.push(createProjectPasswordCookie(projectId || '', password))
   }
 
-  let userTimezone = DEFAULT_TIMEZONE
-  if (hasAuthTokens(request)) {
-    const authResult = await authMeServer(request)
-    cookies.push(...authResult.cookies)
-
-    if (authResult.data?.user?.timezone) {
-      userTimezone = authResult.data.user.timezone
-    }
-  }
-
-  const tab =
-    (url.searchParams.get('tab') as keyof typeof PROJECT_TABS) ||
-    PROJECT_TABS.traffic
-  const period = (url.searchParams.get('period') || '7d') as Period
-  const urlTimeBucket = url.searchParams.get('timeBucket')
-  const from = formatDateForBackend(url.searchParams.get('from') || '')
-  const to = formatDateForBackend(url.searchParams.get('to') || '')
-  const timezone = url.searchParams.get('timezone') || userTimezone
-  const filters = parseFiltersFromUrl(url.searchParams)
-
-  // Ensure the time bucket is valid for the selected period and date range
-  const timeBucket = getValidTimeBucket(period, urlTimeBucket, from, to)
-
-  const analyticsParams = {
-    timeBucket,
-    period,
-    filters,
-    from: from || undefined,
-    to: to || undefined,
-    timezone,
-    password: password || undefined,
-  }
+  const tab = url.searchParams.get('tab') || PROJECT_TABS.traffic
 
   // Initialize deferred data promises
   let replaysData: Promise<SessionReplaysResponse | null> | undefined
   let featureFlagsData: Promise<FeatureFlagsResponse | null> | undefined
   let goalsData: Promise<GoalsResponse | null> | undefined
-  let hasImportedData: Promise<boolean> | undefined
 
   // Only fetch data if project is valid and not locked
   if (project && !project.isLocked && projectId) {
@@ -540,6 +411,36 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       tab === PROJECT_TABS.replays &&
       (isSelfhosted || project.featureAccess?.replays === true)
     ) {
+      let userTimezone = DEFAULT_TIMEZONE
+      if (hasAuthTokens(request)) {
+        const authResult = await authMeServer(request)
+        cookies.push(...authResult.cookies)
+
+        if (authResult.data?.user?.timezone) {
+          userTimezone = authResult.data.user.timezone
+        }
+      }
+
+      const period = (url.searchParams.get('period') || '7d') as Period
+      const urlTimeBucket = url.searchParams.get('timeBucket')
+      const from = formatDateForBackend(url.searchParams.get('from') || '')
+      const to = formatDateForBackend(url.searchParams.get('to') || '')
+      const timezone = url.searchParams.get('timezone') || userTimezone
+      const filters = parseFiltersFromUrl(url.searchParams)
+
+      // Ensure the time bucket is valid for the selected period and date range
+      const timeBucket = getValidTimeBucket(period, urlTimeBucket, from, to)
+
+      const analyticsParams = {
+        timeBucket,
+        period,
+        filters,
+        from: from || undefined,
+        to: to || undefined,
+        timezone,
+        password: password || undefined,
+      }
+
       replaysData = getSessionReplaysServer(
         request,
         projectId,
@@ -562,19 +463,6 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         password || undefined,
       ).then((res) => res.data)
     }
-
-    const importRange = computeDateRangeForPeriod(period, from, to)
-    if (importRange) {
-      hasImportedData = serverFetch<{ hasImportedData: boolean }>(
-        request,
-        `data-import/${projectId}/has-imported-data?from=${encodeURIComponent(importRange.from)}&to=${encodeURIComponent(importRange.to)}`,
-        {
-          headers: password ? { 'x-password': password } : undefined,
-        },
-      )
-        .then((res) => res.data?.hasImportedData === true)
-        .catch(() => false)
-    }
   }
 
   return data<ProjectLoaderData>(
@@ -584,7 +472,6 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       replaysData,
       featureFlagsData,
       goalsData,
-      hasImportedData,
     },
     { headers: createHeadersWithCookies(cookies) },
   )

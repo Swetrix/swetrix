@@ -954,7 +954,10 @@ export class AnalyticsService {
     return { total, period, byReason, byCountry: byCountry.slice(0, 10) }
   }
 
-  async getBotReport(data: GetBotReportDto) {
+  async resolveBotReport(
+    data: Omit<GetBotReportDto, 'timeBucket'> & { timeBucket?: TimeBucketType },
+    withChart: boolean,
+  ) {
     const {
       pid,
       period,
@@ -976,7 +979,10 @@ export class AnalyticsService {
     const filters = { pid, scope, provider, purpose, page, country }
     const includeReferrals = scope === 'ai' && !purpose
     const allTime = period === 'all' && !from
-    if (allTime) {
+    if (allTime && !withChart) {
+      from = '1970-01-01T00:00:00Z'
+      to = dayjs.utc().toISOString()
+    } else if (allTime) {
       const first = await clickhouse
         .query({
           query: firstBotObservationQuery,
@@ -987,7 +993,7 @@ export class AnalyticsService {
         })
         .then((result) => result.json<{ firstCreated: string | null }>())
       const now = dayjs.utc()
-      from = first.data[0]?.firstCreated || now.toISOString()
+      from = dayjs.utc(first.data[0]?.firstCreated || now).toISOString()
       to = now.toISOString()
       const minimumBucket = getLowestPossibleTimeBucket(undefined, from, to)
       const buckets = Object.values(TimeBucketType)
@@ -1005,6 +1011,7 @@ export class AnalyticsService {
       }
     }
 
+    timeBucket ??= getLowestPossibleTimeBucket(period || '7d', from, to)
     const { groupFromUTC, groupToUTC } = this.getGroupFromTo(
       from,
       to,
@@ -1015,6 +1022,40 @@ export class AnalyticsService {
       !allTime,
     )
     const params = { ...filters, from: groupFromUTC, to: groupToUTC }
+    return { params, timezone, timeBucket, includeReferrals }
+  }
+
+  getBotChartAxis(
+    { from, to }: { from: string; to: string },
+    timeBucket: TimeBucketType,
+    timezone: string,
+  ) {
+    const start = dayjs.utc(from)
+    const end = dayjs.utc(to)
+    return timeBucket === TimeBucketType.MINUTE ||
+      timeBucket === TimeBucketType.HOUR
+      ? getBotSubdayAxis(start, end, timeBucket, timezone)
+      : this.generateXAxis(
+          timeBucket,
+          start.tz(timezone).format('YYYY-MM-DD HH:mm:ss'),
+          end.tz(timezone).format('YYYY-MM-DD HH:mm:ss'),
+          timezone,
+        ).xShifted
+  }
+
+  async getBotReferrals(params: Record<string, string>) {
+    const { data } = await clickhouse
+      .query({ query: aiReferralsQuery, query_params: params })
+      .then((result) => result.json<BotReferral>())
+    return data.map(({ provider, sessions }) => ({
+      provider,
+      sessions: Number(sessions),
+    }))
+  }
+
+  async getBotReport(data: GetBotReportDto) {
+    const { params, timezone, timeBucket, includeReferrals } =
+      await this.resolveBotReport(data, true)
     const [report, referrals] = await Promise.all([
       clickhouse
         .query({
@@ -1026,30 +1067,10 @@ export class AnalyticsService {
           },
         })
         .then((result) => result.json<BotReportRow>()),
-      includeReferrals
-        ? clickhouse
-            .query({ query: aiReferralsQuery, query_params: params })
-            .then((result) => result.json<BotReferral>())
-        : Promise.resolve({ data: [] as BotReferral[] }),
+      includeReferrals ? this.getBotReferrals(params) : [],
     ])
-    const start = dayjs.utc(groupFromUTC)
-    const end = dayjs.utc(groupToUTC)
-    const x =
-      timeBucket === TimeBucketType.MINUTE || timeBucket === TimeBucketType.HOUR
-        ? getBotSubdayAxis(start, end, timeBucket, timezone)
-        : this.generateXAxis(
-            timeBucket,
-            start.tz(timezone).format('YYYY-MM-DD HH:mm:ss'),
-            end.tz(timezone).format('YYYY-MM-DD HH:mm:ss'),
-            timezone,
-          ).xShifted
-    return {
-      ...formatBotReport(report.data, x, timeBucket),
-      referrals: referrals.data.map(({ provider, sessions }) => ({
-        provider,
-        sessions: Number(sessions),
-      })),
-    }
+    const x = this.getBotChartAxis(params, timeBucket, timezone)
+    return { ...formatBotReport(report.data, x, timeBucket), referrals }
   }
 
   checkOrigin(project: Project, origin: string): void {
@@ -1360,6 +1381,84 @@ export class AnalyticsService {
       groupFromUTC,
       groupToUTC,
     }
+  }
+
+  async getJourneyContext(
+    pid: string,
+    {
+      period,
+      from,
+      to,
+      timezone,
+      filters,
+    }: {
+      period?: string
+      from?: string
+      to?: string
+      timezone?: string
+      filters?: string
+    },
+  ) {
+    if (Boolean(from) !== Boolean(to) || (!from && period === 'custom')) {
+      throw new BadRequestException(
+        "The 'from' and 'to' parameters must be provided together",
+      )
+    }
+
+    const safeTimezone = this.getSafeTimezone(timezone)
+    const diff =
+      period === 'all' && !from
+        ? (await this.calculateTimeBucketForAllTime(pid, 'pageview')).diff
+        : undefined
+    if (from && from.length === 10 && isValidDate(from)) {
+      from = dayjs.tz(from, safeTimezone).startOf('day').toISOString()
+    }
+    if (to && to.length === 10 && isValidDate(to)) {
+      to = dayjs.tz(to, safeTimezone).endOf('day').toISOString()
+    }
+
+    const { groupFromUTC, groupToUTC } = this.getGroupFromTo(
+      from,
+      to,
+      null,
+      period,
+      safeTimezone,
+      diff,
+    )
+    const [filtersQuery, filtersParams, appliedFilters] = this.getFiltersQuery(
+      filters,
+      DataType.ANALYTICS,
+      true,
+    )
+    return {
+      params: {
+        pid,
+        groupFrom: groupFromUTC,
+        groupTo: groupToUTC,
+        ...filtersParams,
+      },
+      safeTimezone,
+      filtersQuery,
+      appliedFilters,
+    }
+  }
+
+  async getJourneysReport(
+    params: Record<string, unknown>,
+    filtersQuery: string,
+    steps: number,
+    journeys: number,
+  ) {
+    const [flow, details] = await Promise.all([
+      this.getJourneys(params, filtersQuery, steps, journeys),
+      this.getJourneyNodeDetails(params, filtersQuery, steps, journeys).catch(
+        (error) => {
+          this.logger.error(`[getJourneyNodeDetails] ${error}`)
+          return { nodes: [], links: [] }
+        },
+      ),
+    ])
+    return { ...flow, nodeDetails: details.nodes, linkDetails: details.links }
   }
 
   async getJourneys(
@@ -7068,6 +7167,7 @@ export class AnalyticsService {
   async getCaptchaSummary(
     filtersQuery: string,
     paramsData: any,
+    includeBreakdowns = true,
   ): Promise<object> {
     const baseWhere = `
       FROM events
@@ -7116,20 +7216,19 @@ export class AnalyticsService {
       ORDER BY min(solve_ms) ASC
     `
 
-    const queryParams = paramsData.params
+    const readRows = (query: string) =>
+      clickhouse
+        .query({ query, query_params: paramsData.params })
+        .then((resultSet) => resultSet.json<Record<string, unknown>>())
+        .then(({ data }) => data || [])
+
     const [summary, difficulty, solveTime] = await Promise.all([
-      clickhouse
-        .query({ query: summaryQuery, query_params: queryParams })
-        .then((resultSet) => resultSet.json<any>()),
-      clickhouse
-        .query({ query: difficultyQuery, query_params: queryParams })
-        .then((resultSet) => resultSet.json<any>()),
-      clickhouse
-        .query({ query: solveTimeQuery, query_params: queryParams })
-        .then((resultSet) => resultSet.json<any>()),
+      readRows(summaryQuery),
+      includeBreakdowns ? readRows(difficultyQuery) : undefined,
+      includeBreakdowns ? readRows(solveTimeQuery) : undefined,
     ])
 
-    const row = summary.data?.[0] || {}
+    const row = summary[0] || {}
     const passed = Number(row.passed || 0)
     const generated = Math.max(Number(row.generated || 0), passed)
 
@@ -7140,8 +7239,7 @@ export class AnalyticsService {
       solveP50: Number(row.solveP50 || 0),
       solveP75: Number(row.solveP75 || 0),
       solveP95: Number(row.solveP95 || 0),
-      difficulty: difficulty.data || [],
-      solveTime: solveTime.data || [],
+      ...(includeBreakdowns && { difficulty, solveTime }),
     }
   }
 
@@ -7257,60 +7355,32 @@ export class AnalyticsService {
     paramsData: any,
     safeTimezone: string,
     mode: ChartRenderMode,
-  ): Promise<object | void> {
-    let params: unknown = {}
-    let chart: unknown = {}
+    includeBreakdowns = true,
+  ) {
+    const { x, format } = this.generateUTCXAxis(timeBucket, from, to)
+    const query = this.generateErrorsAggregationQuery(
+      timeBucket,
+      filtersQuery,
+      mode,
+    )
+    const [params, { data }] = await Promise.all([
+      includeBreakdowns
+        ? this.generateParams(null, subQuery, false, paramsData, 'errors')
+        : undefined,
+      clickhouse
+        .query({ query, query_params: paramsData.params })
+        .then((resultSet) => resultSet.json<TrafficCEFilterCHResponse>()),
+    ])
+    const { count, affectedUsers } = this.extractErrorsChartData(data, x)
 
-    const promises = [
-      // Params
-      (async () => {
-        params = await this.generateParams(
-          null,
-          subQuery,
-          false,
-          paramsData,
-          'errors',
-        )
-
-        if (!_some(_values(params), (val) => !_isEmpty(val))) {
-          throw new BadRequestException(
-            'There are no error details for specified time frame',
-          )
-        }
-      })(),
-
-      // Chart data
-      (async () => {
-        const { x, format } = this.generateUTCXAxis(timeBucket, from, to)
-
-        const query = this.generateErrorsAggregationQuery(
-          timeBucket,
-          filtersQuery,
-          mode,
-        )
-
-        const { data } = await clickhouse
-          .query({
-            query,
-            query_params: paramsData.params,
-          })
-          .then((resultSet) => resultSet.json<TrafficCEFilterCHResponse>())
-        const { count, affectedUsers } = this.extractErrorsChartData(data, x)
-
-        chart = {
-          x: this.shiftToTimezone(x, safeTimezone, format),
-          occurrences: count,
-          affectedUsers,
-        }
-      })(),
-    ]
-
-    await Promise.all(promises)
-
-    return Promise.resolve({
-      params,
-      chart,
-    })
+    return {
+      ...(includeBreakdowns && { params }),
+      chart: {
+        x: this.shiftToTimezone(x, safeTimezone, format),
+        occurrences: count,
+        affectedUsers,
+      },
+    }
   }
 
   extractErrorsChartData(
@@ -9735,7 +9805,8 @@ export class AnalyticsService {
     safeTimezone: string,
     groupFrom: string,
     groupTo: string,
-    timeBucket: any,
+    timeBucket: TimeBucketType,
+    includeBreakdowns = true,
   ): Promise<any> {
     const queryErrorDetails = `
       SELECT
@@ -9781,7 +9852,8 @@ export class AnalyticsService {
       SELECT
         max(created) AS last_seen,
         min(created) AS first_seen,
-        count() AS count
+        count() AS count,
+        uniqExact(profileId) AS users
       FROM events
       WHERE
         pid = {pid:FixedString(12)}
@@ -9854,7 +9926,18 @@ export class AnalyticsService {
       paramsData,
       safeTimezone,
       ChartRenderMode.PERIODICAL,
+      includeBreakdowns,
     )
+
+    if (
+      !details ||
+      (includeBreakdowns &&
+        !_some(_values(groupedChart.params), (val) => !_isEmpty(val)))
+    ) {
+      throw new BadRequestException(
+        'There are no error details for specified time frame',
+      )
+    }
 
     return {
       details: {

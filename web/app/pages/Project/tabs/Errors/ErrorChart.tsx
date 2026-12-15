@@ -8,7 +8,7 @@ import type { ChartDataPointClick } from '~/pages/Project/View/utils/chartPoint'
 import { MetricCard } from '~/pages/Project/tabs/Traffic/MetricCards'
 
 import { MainChart } from '../../View/components/MainChart'
-import { RefetchIndicator } from '../../View/v2/loading'
+import { ChartLoadingState, RefetchIndicator } from '../../View/v2/loading'
 import { getSettingsError } from '../../View/ViewProject.helpers'
 
 interface ErrorChartStat {
@@ -33,6 +33,7 @@ interface ErrorChartProps {
   annotations?: Annotation[]
   stats?: ErrorChartStat[]
   onDataPointClick?: ChartDataPointClick
+  isLoading?: boolean
   isRefetching?: boolean
 }
 
@@ -47,6 +48,7 @@ export const ErrorChart = ({
   annotations,
   stats,
   onDataPointClick,
+  isLoading,
   isRefetching,
 }: ErrorChartProps) => {
   const { t } = useTranslation('common')
@@ -127,6 +129,7 @@ export const ErrorChart = ({
           {stats!.map((stat) => (
             <MetricCard
               key={stat.key}
+              isLoading={isLoading}
               label={stat.label}
               value={stat.value}
               classes={
@@ -136,7 +139,9 @@ export const ErrorChart = ({
           ))}
         </div>
       ) : null}
-      {options ? (
+      {isLoading ? (
+        <ChartLoadingState />
+      ) : options ? (
         <MainChart
           chartId='error-chart'
           options={options}

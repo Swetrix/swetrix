@@ -204,7 +204,11 @@ const DashboardHeader = ({
               classes={{
                 timeBucket: hideTimeBucket ? 'hidden' : '',
               }}
-              activePeriod={activePeriod}
+              activePeriod={
+                customTimeBucketSelectorItems?.find(
+                  (item) => item.period === activePeriod?.period,
+                ) ?? activePeriod
+              }
               items={
                 showCompare
                   ? timeBucketSelectorItems

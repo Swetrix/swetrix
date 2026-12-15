@@ -52,7 +52,7 @@ const fixture = `
     ('aaaaaaaaaaaa', '2026-12-01 01:00:00', 'pageview', 23, 5, 'https://claude.ai', '');
 `
 
-function query(sql, overrides = {}) {
+function queryResponse(sql, overrides = {}) {
   const params = {
     pid,
     from: start,
@@ -82,13 +82,24 @@ function query(sql, overrides = {}) {
     },
   )
   assert.equal(result.status, 0, result.stderr)
-  return JSON.parse(result.stdout).data
+  return JSON.parse(result.stdout)
+}
+
+function query(sql, overrides) {
+  return queryResponse(sql, overrides).data
 }
 
 for (const edition of ['cloud', 'community']) {
   const {
     aiReferralsQuery,
     botReportQuery,
+    botSummaryQuery,
+    botTimeseriesQuery,
+    botBreakdownQuery,
+    botDimensions,
+    formatBotBreakdownRow,
+    formatBotChart,
+    formatBotSummary,
     firstBotObservationQuery,
     formatBotReport,
     getBotSubdayAxis,
@@ -113,6 +124,49 @@ for (const edition of ['cloud', 'community']) {
       '2026-11-01 02:00:00',
     ])
   })
+
+  test(
+    `${edition} independent bot queries match the report including unclassified requests`,
+    { skip: !available },
+    () => {
+      const x = ['2026-12-06', '2026-12-07', '2026-12-08']
+      const report = formatBotReport(query(botReportQuery), x, 'day')
+      assert.deepEqual(
+        formatBotSummary(query(botSummaryQuery)[0]),
+        report.summary,
+      )
+      assert.deepEqual(
+        formatBotChart(query(botTimeseriesQuery), x),
+        report.chart,
+      )
+      for (const dimension of botDimensions) {
+        const { data, totals } = queryResponse(botBreakdownQuery(dimension))
+        assert.deepEqual(data.map(formatBotBreakdownRow), report[dimension])
+        assert.equal(Number(totals.requests), report.summary.total, dimension)
+      }
+      const filters = {
+        page: '/docs',
+        country: 'US',
+        scope: 'blocked',
+        provider: 'OpenAI',
+      }
+      const filtered = formatBotReport(query(botReportQuery, filters), x, 'day')
+      assert.deepEqual(
+        formatBotSummary(query(botSummaryQuery, filters)[0]),
+        filtered.summary,
+      )
+      assert.deepEqual(
+        formatBotChart(query(botTimeseriesQuery, filters), x),
+        filtered.chart,
+      )
+      const { data, totals } = queryResponse(
+        botBreakdownQuery('pages'),
+        filters,
+      )
+      assert.deepEqual(data.map(formatBotBreakdownRow), filtered.pages)
+      assert.equal(Number(totals.requests), filtered.summary.total)
+    },
+  )
 
   test(
     `${edition} attributes distinct referred sessions to recognized AI hosts`,

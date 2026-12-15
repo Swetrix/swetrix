@@ -1,8 +1,7 @@
-import cx from 'clsx'
 import dayjs from 'dayjs'
 import _isEmpty from 'lodash/isEmpty'
 import { EyeIcon, PercentIcon } from '@phosphor-icons/react'
-import React, { useState, useMemo, useRef, useCallback } from 'react'
+import React, { useState, useMemo, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
@@ -17,7 +16,6 @@ import { useAnnotations } from '~/hooks/useAnnotations'
 import { Entry } from '~/lib/models/Entry'
 import AnnotationModal from '~/modals/AnnotationModal'
 import { PerformanceChart } from '~/pages/Project/tabs/Performance/PerformanceChart'
-import { PerformanceMap } from '~/pages/Project/tabs/Performance/PerformanceMap'
 import {
   perfSummaryToOverall,
   pivotPerformanceTimeseries,
@@ -38,8 +36,10 @@ import {
 } from '~/pages/Project/View/v2/BreakdownPanel'
 import {
   ChartErrorState,
+  ChartLoadingState,
   RefetchIndicator,
 } from '~/pages/Project/View/v2/loading'
+import { BreakdownMap } from '~/pages/Project/View/v2/BreakdownMap'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import {
   panelIconMapping,
@@ -53,7 +53,6 @@ import { getChartPointWindow } from '~/pages/Project/View/utils/chartPoint'
 import { useCurrentProject } from '~/providers/CurrentProjectProvider'
 import { useTheme } from '~/providers/ThemeProvider'
 import Dropdown from '~/ui/Dropdown'
-import Loader from '~/ui/Loader'
 import { getStringFromTime, getTimeFromSeconds } from '~/utils/generic'
 import { ChartTypeSwitcher } from '../../View/components/ChartTypeSwitcher'
 import WaitingForAnEvent from '../../View/components/WaitingForAnEvent'
@@ -125,8 +124,6 @@ const PerformanceViewInner = ({ tnMapping }: PerformanceViewProps) => {
     label: string
   } | null>(null)
 
-  const hasShownContentRef = useRef(false)
-
   // Get chart metrics and measure from URL params (SSR-friendly)
   const activeChartMetrics =
     searchParams.get('perfMetric') || CHART_METRICS_MAPPING_PERF.timing
@@ -193,29 +190,19 @@ const PerformanceViewInner = ({ tnMapping }: PerformanceViewProps) => {
     [compareTimeseriesQuery.data, effectiveMeasure],
   )
 
-  const summaryLoaded = Boolean(summaryQuery.data)
+  const summaryLoaded =
+    summaryQuery.isSuccess && !summaryQuery.isPlaceholderData
 
-  const isPanelsDataEmptyRaw =
-    summaryLoaded &&
+  const emptySummary =
     !overall.current?.frontend &&
     !overall.current?.network &&
     !overall.current?.backend
 
-  if (summaryLoaded && !isPanelsDataEmptyRaw) {
-    hasShownContentRef.current = true
-  }
-
-  const isPanelsDataEmpty = isPanelsDataEmptyRaw && !hasShownContentRef.current
-
-  // Keep the chart slot occupied through initial loading and retry delays.
-  const isChartLoading = summaryQuery.isPending || timeseriesQuery.isPending
-  const isChartError = summaryQuery.isError || timeseriesQuery.isError
-
-  // The counterpart: stale data is on screen while a refresh is in flight, so
-  // the panel gets the same progress bar the breakdown panels use.
   const isChartRefetching =
-    (summaryQuery.isFetching && !summaryQuery.isPending) ||
-    (timeseriesQuery.isFetching && !timeseriesQuery.isPending)
+    summaryQuery.isRefetching ||
+    timeseriesQuery.isRefetching ||
+    compareSummaryQuery.isFetching ||
+    compareTimeseriesQuery.isFetching
 
   const handleDataPointClick = useCallback(
     (d: { x: Date; index: number; xValue?: string }) => {
@@ -348,7 +335,11 @@ const PerformanceViewInner = ({ tnMapping }: PerformanceViewProps) => {
         id: 'map',
         label: t('project.mapping.map'),
         render: () => (
-          <PerformanceMap isFullscreen={false} measure={panelsMeasure} />
+          <BreakdownMap
+            dataType='performance'
+            isFullscreen={false}
+            measure={panelsMeasure}
+          />
         ),
       },
     ],
@@ -492,7 +483,7 @@ const PerformanceViewInner = ({ tnMapping }: PerformanceViewProps) => {
 
   const headerRightContent = <ProjectViewHeaderActions tnMapping={tnMapping} />
 
-  if (isPanelsDataEmpty) {
+  if (summaryLoaded && emptySummary) {
     return (
       <>
         <DashboardHeader rightContent={headerRightContent} />
@@ -504,7 +495,11 @@ const PerformanceViewInner = ({ tnMapping }: PerformanceViewProps) => {
   // Fullscreen map view - takes over the entire content area
   if (isMapFullscreen && fullscreenMapRef.current) {
     return createPortal(
-      <PerformanceMap isFullscreen measure={panelsMeasure} />,
+      <BreakdownMap
+        dataType='performance'
+        isFullscreen
+        measure={panelsMeasure}
+      />,
       fullscreenMapRef.current,
     )
   }
@@ -512,10 +507,8 @@ const PerformanceViewInner = ({ tnMapping }: PerformanceViewProps) => {
   return (
     <>
       <DashboardHeader rightContent={headerRightContent} />
-      <div className={cx({ hidden: isPanelsDataEmpty })}>
-        {!isPanelsDataEmpty ? (
-          <Filters className='mb-3' tnMapping={tnMapping} />
-        ) : null}
+      <div>
+        <Filters className='mb-3' tnMapping={tnMapping} />
         <div className='relative overflow-hidden rounded-lg border border-gray-200 bg-white p-4 dark:border-slate-800/60 dark:bg-slate-900/25'>
           {isChartRefetching ? <RefetchIndicator /> : null}
           <div className='mb-3 flex w-full items-center justify-end gap-1.5 lg:absolute lg:top-2 lg:right-2 lg:mb-0 lg:w-auto lg:justify-normal'>
@@ -568,26 +561,22 @@ const PerformanceViewInner = ({ tnMapping }: PerformanceViewProps) => {
             />
           </div>
 
-          {/* Always rendered: the cards read zero until the summary lands and
-              then roll up to it, so the row holds its height instead of
-              appearing late and shoving the chart and panels down. */}
           <PerformanceMetricCards
+            isLoading={
+              summaryQuery.isPending ||
+              (summaryQuery.isPlaceholderData && emptySummary)
+            }
+            isError={summaryQuery.isLoadingError}
+            onRetry={() => void summaryQuery.refetch()}
             overall={overall}
             overallCompare={overallCompare}
           />
-          {isChartError ? (
-            <ChartErrorState
-              onRetry={() => {
-                summaryQuery.refetch()
-                timeseriesQuery.refetch()
-              }}
-            />
-          ) : isChartLoading ? (
-            // Same box as PerformanceChart below (incl. its mobile mt-5) so the
-            // chart drops straight into the spinner's place.
-            <div className='mt-5 flex h-80 items-center justify-center md:mt-0'>
-              <Loader className='pt-0!' />
-            </div>
+          {timeseriesQuery.isLoadingError ? (
+            <ChartErrorState onRetry={() => void timeseriesQuery.refetch()} />
+          ) : timeseriesQuery.isPending ||
+            (timeseriesQuery.isPlaceholderData &&
+              (emptySummary || !chartData.x.length)) ? (
+            <ChartLoadingState className='mt-5 md:mt-0' />
           ) : activeChartMetrics && !_isEmpty(chartData.x) ? (
             <div
               onContextMenu={(e) => handleChartContextMenu(e, chartData.x)}

@@ -1,24 +1,40 @@
 import { useTranslation } from 'react-i18next'
 
-import type { BotTrafficReport } from '~/api/api.server'
+import type { BotParams } from '~/api/v2/types'
+import { useBotReferralsQuery } from '~/hooks/v2/useBotQueries'
 import type { Entry } from '~/lib/models/Entry'
-import { Panel, PanelEmptyState } from '~/pages/Project/View/Panels'
+import {
+  Panel,
+  PanelEmptyState,
+  PanelErrorState,
+} from '~/pages/Project/View/Panels'
 import Tooltip from '~/ui/Tooltip'
 
 import BotProviderLogo from './BotProviderLogo'
 
 const AIReferralPanel = ({
-  referrals,
+  params,
+  hideWhenEmpty,
   getProviderLink,
 }: {
-  referrals: BotTrafficReport['referrals']
+  params: BotParams
+  hideWhenEmpty: boolean
   getProviderLink: (name: string) => string
 }) => {
   const { t } = useTranslation('common')
+  const query = useBotReferralsQuery(params)
+  const referrals = query.data?.data ?? []
+
+  if (!query.isEnabled || (hideWhenEmpty && query.data && !referrals.length)) {
+    return null
+  }
+
   return (
     <Panel
       id='aiReferrals'
       wide
+      isLoading={query.isPending}
+      isRefetching={query.isRefetching}
       name={t('project.bots.referrals')}
       labelHeaderName={t('project.bots.dimensions.providers')}
       valuesHeaderName={t('project.sessions')}
@@ -39,9 +55,11 @@ const AIReferralPanel = ({
       )}
       hidePercentageInDetails
       customRenderer={
-        referrals.length
-          ? undefined
-          : () => <PanelEmptyState message={t('project.bots.noReferrals')} />
+        query.isLoadingError
+          ? () => <PanelErrorState onRetry={() => void query.refetch()} />
+          : query.data && !referrals.length
+            ? () => <PanelEmptyState message={t('project.bots.noReferrals')} />
+            : undefined
       }
     />
   )

@@ -1,36 +1,34 @@
-import { ResponsiveSankey } from '@nivo/sankey'
 import { FlowArrowIcon, PathIcon, TableIcon } from '@phosphor-icons/react'
 import cx from 'clsx'
 import _isEmpty from 'lodash/isEmpty'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
-import { toast } from 'sonner'
 
-import type {
-  JourneyLinkDetails,
-  JourneyNodeDetails,
-  JourneysResponse,
-} from '~/api/api.server'
-import { useJourneysProxy } from '~/hooks/useAnalyticsProxy'
+import type { JourneyLinkDetails, JourneyNodeDetails } from '~/api/v2/types'
+import useDebounce from '~/hooks/useDebounce'
+import { useJourneysQuery } from '~/hooks/v2/useV2Queries'
 import { DOCS_URL } from '~/lib/constants'
 import DashboardHeader from '~/pages/Project/View/components/DashboardHeader'
 import Filters from '~/pages/Project/View/components/Filters'
 import ProjectViewHeaderActions from '~/pages/Project/View/components/ProjectViewHeaderActions'
 import TabErrorBoundary from '~/pages/Project/View/components/TabErrorBoundary'
 import {
-  useViewProjectContext,
-  useRefreshTriggers,
-} from '~/pages/Project/View/ViewProject'
+  ChartErrorState,
+  ChartLoadingState,
+  RefetchIndicator,
+} from '~/pages/Project/View/v2/loading'
+import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import { useCurrentProject } from '~/providers/CurrentProjectProvider'
 import { useTheme } from '~/providers/ThemeProvider'
-import Loader from '~/ui/Loader'
-import LoadingBar from '~/ui/LoadingBar'
 import { Text } from '~/ui/Text'
 import countries from '~/utils/isoCountries'
 
 import { SessionsDrawer } from '../Traffic/SessionsDrawer'
-import { getFormatDate } from '../../View/ViewProject.helpers'
+
+const ResponsiveSankey = lazy(async () => ({
+  default: (await import('@nivo/sankey')).ResponsiveSankey,
+}))
 
 const JOURNEYS_DOCS_URL = `${DOCS_URL}/analytics-dashboard/journeys`
 
@@ -251,50 +249,36 @@ const TooltipBreakdowns = ({ details }: TooltipBreakdownsProps) => {
 }
 
 const JourneysView = ({ tnMapping }: JourneysViewProps) => {
-  const { dateRange, period, timezone, timeFormat, filters } =
-    useViewProjectContext()
-  const { journeysRefreshTrigger } = useRefreshTriggers()
+  const { timezone, timeFormat } = useViewProjectContext()
   const { id } = useCurrentProject()
   const { theme } = useTheme()
   const { t } = useTranslation('common')
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const [steps, setSteps] = useState(() => {
-    const value = Number(searchParams.get('steps'))
-    return Number.isFinite(value) && value ? clampSteps(value) : DEFAULT_STEPS
-  })
-  const [journeysCount, setJourneysCount] = useState(() => {
-    const value = Number(searchParams.get('journeys'))
-    return Number.isFinite(value) && value
-      ? clampJourneys(value)
+  const stepsValue = Number(searchParams.get('steps'))
+  const steps =
+    Number.isFinite(stepsValue) && stepsValue
+      ? clampSteps(stepsValue)
+      : DEFAULT_STEPS
+  const journeysValue = Number(searchParams.get('journeys'))
+  const journeysCount =
+    Number.isFinite(journeysValue) && journeysValue
+      ? clampJourneys(journeysValue)
       : DEFAULT_JOURNEYS
-  })
-  const [view, setView] = useState<'chart' | 'table'>(() =>
-    searchParams.get('view') === 'table' ? 'table' : 'chart',
+  const view = searchParams.get('view') === 'table' ? 'table' : 'chart'
+  const options = useMemo(
+    () => ({ steps, journeys: journeysCount }),
+    [steps, journeysCount],
   )
-  const [debouncedParams, setDebouncedParams] = useState({
-    steps,
-    journeys: journeysCount,
-  })
-  const [isLoading, setIsLoading] = useState<boolean | null>(null)
-  const [journeysData, setJourneysData] = useState<JourneysResponse | null>(
-    null,
-  )
+  const debouncedOptions = useDebounce(options, 300)
+  const journeysQuery = useJourneysQuery(debouncedOptions)
+  const journeysData = journeysQuery.data?.data
   const [sessionsDrawer, setSessionsDrawer] = useState<{
     step: number
     page: string
     totalSessions?: number
+    meta: NonNullable<typeof journeysQuery.data>['meta']
   } | null>(null)
-
-  const { fetchJourneys } = useJourneysProxy()
-
-  const [from, to] = useMemo(() => {
-    if (!dateRange) {
-      return [undefined, undefined]
-    }
-
-    return [getFormatDate(dateRange[0]), getFormatDate(dateRange[1])]
-  }, [dateRange])
 
   const syncSearchParams = (updates: Record<string, string>) => {
     const next = new URLSearchParams(searchParams.toString())
@@ -305,86 +289,6 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
 
     setSearchParams(next, { replace: true, preventScrollReset: true })
   }
-
-  // the URL can change without remounting the component (back/forward
-  // navigation, shared links), so the controls have to follow it
-  useEffect(() => {
-    const stepsValue = Number(searchParams.get('steps'))
-    setSteps(
-      Number.isFinite(stepsValue) && stepsValue
-        ? clampSteps(stepsValue)
-        : DEFAULT_STEPS,
-    )
-
-    const journeysValue = Number(searchParams.get('journeys'))
-    setJourneysCount(
-      Number.isFinite(journeysValue) && journeysValue
-        ? clampJourneys(journeysValue)
-        : DEFAULT_JOURNEYS,
-    )
-
-    setView(searchParams.get('view') === 'table' ? 'table' : 'chart')
-  }, [searchParams])
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedParams({ steps, journeys: journeysCount })
-    }, 300)
-
-    return () => clearTimeout(timer)
-  }, [steps, journeysCount])
-
-  useEffect(() => {
-    let cancelled = false
-
-    const load = async () => {
-      setIsLoading(true)
-
-      try {
-        const result = await fetchJourneys(id, {
-          period,
-          filters,
-          from,
-          to,
-          timezone,
-          steps: debouncedParams.steps,
-          journeys: debouncedParams.journeys,
-        })
-
-        if (!cancelled && result) {
-          setJourneysData(result)
-        }
-      } catch (error: any) {
-        if (!cancelled) {
-          toast.error(
-            typeof error === 'string'
-              ? error
-              : t('apiNotifications.somethingWentWrong'),
-          )
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    load()
-
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    id,
-    period,
-    from,
-    to,
-    timezone,
-    filters,
-    debouncedParams,
-    journeysRefreshTrigger,
-  ])
 
   const nodeDetailsMap = useMemo(() => {
     const map = new Map<string, JourneyNodeDetails>()
@@ -891,7 +795,6 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
           value={steps}
           onChange={(e) => {
             const value = clampSteps(Number(e.target.value))
-            setSteps(value)
             syncSearchParams({ steps: String(value) })
           }}
           className={SLIDER_CLASSNAME}
@@ -916,7 +819,6 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
           value={journeysCount}
           onChange={(e) => {
             const value = clampJourneys(Number(e.target.value))
-            setJourneysCount(value)
             syncSearchParams({ journeys: String(value) })
           }}
           className={SLIDER_CLASSNAME}
@@ -934,10 +836,7 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
           aria-pressed={view === 'chart'}
           aria-label={t('project.journeys.chartView')}
           title={t('project.journeys.chartView')}
-          onClick={() => {
-            setView('chart')
-            syncSearchParams({ view: 'chart' })
-          }}
+          onClick={() => syncSearchParams({ view: 'chart' })}
           className={cx(
             'rounded-md p-1.5 transition-colors',
             view === 'chart'
@@ -952,10 +851,7 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
           aria-pressed={view === 'table'}
           aria-label={t('project.journeys.tableView')}
           title={t('project.journeys.tableView')}
-          onClick={() => {
-            setView('table')
-            syncSearchParams({ view: 'table' })
-          }}
+          onClick={() => syncSearchParams({ view: 'table' })}
           className={cx(
             'rounded-md p-1.5 transition-colors',
             view === 'table'
@@ -987,12 +883,14 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
   )
 
   const openDrawerForNode = (node: SankeyNodeMeta) => {
+    if (!journeysQuery.data) return
     const details = nodeDetailsMap.get(`${node.step}:${node.page}`)
 
     setSessionsDrawer({
       step: node.step + 1,
       page: node.page,
       totalSessions: details?.total,
+      meta: journeysQuery.data.meta,
     })
   }
 
@@ -1102,7 +1000,7 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
   return (
     <TabErrorBoundary
       titleKey='dashboard.failedToLoadJourneys'
-      resetKey={`journeys:${journeysRefreshTrigger}`}
+      resetKey={`journeys:${id}:${searchParams.toString()}`}
     >
       <DashboardHeader
         showLiveVisitors
@@ -1110,14 +1008,21 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
         rightContent={<ProjectViewHeaderActions tnMapping={tnMapping} />}
       />
       <Filters className='mb-3' tnMapping={tnMapping} />
-      {isLoading && journeysData ? <LoadingBar /> : null}
-
-      {isLoading === null || (isLoading && !journeysData) ? (
-        <Loader />
-      ) : (
-        <>
-          {controls}
-          {sankeyData ? (
+      <section
+        aria-label={t('dashboard.journeys')}
+        className='relative rounded-lg border border-gray-200 bg-white p-4 dark:border-slate-800/60 dark:bg-slate-900/25'
+      >
+        {journeysQuery.isRefetching || options !== debouncedOptions ? (
+          <RefetchIndicator />
+        ) : null}
+        {controls}
+        <div aria-busy={journeysQuery.isFetching}>
+          {journeysQuery.isPending ||
+          (journeysQuery.isPlaceholderData && !sankeyData) ? (
+            <ChartLoadingState className='h-[496px]' />
+          ) : journeysQuery.isLoadingError ? (
+            <ChartErrorState onRetry={() => void journeysQuery.refetch()} />
+          ) : sankeyData ? (
             view === 'table' ? (
               journeysTable
             ) : (
@@ -1150,99 +1055,103 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
                   style={{ height: chartHeight }}
                   className="[&_div[style*='z-index']]:z-30!"
                 >
-                  <ResponsiveSankey
-                    data={sankeyData}
-                    margin={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                    align='start'
-                    sort={(a: any, b: any) => {
-                      // page nodes by traffic desc; Other paths, then Exited
-                      // pinned to the bottom of every column
-                      const rank = (node: any) => {
-                        const kind = nodeMeta.get(node.id)?.kind
-                        return kind === 'exit' ? 2 : kind === 'other' ? 1 : 0
-                      }
+                  <Suspense fallback={<ChartLoadingState className='h-full' />}>
+                    <ResponsiveSankey
+                      data={sankeyData}
+                      margin={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                      align='start'
+                      sort={(a: any, b: any) => {
+                        // page nodes by traffic desc; Other paths, then Exited
+                        // pinned to the bottom of every column
+                        const rank = (node: any) => {
+                          const kind = nodeMeta.get(node.id)?.kind
+                          return kind === 'exit' ? 2 : kind === 'other' ? 1 : 0
+                        }
 
-                      return rank(a) - rank(b) || b.value - a.value
-                    }}
-                    colors={(node: any) => nodeColour(node.id)}
-                    nodeOpacity={1}
-                    nodeHoverOthersOpacity={0.35}
-                    nodeThickness={14}
-                    nodeSpacing={22}
-                    nodeBorderWidth={0}
-                    nodeBorderRadius={3}
-                    linkOpacity={theme === 'dark' ? 0.35 : 0.25}
-                    linkHoverOpacity={0.6}
-                    linkHoverOthersOpacity={0.1}
-                    linkContract={2}
-                    linkBlendMode='normal'
-                    // no springs: the tooltip must track the cursor instantly,
-                    // like the billboard.js charts elsewhere in the dashboard
-                    animate={false}
-                    ariaLabel={t('dashboard.journeys')}
-                    ariaDescribedBy='journeys-coverage'
-                    label={(node: any) => {
-                      const meta = nodeMeta.get(node.id)
+                        return rank(a) - rank(b) || b.value - a.value
+                      }}
+                      colors={(node: any) => nodeColour(node.id)}
+                      nodeOpacity={1}
+                      nodeHoverOthersOpacity={0.35}
+                      nodeThickness={14}
+                      nodeSpacing={22}
+                      nodeBorderWidth={0}
+                      nodeBorderRadius={3}
+                      linkOpacity={theme === 'dark' ? 0.35 : 0.25}
+                      linkHoverOpacity={0.6}
+                      linkHoverOthersOpacity={0.1}
+                      linkContract={2}
+                      linkBlendMode='normal'
+                      // no springs: the tooltip must track the cursor instantly,
+                      // like the billboard.js charts elsewhere in the dashboard
+                      animate={false}
+                      ariaLabel={t('dashboard.journeys')}
+                      ariaDescribedBy='journeys-coverage'
+                      label={(node: any) => {
+                        const meta = nodeMeta.get(node.id)
 
-                      if (!meta) {
-                        return node.id
-                      }
+                        if (!meta) {
+                          return node.id
+                        }
 
-                      if (meta.kind === 'other') {
-                        return t('project.journeys.otherPaths')
-                      }
+                        if (meta.kind === 'other') {
+                          return t('project.journeys.otherPaths')
+                        }
 
-                      if (meta.kind === 'exit') {
-                        return t('project.journeys.exited')
-                      }
+                        if (meta.kind === 'exit') {
+                          return t('project.journeys.exited')
+                        }
 
-                      // hide labels of tiny nodes to reduce clutter, they are still hoverable
-                      if (
-                        totalSessions > 0 &&
-                        meta.sessions / totalSessions < 0.015
-                      ) {
-                        return ''
-                      }
+                        // hide labels of tiny nodes to reduce clutter, they are still hoverable
+                        if (
+                          totalSessions > 0 &&
+                          meta.sessions / totalSessions < 0.015
+                        ) {
+                          return ''
+                        }
 
-                      return truncatePath(meta.page)
-                    }}
-                    labelPosition='inside'
-                    labelOrientation='horizontal'
-                    labelPadding={10}
-                    labelTextColor={theme === 'dark' ? '#e2e8f0' : '#334155'}
-                    theme={{
-                      labels: {
-                        text: {
-                          fontSize: 13,
-                          fontWeight: 500,
-                          fontFamily: 'inherit',
+                        return truncatePath(meta.page)
+                      }}
+                      labelPosition='inside'
+                      labelOrientation='horizontal'
+                      labelPadding={10}
+                      labelTextColor={theme === 'dark' ? '#e2e8f0' : '#334155'}
+                      theme={{
+                        labels: {
+                          text: {
+                            fontSize: 13,
+                            fontWeight: 500,
+                            fontFamily: 'inherit',
+                          },
                         },
-                      },
-                    }}
-                    nodeTooltip={({ node }: any) => renderNodeTooltip(node.id)}
-                    linkTooltip={({ link }: any) =>
-                      renderLinkTooltip(
-                        link.source.id,
-                        link.target.id,
-                        link.value,
-                      )
-                    }
-                    onClick={(data: any) => {
-                      // links (source/target present) are not clickable, only nodes are
-                      if (data?.source || !data?.id) {
-                        return
+                      }}
+                      nodeTooltip={({ node }: any) =>
+                        renderNodeTooltip(node.id)
                       }
-
-                      const node = nodeMeta.get(data.id)
-
-                      // synthetic nodes have no session list to inspect
-                      if (!node || node.kind !== 'page') {
-                        return
+                      linkTooltip={({ link }: any) =>
+                        renderLinkTooltip(
+                          link.source.id,
+                          link.target.id,
+                          link.value,
+                        )
                       }
+                      onClick={(data: any) => {
+                        // links (source/target present) are not clickable, only nodes are
+                        if (data?.source || !data?.id) {
+                          return
+                        }
 
-                      openDrawerForNode(node)
-                    }}
-                  />
+                        const node = nodeMeta.get(data.id)
+
+                        // synthetic nodes have no session list to inspect
+                        if (!node || node.kind !== 'page') {
+                          return
+                        }
+
+                        openDrawerForNode(node)
+                      }}
+                    />
+                  </Suspense>
                 </div>
               </div>
             )
@@ -1291,8 +1200,8 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
               </Text>
             </div>
           )}
-        </>
-      )}
+        </div>
+      </section>
 
       <SessionsDrawer
         isOpen={!!sessionsDrawer}
@@ -1305,12 +1214,11 @@ const JourneysView = ({ tnMapping }: JourneysViewProps) => {
             : ''
         }
         projectId={id}
-        timezone={timezone}
+        timezone={sessionsDrawer?.meta.timezone ?? timezone}
         timeFormat={timeFormat}
-        period={period}
-        from={from}
-        to={to}
-        filters={filters}
+        from={sessionsDrawer?.meta.from}
+        to={sessionsDrawer?.meta.to}
+        filters={sessionsDrawer?.meta.appliedFilters}
         journeyStep={sessionsDrawer?.step}
         journeyPage={sessionsDrawer?.page}
         totalCount={sessionsDrawer?.totalSessions}

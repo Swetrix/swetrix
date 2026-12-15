@@ -1,10 +1,19 @@
+import type { Session } from '~/lib/models/Project'
+
 import { fetchV2, V2QueryParams } from './client'
 import {
+  BotBreakdownRow,
+  BotDimension,
+  BotParams,
+  BotReferralRow,
+  BotSummaryData,
+  BotTimeseriesData,
   BreakdownRow,
   CaptchaSummaryData,
   CustomEventRow,
   DimensionValues,
   ErrorListItem,
+  JourneysResponse,
   LiveVisitorsData,
   MetadataRow,
   MetricSums,
@@ -22,6 +31,8 @@ import {
 
 type Common = V2CommonParams & V2QueryParams
 
+export type SummaryParams = { measure?: string; includeBreakdowns?: boolean }
+
 type SummaryData<T extends V2DataType> = T extends 'traffic'
   ? TrafficSummaryData
   : T extends 'performance'
@@ -35,7 +46,7 @@ type SummaryData<T extends V2DataType> = T extends 'traffic'
 export const getSummary = <T extends V2DataType>(
   pid: string,
   dataType: T,
-  params: Common & { measure?: string },
+  params: Common & SummaryParams,
   signal?: AbortSignal,
 ) =>
   fetchV2<SummaryData<T>>(`projects/${pid}/${dataType}/summary`, params, signal)
@@ -62,6 +73,8 @@ export const getBreakdown = (
   dataType: V2DataType,
   params: Common & {
     dimension: string
+    eid?: string
+    timeBucket?: string
     metrics?: string[]
     limit?: number
     offset?: number
@@ -75,6 +88,32 @@ export const getBreakdown = (
     params,
     signal,
   )
+
+export const getBotSummary = (
+  pid: string,
+  params: BotParams,
+  signal?: AbortSignal,
+) => fetchV2<BotSummaryData>(`projects/${pid}/bots/summary`, params, signal)
+
+export const getBotTimeseries = (
+  pid: string,
+  params: BotParams,
+  signal?: AbortSignal,
+) =>
+  fetchV2<BotTimeseriesData>(`projects/${pid}/bots/timeseries`, params, signal)
+
+export const getBotBreakdown = (
+  pid: string,
+  params: BotParams & { dimension: BotDimension },
+  signal?: AbortSignal,
+) =>
+  fetchV2<BotBreakdownRow[]>(`projects/${pid}/bots/breakdown`, params, signal)
+
+export const getBotReferrals = (
+  pid: string,
+  params: BotParams,
+  signal?: AbortSignal,
+) => fetchV2<BotReferralRow[]>(`projects/${pid}/bots/referrals`, params, signal)
 
 export const getSeoStatus = (pid: string, signal?: AbortSignal) =>
   fetchV2<SeoStatusData>(`projects/${pid}/seo/status`, {}, signal)
@@ -189,7 +228,7 @@ export const getErrorsOverview = (
 export const getErrorDetails = (
   pid: string,
   eid: string,
-  params: Common & { timeBucket?: string },
+  params: Common & { timeBucket?: string; includeBreakdowns?: boolean },
   signal?: AbortSignal,
 ) =>
   fetchV2<Record<string, any>>(
@@ -266,6 +305,23 @@ export const getProfileSessions = (
     params,
     signal,
   )
+
+export const getJourneys = (
+  pid: string,
+  params: Common & { steps: number; journeys: number },
+  signal?: AbortSignal,
+) => fetchV2<JourneysResponse>(`projects/${pid}/journeys`, params, signal)
+
+export const getJourneySessions = (
+  pid: string,
+  params: Common & {
+    step: number
+    page: string
+    limit?: number
+    offset?: number
+  },
+  signal?: AbortSignal,
+) => fetchV2<Session[]>(`projects/${pid}/journeys/sessions`, params, signal)
 
 export const getFunnel = (
   pid: string,

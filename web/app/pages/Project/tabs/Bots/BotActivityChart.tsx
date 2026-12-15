@@ -3,7 +3,7 @@ import dayjs from 'dayjs'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import type { BotScope, BotTrafficReport } from '~/api/api.server'
+import type { BotScope, BotTimeseriesData } from '~/api/v2/types'
 import { MainChart } from '~/pages/Project/View/components/MainChart'
 import { getTimeseriesTooltip } from '~/pages/Project/View/utils/chartTooltip'
 import {
@@ -18,7 +18,7 @@ const BotActivityChart = ({
   timeBucket,
   scope,
 }: {
-  chart: BotTrafficReport['chart']
+  chart: BotTimeseriesData
   timeBucket: string
   scope: BotScope
 }) => {

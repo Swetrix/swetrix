@@ -32,6 +32,8 @@ import {
   V2DimensionValuesQueryDto,
   V2FunnelQueryDto,
   V2FunnelSessionsQueryDto,
+  V2JourneySessionsQueryDto,
+  V2JourneysQueryDto,
 } from '../dto/project.dto'
 import { V2ProjectParamsDto } from '../dto/v2-base.dto'
 import { SeoV2Service } from '../seo-v2.service'
@@ -49,6 +51,50 @@ export class ProjectV2Controller {
     private readonly seoV2Service: SeoV2Service,
     private readonly logger: AppLoggerService,
   ) {}
+
+  @Get('journeys')
+  @Auth(true, true)
+  @ApiKeyAccess('analytics:read', 'params', 'pid')
+  @CacheableAnalytics()
+  @ApiOperation({ summary: 'Multi-page journeys and step breakdowns' })
+  async getJourneys(
+    @Param() { pid }: V2ProjectParamsDto,
+    @Query() query: V2JourneysQueryDto,
+    @CurrentUserId() uid: string,
+    @Headers() headers: { 'x-password'?: string },
+  ) {
+    this.logger.log(`pid: ${pid}`, 'GET /v2/projects/:pid/journeys')
+    await this.analyticsV2Service.assertReadAccess(
+      pid,
+      uid,
+      headers['x-password'],
+    )
+    return this.analyticsV2Service.getJourneys(pid, query)
+  }
+
+  @Get('journeys/sessions')
+  @Auth(true, true)
+  @ApiKeyAccess('analytics:read', 'params', 'pid', [
+    'analytics:read',
+    'events:read',
+    'errors:read',
+  ])
+  @CacheableAnalytics()
+  @ApiOperation({ summary: 'Sessions visiting a page at a journey step' })
+  async getJourneySessions(
+    @Param() { pid }: V2ProjectParamsDto,
+    @Query() query: V2JourneySessionsQueryDto,
+    @CurrentUserId() uid: string,
+    @Headers() headers: { 'x-password'?: string },
+  ) {
+    this.logger.log(`pid: ${pid}`, 'GET /v2/projects/:pid/journeys/sessions')
+    await this.analyticsV2Service.assertReadAccess(
+      pid,
+      uid,
+      headers['x-password'],
+    )
+    return this.analyticsV2Service.getJourneySessions(pid, query)
+  }
 
   @Get('funnel')
   @Auth(true, true)

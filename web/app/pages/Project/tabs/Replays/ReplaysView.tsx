@@ -22,6 +22,8 @@ import {
   useSessionReplaysProxy,
 } from '~/hooks/useAnalyticsProxy'
 import DashboardHeader from '~/pages/Project/View/components/DashboardHeader'
+import { PanelErrorState } from '~/pages/Project/View/Panels'
+import { RefetchIndicator } from '~/pages/Project/View/v2/loading'
 import Filters from '~/pages/Project/View/components/Filters'
 import ProjectViewHeaderActions from '~/pages/Project/View/components/ProjectViewHeaderActions'
 import TabErrorBoundary from '~/pages/Project/View/components/TabErrorBoundary'
@@ -33,10 +35,7 @@ import { getFormatDate } from '~/pages/Project/View/ViewProject.helpers'
 import { useCurrentProject } from '~/providers/CurrentProjectProvider'
 import type { ProjectLoaderData } from '~/routes/projects.$id'
 import InfiniteScrollTrigger from '~/ui/InfiniteScrollTrigger'
-import LoadingBar from '~/ui/LoadingBar'
 import Modal from '~/ui/Modal'
-import StatusPage from '~/ui/StatusPage'
-import routes from '~/utils/routes'
 
 import { LoaderView } from '../../View/components/LoaderView'
 import NoReplays from './NoReplays'
@@ -59,9 +58,14 @@ function ReplaysDataResolver({
 }: {
   children: (data: DeferredReplaysData) => React.ReactNode
 }) {
+  const revalidator = useRevalidator()
   const { replaysData: replaysDataPromise } = useLoaderData<ProjectLoaderData>()
 
   const replaysData = replaysDataPromise ? use(replaysDataPromise) : null
+
+  if (replaysDataPromise && !replaysData) {
+    return <PanelErrorState onRetry={() => void revalidator.revalidate()} />
+  }
 
   return <>{children({ replaysData })}</>
 }
@@ -80,6 +84,7 @@ const getReplayMetadata = (
 })
 
 function ReplaysViewWrapper(props: ReplaysViewProps) {
+  const { t } = useTranslation('common')
   const [searchParams] = useSearchParams()
   const { replaysRefreshTrigger } = useRefreshTriggers()
   const resetKey = `replays:${searchParams.toString()}:${replaysRefreshTrigger}`
@@ -89,7 +94,11 @@ function ReplaysViewWrapper(props: ReplaysViewProps) {
       titleKey='dashboard.failedToLoadReplays'
       resetKey={resetKey}
     >
-      <Suspense fallback={<LoaderView />}>
+      <DashboardHeader
+        showLiveVisitors
+        rightContent={<ProjectViewHeaderActions tnMapping={props.tnMapping} />}
+      />
+      <Suspense fallback={<LoaderView title={t('dashboard.replays')} />}>
         <ReplaysDataResolver>
           {(deferredData) => (
             <ReplaysViewInner {...props} deferredData={deferredData} />
@@ -130,9 +139,6 @@ const ReplaysViewInner = ({
   const [error, setError] = useState<string | null>(null)
   const isMountedRef = useRef(true)
   const requestIdRef = useRef(0)
-  const hasShownContentRef = useRef(
-    !_isEmpty(deferredData.replaysData?.replays || []),
-  )
 
   const activePSID = searchParams.get('psid')
   const activeReplayId = searchParams.get('replayId')
@@ -166,7 +172,6 @@ const ReplaysViewInner = ({
       setReplays(replaysList)
       setReplaysSkip(REPLAYS_TAKE)
       setCanLoadMoreReplays(replaysList.length >= REPLAYS_TAKE)
-      hasShownContentRef.current = !_isEmpty(replaysList)
       setError(null)
     }
   }, [deferredData.replaysData, revalidator.state])
@@ -228,7 +233,6 @@ const ReplaysViewInner = ({
     if (override) {
       setReplays(visibleReplays)
       setReplaysSkip(visibleReplays.length)
-      hasShownContentRef.current = !_isEmpty(visibleReplays)
     } else {
       setReplays((prev) => {
         const existingIds = new Set(
@@ -270,13 +274,11 @@ const ReplaysViewInner = ({
       (replay) => `${replay.psid}:${replay.replayId}` === removedReplayKey,
     )
 
-    setReplays((prev) => {
-      const next = prev.filter(
+    setReplays((prev) =>
+      prev.filter(
         (replay) => `${replay.psid}:${replay.replayId}` !== removedReplayKey,
-      )
-      hasShownContentRef.current = !_isEmpty(next)
-      return next
-    })
+      ),
+    )
     if (removed) {
       setReplaysSkip((prev) => Math.max(0, prev - 1))
     }
@@ -312,59 +314,50 @@ const ReplaysViewInner = ({
     toast.success(t('project.sessionReplay.deleted'))
   }
 
-  if (error && !replaysLoading) {
-    return (
-      <StatusPage
-        type='error'
-        title={t('apiNotifications.somethingWentWrong')}
-        description={t('apiNotifications.errorCode', { error })}
-        actions={[
-          {
-            label: t('dashboard.reloadPage'),
-            onClick: () => window.location.reload(),
-            primary: true,
-          },
-          { label: t('notFoundPage.support'), to: routes.contact },
-        ]}
-      />
-    )
-  }
-
   return (
     <>
-      <DashboardHeader
-        showLiveVisitors
-        rightContent={<ProjectViewHeaderActions tnMapping={tnMapping} />}
-      />
-      {replaysLoading && !_isEmpty(replays) ? <LoadingBar /> : null}
-      {!_isEmpty(replays) ? (
-        <Filters className='mb-3' tnMapping={tnMapping} />
-      ) : null}
-      {replaysLoading && _isEmpty(replays) ? <LoaderView /> : null}
-      {!replaysLoading && _isEmpty(replays) && !hasShownContentRef.current ? (
-        <NoReplays
-          filters={filters}
-          hasReplayData={Boolean(project?.isReplayDataExists)}
+      <div className='relative'>
+        {replaysLoading && replays.length > 0 ? <RefetchIndicator /> : null}
+        {!_isEmpty(replays) ? (
+          <Filters className='mb-3' tnMapping={tnMapping} />
+        ) : null}
+        {replaysLoading && _isEmpty(replays) ? (
+          <LoaderView title={t('dashboard.replays')} />
+        ) : null}
+        {!error && !replaysLoading && _isEmpty(replays) ? (
+          <NoReplays
+            filters={filters}
+            hasReplayData={Boolean(project?.isReplayDataExists)}
+          />
+        ) : null}
+        <Replays
+          replays={replays}
+          timeFormat={timeFormat}
+          timezone={timezone}
+          currency={project?.revenueCurrency}
+          onDeleteReplay={setReplayToDelete}
+          deletingReplayKey={
+            deleteReplayProxy.isLoading ? replayToDeleteKey : null
+          }
         />
-      ) : null}
-      <Replays
-        replays={replays}
-        timeFormat={timeFormat}
-        timezone={timezone}
-        currency={project?.revenueCurrency}
-        onDeleteReplay={setReplayToDelete}
-        deletingReplayKey={
-          deleteReplayProxy.isLoading ? replayToDeleteKey : null
-        }
-      />
-      <InfiniteScrollTrigger
-        hasMore={canLoadMoreReplays}
-        isLoading={replaysLoading}
-        onLoadMore={() => loadReplays()}
-        disabled={replaysLoading}
-        className={replaysLoading && _isEmpty(replays) ? 'hidden' : ''}
-        spinnerClassName='mr-0! ml-0!'
-      />
+        {error && !replaysLoading ? (
+          <PanelErrorState
+            onRetry={() =>
+              void loadReplays(0, true, {
+                take: Math.max(replays.length, REPLAYS_TAKE),
+              })
+            }
+          />
+        ) : null}
+        <InfiniteScrollTrigger
+          hasMore={canLoadMoreReplays && !error}
+          isLoading={replaysLoading}
+          onLoadMore={() => loadReplays()}
+          disabled={replaysLoading}
+          className={replaysLoading && _isEmpty(replays) ? 'hidden' : ''}
+          spinnerClassName='mr-0! ml-0!'
+        />
+      </div>
       {activePSID && activeReplayId ? (
         <Suspense fallback={null}>
           <SessionReplayModal

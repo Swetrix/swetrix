@@ -932,61 +932,23 @@ export class AnalyticsController {
       'GET /analytics/journeys',
     )
 
-    let diff
+    const { params, filtersQuery, appliedFilters } =
+      await this.analyticsService.getJourneyContext(pid, {
+        from,
+        to,
+        period,
+        timezone,
+        filters: normalizeFiltersToV1Json(filters, 'traffic'),
+      })
 
-    if (period === 'all') {
-      const res = await this.analyticsService.calculateTimeBucketForAllTime(
-        pid,
-        'pageview',
-      )
-
-      diff = res.diff
-    }
-
-    const safeTimezone = this.analyticsService.getSafeTimezone(timezone)
-    const { groupFrom, groupTo } = this.analyticsService.getGroupFromTo(
-      from,
-      to,
-      null,
-      period,
-      safeTimezone,
-      diff,
+    const report = await this.analyticsService.getJourneysReport(
+      params,
+      filtersQuery,
+      steps,
+      journeys,
     )
 
-    const [filtersQuery, filtersParams, parsedFilters] =
-      this.analyticsService.getFiltersQuery(
-        normalizeFiltersToV1Json(filters, 'traffic'),
-        DataType.ANALYTICS,
-        true,
-      )
-
-    const params = { pid, groupFrom, groupTo, ...filtersParams }
-
-    let nodeDetails = []
-    let linkDetails = []
-
-    const [flow] = await Promise.all([
-      this.analyticsService.getJourneys(params, filtersQuery, steps, journeys),
-      (async () => {
-        try {
-          const details = await this.analyticsService.getJourneyNodeDetails(
-            params,
-            filtersQuery,
-            steps,
-            journeys,
-          )
-          nodeDetails = details.nodes
-          linkDetails = details.links
-        } catch (e) {
-          this.logger.error(
-            e,
-            'GET /analytics/journeys - getJourneyNodeDetails',
-          )
-        }
-      })(),
-    ])
-
-    return { ...flow, nodeDetails, linkDetails, appliedFilters: parsedFilters }
+    return { ...report, appliedFilters }
   }
 
   @Get('journey-sessions')
@@ -1032,32 +994,14 @@ export class AnalyticsController {
       'GET /analytics/journey-sessions',
     )
 
-    let diff
-
-    if (period === 'all') {
-      const res = await this.analyticsService.calculateTimeBucketForAllTime(
-        pid,
-        'pageview',
-      )
-
-      diff = res.diff
-    }
-
-    const safeTimezone = this.analyticsService.getSafeTimezone(timezone)
-    const { groupFrom, groupTo } = this.analyticsService.getGroupFromTo(
-      from,
-      to,
-      null,
-      period,
-      safeTimezone,
-      diff,
-    )
-
-    const [filtersQuery, filtersParams] = this.analyticsService.getFiltersQuery(
-      normalizeFiltersToV1Json(filters, 'traffic'),
-      DataType.ANALYTICS,
-    )
-    const params = { pid, groupFrom, groupTo, ...filtersParams }
+    const { params, filtersQuery, safeTimezone } =
+      await this.analyticsService.getJourneyContext(pid, {
+        from,
+        to,
+        period,
+        timezone,
+        filters: normalizeFiltersToV1Json(filters, 'traffic'),
+      })
 
     const sessions = await this.analyticsService.getJourneySessionsList(
       params,

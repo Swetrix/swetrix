@@ -1,4 +1,4 @@
-import cx from 'clsx'
+import { useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 import timezonePlugin from 'dayjs/plugin/timezone'
@@ -14,22 +14,14 @@ import {
   DownloadIcon,
   ArrowSquareOutIcon,
 } from '@phosphor-icons/react'
-import React, {
-  useState,
-  useEffect,
-  useMemo,
-  useRef,
-  useCallback,
-  use,
-  Suspense,
-} from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams, useLoaderData } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import * as v2api from '~/api/v2/endpoints'
-import { useRevenueProxy } from '~/hooks/useAnalyticsProxy'
+import { fetchRevenueStatus, fetchRevenueData } from '~/hooks/useAnalyticsProxy'
 import { useAnnotations } from '~/hooks/useAnnotations'
 import {
   useBreakdownQuery,
@@ -51,6 +43,7 @@ import CustomMetrics from '~/pages/Project/tabs/Traffic/CustomMetrics'
 import {
   MetricCard,
   MetricCards,
+  MetricRetry,
 } from '~/pages/Project/tabs/Traffic/MetricCards'
 import PageLinkRow from '~/pages/Project/tabs/Traffic/PageLinkRow'
 import RefRow from '~/pages/Project/tabs/Traffic/RefRow'
@@ -85,9 +78,10 @@ import {
 } from '~/pages/Project/View/v2/adapters'
 import {
   ChartErrorState,
+  ChartLoadingState,
   RefetchIndicator,
 } from '~/pages/Project/View/v2/loading'
-import { TrafficMap } from '~/pages/Project/View/v2/TrafficMap'
+import { BreakdownMap } from '~/pages/Project/View/v2/BreakdownMap'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import {
   panelIconMapping,
@@ -99,9 +93,8 @@ import {
 } from '~/pages/Project/View/ViewProject.helpers'
 import { useCurrentProject } from '~/providers/CurrentProjectProvider'
 import { useTheme } from '~/providers/ThemeProvider'
-import type { ProjectLoaderData } from '~/routes/projects.$id'
+import { getProjectPassword } from '~/pages/Project/View/utils/cache'
 import Checkbox from '~/ui/Checkbox'
-import Loader from '~/ui/Loader'
 import Dropdown from '~/ui/Dropdown'
 import Tooltip from '~/ui/Tooltip'
 import { getLocaleDisplayName, nLocaleFormatter } from '~/utils/generic'
@@ -120,12 +113,24 @@ interface TrafficViewProps {
 
 function HasImportedIndicator() {
   const { t } = useTranslation('common')
-  const { hasImportedData: hasImportedDataPromise } =
-    useLoaderData<ProjectLoaderData>()
-
-  const hasImportedData = hasImportedDataPromise
-    ? use(hasImportedDataPromise)
-    : false
+  const {
+    pid,
+    common: { period, from, to },
+  } = useV2CommonParams('traffic')
+  const { data: hasImportedData } = useQuery({
+    queryKey: ['import-status', pid, period, from, to],
+    queryFn: async ({ signal }) => {
+      const password = getProjectPassword(pid)
+      const query = new URLSearchParams(
+        from && to ? { from, to } : { period: period || '7d' },
+      )
+      const response = await fetch(`/api/import-status/${pid}?${query}`, {
+        signal,
+        headers: password ? { 'x-password': password } : undefined,
+      })
+      return response.ok && (await response.json()) === true
+    },
+  })
 
   if (!hasImportedData) return null
 
@@ -162,7 +167,6 @@ const TrafficViewInner = ({
   resetCustomMetrics,
 }: TrafficViewProps) => {
   const { id, project, allowedToManage } = useCurrentProject()
-  const { fetchRevenueStatus, fetchRevenueData } = useRevenueProxy()
   const {
     timezone,
     period,
@@ -189,8 +193,6 @@ const TrafficViewInner = ({
   const { theme } = useTheme()
   const [searchParams, setSearchParams] = useSearchParams()
   const { pid, common } = useV2CommonParams('traffic')
-
-  const hasShownContentRef = useRef(false)
 
   const {
     annotations,
@@ -282,8 +284,16 @@ const TrafficViewInner = ({
     mode: chartMode,
   })
 
+  const customEVFilterApplied = useMemo(
+    () => hasCustomEventFilter(filters),
+    [filters],
+  )
+
   const customEventsQuery = useCustomEventsQuery({ limit: 100 })
-  const pagePropertiesQuery = usePagePropertiesQuery({ limit: 100 })
+  const pagePropertiesQuery = usePagePropertiesQuery({
+    limit: 100,
+    enabled: !customEVFilterApplied,
+  })
   const customEventsTimeseriesQuery = useCustomEventsTimeseriesQuery(
     activeChartMetricsCustomEvents,
   )
@@ -299,21 +309,22 @@ const TrafficViewInner = ({
       ),
     [customEventsQuery.data],
   )
-  const properties = useMemo(
+  const propertyKeys = useMemo(
     () =>
-      Object.fromEntries(
-        (pagePropertiesQuery.data?.data || []).map((row) => [
-          row.property,
-          row.count,
-        ]),
-      ),
-    [pagePropertiesQuery.data],
+      customEVFilterApplied
+        ? []
+        : (pagePropertiesQuery.data?.data || []).map((row) => row.property),
+    [customEVFilterApplied, pagePropertiesQuery.data],
   )
-
-  const customEVFilterApplied = useMemo(
-    () => hasCustomEventFilter(filters),
-    [filters],
-  )
+  const loadingCustomEvents =
+    customEventsQuery.isPending ||
+    (customEventsQuery.isPlaceholderData && _isEmpty(customs))
+  const loadingMetadataKeys =
+    loadingCustomEvents ||
+    (!customEVFilterApplied && pagePropertiesQuery.isPending)
+  const metadataKeysFailed =
+    customEventsQuery.isLoadingError ||
+    (!customEVFilterApplied && pagePropertiesQuery.isLoadingError)
 
   const overall = useMemo(
     () => summaryToOverall(summaryQuery.data?.data, customEVFilterApplied),
@@ -352,22 +363,50 @@ const TrafficViewInner = ({
     [customEventsTimeseriesQuery.data, activeChartMetricsCustomEvents],
   )
 
-  const [isRevenueConnected, setIsRevenueConnected] = useState(false)
-  const [revenueOverlay, setRevenueOverlay] = useState<{
-    revenue: number[]
-    refundsAmount: number[]
-  } | null>(null)
-
+  const revenueStatus = useQuery({
+    queryKey: ['revenue', id, 'status'],
+    queryFn: ({ signal }) => fetchRevenueStatus(id, signal),
+    enabled: !isSelfhosted && Boolean(project?.isDataExists),
+  })
+  const isRevenueConnected = Boolean(revenueStatus.data?.connected)
+  const revenueParams = {
+    period,
+    from: common.from,
+    to: common.to,
+    timezone,
+    timeBucket,
+  }
+  const showRevenue = isRevenueConnected && activeChartMetrics.revenue
+  const revenueQuery = useQuery({
+    queryKey: ['revenue', id, 'chart', revenueParams],
+    queryFn: ({ signal }) => fetchRevenueData(id, revenueParams, signal),
+    enabled: showRevenue,
+  })
+  const revenue =
+    showRevenue && !timeseriesQuery.isPlaceholderData
+      ? revenueQuery.data?.chart
+      : undefined
   const chartData = useMemo(() => {
-    if (revenueOverlay) {
-      return { ...baseChartData, ...revenueOverlay }
+    if (!revenue?.x?.length) return baseChartData
+    const indexes = new Map(revenue.x.map((x, index) => [x, index]))
+    const align = (values: number[] = []) =>
+      baseChartData.x.map((x) => {
+        const index = indexes.get(x)
+        return index === undefined ? 0 : Number(values[index] ?? 0)
+      })
+    return {
+      ...baseChartData,
+      revenue: align(revenue.revenue),
+      refundsAmount: align(revenue.refundsAmount),
     }
-    return baseChartData
-  }, [baseChartData, revenueOverlay])
+  }, [baseChartData, revenue])
 
-  const summaryLoaded = Boolean(summaryQuery.data)
-  const customsLoaded = Boolean(customEventsQuery.data)
+  const summaryLoaded =
+    summaryQuery.isSuccess && !summaryQuery.isPlaceholderData
+  const customsLoaded =
+    customEventsQuery.isSuccess && !customEventsQuery.isPlaceholderData
 
+  const emptySummary = !overall.current?.all && !overall.current?.unique
   const outboundPresenceQuery = useBreakdownQuery('traffic', {
     dimension: 'outbound_link',
     metrics: ['clicks'],
@@ -379,69 +418,23 @@ const TrafficViewInner = ({
       _isEmpty(customs),
   })
 
-  const isPanelsDataEmptyRaw =
+  const isPanelsDataEmpty =
     summaryLoaded &&
     customsLoaded &&
-    !overall.current?.all &&
-    !overall.current?.unique &&
+    emptySummary &&
     _isEmpty(customs) &&
     outboundPresenceQuery.isSuccess &&
+    !outboundPresenceQuery.isPlaceholderData &&
     _isEmpty(outboundPresenceQuery.data?.data)
 
-  if (
-    summaryLoaded &&
-    customsLoaded &&
-    (overall.current?.all ||
-      overall.current?.unique ||
-      !_isEmpty(customs) ||
-      !_isEmpty(outboundPresenceQuery.data?.data))
-  ) {
-    hasShownContentRef.current = true
-  }
-
-  const isPanelsDataEmpty = isPanelsDataEmptyRaw && !hasShownContentRef.current
-
-  // Keep the chart slot occupied through initial loading and retry delays.
-  const isChartLoading = summaryQuery.isPending || timeseriesQuery.isPending
-  const isChartError = summaryQuery.isError || timeseriesQuery.isError
-
-  // The counterpart: stale data is on screen while a refresh is in flight, so
-  // the panel gets the same progress bar the breakdown panels use.
   const isChartRefetching =
-    (summaryQuery.isFetching && !summaryQuery.isPending) ||
-    (timeseriesQuery.isFetching && !timeseriesQuery.isPending)
-
-  const isMountedRef = useRef(true)
-
-  useEffect(() => {
-    isMountedRef.current = true
-    return () => {
-      isMountedRef.current = false
-    }
-  }, [])
-
-  // Fetch revenue status
-  useEffect(() => {
-    const loadRevenueStatus = async () => {
-      if (!id || isSelfhosted) {
-        return
-      }
-
-      try {
-        const status = await fetchRevenueStatus(id)
-        if (isMountedRef.current && status) {
-          setIsRevenueConnected(status.connected)
-        }
-      } catch (error) {
-        console.error(
-          '[ERROR] (fetchRevenueStatus) Fetching revenue status failed',
-          error,
-        )
-      }
-    }
-
-    loadRevenueStatus()
-  }, [id, fetchRevenueStatus])
+    summaryQuery.isRefetching ||
+    customMetricsQuery.isRefetching ||
+    revenueQuery.isFetching ||
+    customEventsTimeseriesQuery.isRefetching ||
+    timeseriesQuery.isRefetching ||
+    compareSummaryQuery.isFetching ||
+    compareTimeseriesQuery.isFetching
 
   const chartMetrics = useMemo(
     () =>
@@ -643,92 +636,10 @@ const TrafficViewInner = ({
     [searchParams, setSearchParams],
   )
 
-  const loadRevenueData = useCallback(async () => {
-    if (
-      !project ||
-      !activeChartMetrics.revenue ||
-      isSelfhosted ||
-      !isRevenueConnected
-    ) {
-      setRevenueOverlay(null)
-      return
-    }
-
-    const chart = baseChartData
-    if (!Array.isArray(chart?.x) || chart.x.length === 0) {
-      setRevenueOverlay(null)
-      return
-    }
-
-    try {
-      const revResult = await fetchRevenueData(id, {
-        period: period === 'custom' ? 'custom' : period,
-        from: common.from,
-        to: common.to,
-        timezone,
-        timeBucket,
-      })
-      const revChart = revResult?.chart
-      const revX = revChart?.x || []
-      const revY = revChart?.revenue || []
-      const revRefunds = revChart?.refundsAmount || []
-
-      let revenueData: number[] = []
-      let refundsData: number[] = []
-
-      if (Array.isArray(revX) && revX.length > 0) {
-        if (revX.length === chart.x.length && revX[0] === chart.x[0]) {
-          revenueData = revY.map((v: any) => Number(v ?? 0))
-          refundsData = revRefunds.map((v: any) => Number(v ?? 0))
-        } else {
-          const byX = new Map<string, number>()
-          const refundsByX = new Map<string, number>()
-          for (let i = 0; i < revX.length; i += 1) {
-            byX.set(revX[i], Number(revY[i] ?? 0))
-            refundsByX.set(revX[i], Number(revRefunds[i] ?? 0))
-          }
-          revenueData = chart.x.map((x: string) => Number(byX.get(x) ?? 0))
-          refundsData = chart.x.map((x: string) =>
-            Number(refundsByX.get(x) ?? 0),
-          )
-        }
-      }
-
-      setRevenueOverlay({ revenue: revenueData, refundsAmount: refundsData })
-    } catch {
-      setRevenueOverlay(null)
-    }
-  }, [
-    project,
-    activeChartMetrics.revenue,
-    isRevenueConnected,
-    common.from,
-    common.to,
-    period,
-    timezone,
-    timeBucket,
-    baseChartData,
-    id,
-    fetchRevenueData,
-  ])
-
-  useEffect(() => {
-    loadRevenueData()
-  }, [loadRevenueData])
-
   const getCustomEventMetadata = useCallback(
     async (event: string) =>
       metadataToResult(
         (await v2api.getCustomEventsMetadata(pid, { ...common, event })).data,
-      ),
-    [pid, common],
-  )
-
-  const getPropertyMetadata = useCallback(
-    async (property: string) =>
-      metadataToResult(
-        (await v2api.getPagePropertiesMetadata(pid, { ...common, property }))
-          .data,
       ),
     [pid, common],
   )
@@ -759,7 +670,7 @@ const TrafficViewInner = ({
       {
         id: 'map',
         label: t('project.mapping.map'),
-        render: () => <TrafficMap isFullscreen={false} />,
+        render: () => <BreakdownMap dataType='traffic' isFullscreen={false} />,
       },
     ],
     [t],
@@ -1140,16 +1051,17 @@ const TrafficViewInner = ({
 
   // Fullscreen map view - takes over the entire content area
   if (isMapFullscreen && fullscreenMapRef.current) {
-    return createPortal(<TrafficMap isFullscreen />, fullscreenMapRef.current)
+    return createPortal(
+      <BreakdownMap dataType='traffic' isFullscreen />,
+      fullscreenMapRef.current,
+    )
   }
 
   return (
     <>
       <DashboardHeader rightContent={headerRightContent} />
-      <div className={cx({ hidden: isPanelsDataEmpty })}>
-        {!isPanelsDataEmpty ? (
-          <Filters className='mb-3' tnMapping={tnMapping} />
-        ) : null}
+      <div>
+        <Filters className='mb-3' tnMapping={tnMapping} />
         <CustomMetrics
           className='mb-3'
           metrics={customMetrics}
@@ -1257,58 +1169,77 @@ const TrafficViewInner = ({
               onSwitch={setChartTypeOnClick}
               type={chartType}
             />
-            <Suspense fallback={null}>
-              <HasImportedIndicator />
-            </Suspense>
+            <HasImportedIndicator />
           </div>
           {/* Always rendered so the row holds its height while data loads. */}
           <div className='mb-5 flex flex-wrap justify-center gap-5 lg:justify-start'>
             <MetricCards
+              isLoading={
+                summaryQuery.isPending ||
+                (summaryQuery.isPlaceholderData && emptySummary)
+              }
+              isError={summaryQuery.isLoadingError}
               overall={overallForCards}
               overallCompare={overallCompare}
               activePeriodCompare={activePeriodCompare}
             />
-            {!_isEmpty(customMetricsQuery.data?.data)
-              ? _map(
-                  customMetricsQuery.data?.data,
-                  ({ key, current, previous }) => (
-                    <React.Fragment key={key}>
-                      <MetricCard
-                        label={t('project.metrics.xAvg', { x: key })}
-                        value={current.avg}
-                        change={current.avg - previous.avg}
-                        goodChangeDirection='down'
-                        valueMapper={(value, type) =>
-                          `${type === 'badge' && value > 0 ? '+' : ''}${nLocaleFormatter(value)}`
-                        }
-                      />
-                      <MetricCard
-                        label={t('project.metrics.xTotal', { x: key })}
-                        value={current.sum}
-                        change={current.sum - previous.sum}
-                        goodChangeDirection='down'
-                        valueMapper={(value, type) =>
-                          `${type === 'badge' && value > 0 ? '+' : ''}${nLocaleFormatter(value)}`
-                        }
-                      />
-                    </React.Fragment>
-                  ),
-                )
-              : null}
+            {summaryQuery.isLoadingError ? (
+              <MetricRetry onRetry={() => void summaryQuery.refetch()} />
+            ) : null}
+            {showRevenue && revenueQuery.isLoadingError ? (
+              <MetricRetry onRetry={() => void revenueQuery.refetch()} />
+            ) : null}
+            {customMetrics.length > 0 && customMetricsQuery.isPending ? (
+              customMetrics.map(({ id, metricKey }) => (
+                <React.Fragment key={id}>
+                  <MetricCard
+                    isLoading
+                    value={null}
+                    label={t('project.metrics.xAvg', { x: metricKey })}
+                  />
+                  <MetricCard
+                    isLoading
+                    value={null}
+                    label={t('project.metrics.xTotal', { x: metricKey })}
+                  />
+                </React.Fragment>
+              ))
+            ) : customMetricsQuery.isLoadingError ? (
+              <MetricRetry onRetry={() => void customMetricsQuery.refetch()} />
+            ) : !_isEmpty(customMetricsQuery.data?.data) ? (
+              _map(
+                customMetricsQuery.data?.data,
+                ({ key, current, previous }) => (
+                  <React.Fragment key={key}>
+                    <MetricCard
+                      label={t('project.metrics.xAvg', { x: key })}
+                      value={current.avg}
+                      change={current.avg - previous.avg}
+                      goodChangeDirection='down'
+                      valueMapper={(value, type) =>
+                        `${type === 'badge' && value > 0 ? '+' : ''}${nLocaleFormatter(value)}`
+                      }
+                    />
+                    <MetricCard
+                      label={t('project.metrics.xTotal', { x: key })}
+                      value={current.sum}
+                      change={current.sum - previous.sum}
+                      goodChangeDirection='down'
+                      valueMapper={(value, type) =>
+                        `${type === 'badge' && value > 0 ? '+' : ''}${nLocaleFormatter(value)}`
+                      }
+                    />
+                  </React.Fragment>
+                ),
+              )
+            ) : null}
           </div>
-          {isChartError ? (
-            <ChartErrorState
-              onRetry={() => {
-                summaryQuery.refetch()
-                timeseriesQuery.refetch()
-              }}
-            />
-          ) : isChartLoading ? (
-            // Same box as TrafficChart below (incl. its mobile mt-5) so the
-            // chart drops straight into the spinner's place.
-            <div className='mt-5 flex h-80 items-center justify-center md:mt-0'>
-              <Loader className='pt-0!' />
-            </div>
+          {timeseriesQuery.isLoadingError ? (
+            <ChartErrorState onRetry={() => void timeseriesQuery.refetch()} />
+          ) : timeseriesQuery.isPending ||
+            (timeseriesQuery.isPlaceholderData &&
+              (emptySummary || !chartData.x.length)) ? (
+            <ChartLoadingState className='mt-5 md:mt-0' />
           ) : !checkIfAllMetricsAreDisabled && !_isEmpty(chartData.x) ? (
             <div
               onContextMenu={(e) => handleChartContextMenu(e, chartData.x)}
@@ -1390,15 +1321,13 @@ const TrafficViewInner = ({
           <CombinedMetadataPanel
             title={t('project.metadata')}
             property={{
-              metadataKeys: _keys(properties),
-              getMetadataValues: getPropertyMetadata,
+              metadataKeys: propertyKeys,
               activeKey: metadataActiveKeys.property,
               onKeyChange: (key) =>
                 setMetadataActiveKeys((prev) => ({ ...prev, property: key })),
             }}
             customEvent={{
               metadataKeys: _keys(customs),
-              getMetadataValues: getCustomEventMetadata,
               activeKey: metadataActiveKeys.customEvent,
               onKeyChange: (key) =>
                 setMetadataActiveKeys((prev) => ({
@@ -1408,9 +1337,32 @@ const TrafficViewInner = ({
             }}
             getFilterLink={getFilterLink}
             chartData={chartData}
-            filters={filters}
+            isLoading={loadingMetadataKeys}
+            isRefetching={
+              customEventsQuery.isRefetching || pagePropertiesQuery.isRefetching
+            }
+            onRetry={
+              metadataKeysFailed
+                ? () => {
+                    if (customEventsQuery.isLoadingError)
+                      void customEventsQuery.refetch()
+                    if (
+                      !customEVFilterApplied &&
+                      pagePropertiesQuery.isLoadingError
+                    )
+                      void pagePropertiesQuery.refetch()
+                  }
+                : undefined
+            }
           />
           <CustomEvents
+            isLoading={loadingCustomEvents}
+            isRefetching={customEventsQuery.isRefetching}
+            onRetry={
+              customEventsQuery.isLoadingError
+                ? () => void customEventsQuery.refetch()
+                : undefined
+            }
             customs={customs}
             filters={filters}
             getFilterLink={getFilterLink}

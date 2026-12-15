@@ -84,14 +84,6 @@ const FunnelsView = ({ tnMapping }: FunnelsViewProps) => {
 
   const funnelQuery = useFunnelQuery(activeFunnel?.id ?? null)
 
-  const displayedFunnelIdRef = useRef<string | null>(null)
-  if (funnelQuery.data && !funnelQuery.isPlaceholderData) {
-    displayedFunnelIdRef.current = activeFunnel?.id ?? null
-  }
-  const isStaleFunnelData =
-    funnelQuery.isPlaceholderData &&
-    displayedFunnelIdRef.current !== (activeFunnel?.id ?? null)
-
   const funnelAnalytics = useMemo<FunnelData | null>(() => {
     const data = funnelQuery.data?.data
 
@@ -104,11 +96,6 @@ const FunnelsView = ({ tnMapping }: FunnelsViewProps) => {
       totalPageviews: Number(data.totalPageviews || 0),
     }
   }, [funnelQuery.data])
-
-  const displayedFunnelAnalytics = isStaleFunnelData ? null : funnelAnalytics
-  const funnelDataLoading = funnelQuery.isLoading || isStaleFunnelData
-  const funnelDataRefetching =
-    funnelQuery.isFetching && !funnelDataLoading && Boolean(funnelQuery.data)
 
   const funnelActionLoading = fetcher.state !== 'idle'
   const hasFunnels = !_isEmpty(project?.funnels)
@@ -238,15 +225,15 @@ const FunnelsView = ({ tnMapping }: FunnelsViewProps) => {
 
   const handleBarClick = useCallback(
     (stepIndex: number) => {
-      if (!displayedFunnelAnalytics?.funnel?.[stepIndex]) return
+      if (!funnelAnalytics?.funnel?.[stepIndex]) return
 
-      const step = displayedFunnelAnalytics.funnel[stepIndex]
+      const step = funnelAnalytics.funnel[stepIndex]
       setSessionsDrawer({
         stepIndex,
         label: step.value,
       })
     },
-    [displayedFunnelAnalytics],
+    [funnelAnalytics],
   )
 
   return (
@@ -266,9 +253,14 @@ const FunnelsView = ({ tnMapping }: FunnelsViewProps) => {
         <FunnelsList
           funnels={project?.funnels}
           activeFunnelId={activeFunnel?.id || null}
-          funnelData={displayedFunnelAnalytics}
-          funnelDataLoading={funnelDataLoading}
-          funnelDataRefetching={funnelDataRefetching}
+          funnelData={funnelAnalytics}
+          funnelDataLoading={funnelQuery.isPending}
+          funnelDataRefetching={funnelQuery.isRefetching}
+          onRetry={
+            funnelQuery.isLoadingError
+              ? () => void funnelQuery.refetch()
+              : undefined
+          }
           onToggleFunnel={handleToggleFunnel}
           onBarClick={handleBarClick}
           openFunnelSettings={openFunnelSettings}
@@ -356,8 +348,7 @@ const FunnelsView = ({ tnMapping }: FunnelsViewProps) => {
         dropoff={Boolean(sessionsDrawer?.dropoff)}
         showDropoffToggle={
           !!sessionsDrawer &&
-          sessionsDrawer.stepIndex <
-            (displayedFunnelAnalytics?.funnel?.length || 0) - 1
+          sessionsDrawer.stepIndex < (funnelAnalytics?.funnel?.length || 0) - 1
         }
         onDropoffChange={(dropoff) =>
           setSessionsDrawer((current) =>
@@ -367,10 +358,8 @@ const FunnelsView = ({ tnMapping }: FunnelsViewProps) => {
         totalCount={
           sessionsDrawer
             ? sessionsDrawer.dropoff
-              ? displayedFunnelAnalytics?.funnel?.[sessionsDrawer.stepIndex + 1]
-                  ?.dropoff
-              : displayedFunnelAnalytics?.funnel?.[sessionsDrawer.stepIndex]
-                  ?.events
+              ? funnelAnalytics?.funnel?.[sessionsDrawer.stepIndex + 1]?.dropoff
+              : funnelAnalytics?.funnel?.[sessionsDrawer.stepIndex]?.events
             : undefined
         }
       />

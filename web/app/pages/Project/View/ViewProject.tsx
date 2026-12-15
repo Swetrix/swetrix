@@ -41,6 +41,8 @@ import { useHotkeys } from 'react-hotkeys-hook'
 import { useTranslation } from 'react-i18next'
 import {
   useNavigate,
+  useLocation,
+  useNavigation,
   useSearchParams,
   LinkProps,
   useFetcher,
@@ -68,7 +70,6 @@ import {
   type Period,
   type TimeBucket,
   VALID_PERIODS,
-  VALID_TIME_BUCKETS,
   whitelist,
   languages,
   languageFlag,
@@ -87,8 +88,16 @@ import {
   useCurrentProject,
   useProjectPassword,
 } from '../../../providers/CurrentProjectProvider'
+import BotsView from '../tabs/Bots/BotsView'
+import CaptchaView from '../tabs/Captcha/CaptchaView'
+import ErrorsView from '../tabs/Errors/ErrorsView'
+import JourneysView from '../tabs/Journeys/JourneysView'
+import PerformanceView from '../tabs/Performance/PerformanceView'
+import SEOView from '../tabs/SEO/SEOView'
+import TrafficView from '../tabs/Traffic/TrafficView'
 import AddAViewModal from './components/AddAViewModal'
 import { ChartManagerProvider } from './components/ChartManager'
+import { LoaderView } from './components/LoaderView'
 import LockedDashboard from './components/LockedDashboard'
 import PasswordRequiredModal from './components/PasswordRequiredModal'
 import PlanFeatureLocked from './components/PlanFeatureLocked'
@@ -98,6 +107,11 @@ import ProjectSidebar, {
 import SearchFilters from './components/SearchFilters'
 import { ProjectView, ProjectViewCustomEvent } from './interfaces/traffic'
 import { V2Filter } from '~/api/v2/types'
+import {
+  getProjectTab,
+  getProjectTimeBucket,
+  hasTabLoader,
+} from '~/utils/projectNavigation'
 import { parseFiltersFromUrl } from '~/utils/analyticsUrl'
 import {
   getProjectViewCreateType,
@@ -113,9 +127,6 @@ import {
 } from './ViewProject.helpers'
 
 const AskAIView = lazy(() => import('../tabs/AskAI'))
-const BotsView = lazy(() => import('../tabs/Bots/BotsView'))
-const CaptchaView = lazy(() => import('../tabs/Captcha/CaptchaView'))
-const ErrorsView = lazy(() => import('../tabs/Errors/ErrorsView'))
 const ExperimentsView = lazy(
   () => import('../tabs/Experiments/ExperimentsView'),
 )
@@ -124,15 +135,9 @@ const FeatureFlagsView = lazy(
 )
 const FunnelsView = lazy(() => import('../tabs/Funnels/FunnelsView'))
 const GoalsView = lazy(() => import('../tabs/Goals/GoalsView'))
-const JourneysView = lazy(() => import('../tabs/Journeys/JourneysView'))
-const PerformanceView = lazy(
-  () => import('../tabs/Performance/PerformanceView'),
-)
 const ProfilesView = lazy(() => import('../tabs/Profiles/ProfilesView'))
 const ReplaysView = lazy(() => import('../tabs/Replays/ReplaysView'))
 const SessionsView = lazy(() => import('../tabs/Sessions/SessionsView'))
-const SEOView = lazy(() => import('../tabs/SEO/SEOView'))
-const TrafficView = lazy(() => import('../tabs/Traffic/TrafficView'))
 
 interface ViewProjectContextType {
   timezone: string
@@ -199,7 +204,6 @@ interface RefreshTriggersContextType {
   goalsRefreshTrigger: number
   experimentsRefreshTrigger: number
   featureFlagsRefreshTrigger: number
-  journeysRefreshTrigger: number
   replaysRefreshTrigger: number
 }
 
@@ -264,7 +268,6 @@ const defaultRefreshTriggersContext: RefreshTriggersContextType = {
   goalsRefreshTrigger: 0,
   experimentsRefreshTrigger: 0,
   featureFlagsRefreshTrigger: 0,
-  journeysRefreshTrigger: 0,
   replaysRefreshTrigger: 0,
 }
 
@@ -368,18 +371,20 @@ const ViewProjectContent = () => {
 
   const [isAddAViewOpened, setIsAddAViewOpened] = useState(false)
 
-  const [dataLoading] = useState(false)
+  const dataLoading = false
   const [goalsRefreshTrigger, setGoalsRefreshTrigger] = useState(0)
   const [experimentsRefreshTrigger, setExperimentsRefreshTrigger] = useState(0)
   const [featureFlagsRefreshTrigger, setFeatureFlagsRefreshTrigger] =
     useState(0)
-  const [journeysRefreshTrigger, setJourneysRefreshTrigger] = useState(0)
   const [replaysRefreshTrigger, setReplaysRefreshTrigger] = useState(0)
   const customMetrics = useMemo<ProjectViewCustomEvent[]>(() => {
     const raw = searchParams.get('metrics')
     if (!raw) return []
     try {
-      return JSON.parse(raw)
+      const metrics = JSON.parse(raw)
+      return Array.isArray(metrics)
+        ? metrics.filter((metric) => typeof metric?.metricKey === 'string')
+        : []
     } catch {
       return []
     }
@@ -391,15 +396,14 @@ const ViewProjectContent = () => {
   const tnMapping = useMemo(() => typeNameMapping(t), [t])
   const refCalendar = useRef(null)
   const refCalendarCompare = useRef(null)
-  const activeTab = useMemo(() => {
-    const tab = searchParams.get('tab') as keyof typeof PROJECT_TABS
-
-    if (tab in PROJECT_TABS) {
-      return tab
-    }
-
-    return PROJECT_TABS.traffic
-  }, [searchParams])
+  const activeTab = getProjectTab(searchParams)
+  const { pathname } = useLocation()
+  const navigation = useNavigation()
+  const targetTab =
+    navigation.location?.pathname === pathname
+      ? getProjectTab(new URLSearchParams(navigation.location.search))
+      : activeTab
+  const selectedTab = hasTabLoader(targetTab) ? targetTab : activeTab
   const projectViewFilterOptions = useMemo(
     () => getProjectViewFilterOptions(activeTab),
     [activeTab],
@@ -481,42 +485,15 @@ const ViewProjectContent = () => {
     return tbPeriodPairs(t, tbs, dateRange, language)
   }, [t, language, dateRange])
 
-  const timeBucket = useMemo<TimeBucket>(() => {
-    const currentPeriodPair = _find(periodPairs, (el) => el.period === period)
-    let _timeBucket = currentPeriodPair?.tbs?.[0] || 'day'
-    const urlTimeBucket = searchParams.get('timeBucket') as TimeBucket
-
-    // Use the time bucket from the URL if it's compatible with the current period
-    if (
-      VALID_TIME_BUCKETS.includes(urlTimeBucket) &&
-      currentPeriodPair?.tbs?.includes(urlTimeBucket)
-    ) {
-      _timeBucket = urlTimeBucket
-    }
-
-    if (dateRange) {
-      const days = Math.ceil(
-        Math.abs(dateRange[1].getTime() - dateRange[0].getTime()) /
-          (1000 * 3600 * 24),
-      )
-
-      for (const index in timeBucketToDays) {
-        if (timeBucketToDays[index].lt >= days) {
-          if (!timeBucketToDays[index].tb?.includes(_timeBucket)) {
-            _timeBucket = timeBucketToDays[index].tb[0]
-          }
-
-          break
-        }
-      }
-    }
-
-    return _timeBucket
-  }, [searchParams, periodPairs, period, dateRange])
-
   const activePeriod = useMemo(
     () => _find(periodPairs, (p) => p.period === period),
     [period, periodPairs],
+  )
+
+  const timeBucket = getProjectTimeBucket(
+    activeTab,
+    searchParams.get('timeBucket'),
+    activePeriod?.tbs,
   )
 
   const [isHotkeysHelpOpened, setIsHotkeysHelpOpened] = useState(false)
@@ -846,8 +823,8 @@ const ViewProjectContent = () => {
   }, [t, projectQueryTabs, allowedToManage])
 
   const activeTabLabel = useMemo(
-    () => _find(tabs, (tab) => tab.id === activeTab)?.label,
-    [tabs, activeTab],
+    () => _find(tabs, (tab) => tab.id === selectedTab)?.label,
+    [tabs, selectedTab],
   )
 
   useEffect(() => {
@@ -903,17 +880,14 @@ const ViewProjectContent = () => {
 
   const setDashboardTab = useCallback(
     (key: keyof typeof PROJECT_TABS) => {
-      if (dataLoading) {
-        return
-      }
-
+      if (key === selectedTab) return
       setIsMapFullscreen(false)
 
       const newSearchParams = new URLSearchParams(searchParams.toString())
       newSearchParams.set('tab', key)
       setSearchParams(newSearchParams)
     },
-    [dataLoading, searchParams, setSearchParams],
+    [selectedTab, searchParams, setSearchParams],
   )
 
   const V2_TABS = useMemo(
@@ -924,6 +898,7 @@ const ViewProjectContent = () => {
         PROJECT_TABS.sessions,
         PROJECT_TABS.errors,
         PROJECT_TABS.funnels,
+        PROJECT_TABS.journeys,
         PROJECT_TABS.profiles,
         PROJECT_TABS.captcha,
         PROJECT_TABS.bots,
@@ -939,12 +914,15 @@ const ViewProjectContent = () => {
       }
 
       if (V2_TABS.has(activeTab)) {
-        await queryClient.invalidateQueries({ queryKey: ['v2', id] })
-        return
-      }
-
-      if (activeTab === PROJECT_TABS.journeys) {
-        setJourneysRefreshTrigger((prev) => prev + 1)
+        await queryClient.refetchQueries(
+          {
+            type: 'active',
+            predicate: ({ queryKey }) =>
+              queryKey[1] === id &&
+              (queryKey[0] === 'v2' || queryKey[0] === 'revenue'),
+          },
+          { cancelRefetch: false },
+        )
         return
       }
 
@@ -1306,14 +1284,12 @@ const ViewProjectContent = () => {
       goalsRefreshTrigger,
       experimentsRefreshTrigger,
       featureFlagsRefreshTrigger,
-      journeysRefreshTrigger,
       replaysRefreshTrigger,
     }),
     [
       goalsRefreshTrigger,
       experimentsRefreshTrigger,
       featureFlagsRefreshTrigger,
-      journeysRefreshTrigger,
       replaysRefreshTrigger,
     ],
   )
@@ -1327,7 +1303,7 @@ const ViewProjectContent = () => {
             <div className='relative flex gap-4'>
               <ProjectSidebar
                 tabs={tabs}
-                activeTab={activeTab}
+                activeTab={selectedTab}
                 onTabChange={() => {}}
                 projectId={id}
                 projectName=''
@@ -1426,7 +1402,7 @@ const ViewProjectContent = () => {
               {/* Desktop Sidebar */}
               <ProjectSidebar
                 tabs={tabs}
-                activeTab={activeTab}
+                activeTab={selectedTab}
                 onTabChange={setDashboardTab}
                 projectId={id}
                 projectName={project.name}
@@ -1442,7 +1418,7 @@ const ViewProjectContent = () => {
                 <div className='pointer-events-auto'>
                   <ProjectSidebar
                     tabs={tabs}
-                    activeTab={activeTab}
+                    activeTab={selectedTab}
                     onTabChange={setDashboardTab}
                     projectId={id}
                     projectName={project.name}
@@ -1514,7 +1490,7 @@ const ViewProjectContent = () => {
                       {!isMapFullscreen ? (
                         <ProjectSidebar
                           tabs={tabs}
-                          activeTab={activeTab}
+                          activeTab={selectedTab}
                           onTabChange={setDashboardTab}
                           projectId={id}
                           projectName={project.name}
@@ -1530,7 +1506,7 @@ const ViewProjectContent = () => {
                         <div className='pointer-events-auto'>
                           <ProjectSidebar
                             tabs={tabs}
-                            activeTab={activeTab}
+                            activeTab={selectedTab}
                             onTabChange={setDashboardTab}
                             projectId={id}
                             projectName={project.name}
@@ -1562,109 +1538,124 @@ const ViewProjectContent = () => {
                             />
                           </div>
                         ) : null}
-                        <div key={activeTab}>
-                          {/* Reserve roughly a screenful while the tab chunk
-                                downloads, otherwise the page is briefly short
-                                enough to pull the footer into view and then
-                                jumps once the tab renders. */}
+                        <div key={selectedTab}>
                           <Suspense
-                            fallback={
-                              <Loader className='min-h-including-header items-start' />
-                            }
+                            fallback={<LoaderView title={activeTabLabel} />}
                           >
-                            {activeTab === PROJECT_TABS.ai ? (
-                              <AskAIView projectId={id} />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.traffic ? (
-                              <TrafficView
-                                tnMapping={tnMapping}
-                                customMetrics={customMetrics}
-                                onRemoveCustomMetric={onRemoveCustomMetric}
-                                resetCustomMetrics={resetCustomMetrics}
-                              />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.performance ? (
-                              <PerformanceView tnMapping={tnMapping} />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.seo ? (
-                              <SEOView projectId={id} tnMapping={tnMapping} />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.funnels ? (
-                              <FunnelsView tnMapping={tnMapping} />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.journeys ? (
-                              <JourneysView tnMapping={tnMapping} />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.profiles ? (
-                              <ProfilesView tnMapping={tnMapping} />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.sessions ? (
-                              <SessionsView
-                                tnMapping={tnMapping}
-                                rotateXAxis={rotateXAxis}
-                              />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.replays ? (
-                              replaysAccess.hasAccess ? (
-                                <ReplaysView tnMapping={tnMapping} />
-                              ) : (
-                                <PlanFeatureLocked feature='replays' />
-                              )
-                            ) : null}
-                            {activeTab === PROJECT_TABS.errors ? (
-                              <ErrorsView />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.goals ? (
-                              <GoalsView
-                                tnMapping={tnMapping}
-                                period={period}
-                                from={
-                                  dateRange ? getFormatDate(dateRange[0]) : ''
-                                }
-                                to={
-                                  dateRange ? getFormatDate(dateRange[1]) : ''
-                                }
-                                timezone={timezone}
-                              />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.experiments ? (
-                              experimentsAccess.hasAccess ? (
-                                <ExperimentsView
-                                  period={period}
-                                  from={
-                                    dateRange ? getFormatDate(dateRange[0]) : ''
-                                  }
-                                  to={
-                                    dateRange ? getFormatDate(dateRange[1]) : ''
-                                  }
-                                  timezone={timezone}
-                                />
-                              ) : (
-                                <PlanFeatureLocked feature='experiments' />
-                              )
-                            ) : null}
-                            {activeTab === PROJECT_TABS.featureFlags ? (
-                              featureFlagsAccess.hasAccess ? (
-                                <FeatureFlagsView
-                                  period={period}
-                                  from={
-                                    dateRange ? getFormatDate(dateRange[0]) : ''
-                                  }
-                                  to={
-                                    dateRange ? getFormatDate(dateRange[1]) : ''
-                                  }
-                                  timezone={timezone}
-                                />
-                              ) : (
-                                <PlanFeatureLocked feature='featureFlags' />
-                              )
-                            ) : null}
-                            {activeTab === PROJECT_TABS.bots ? (
-                              <BotsView />
-                            ) : null}
-                            {activeTab === PROJECT_TABS.captcha ? (
-                              <CaptchaView projectId={id} />
-                            ) : null}
+                            {selectedTab !== activeTab ? (
+                              <LoaderView title={activeTabLabel} />
+                            ) : (
+                              <>
+                                {activeTab === PROJECT_TABS.ai ? (
+                                  <AskAIView projectId={id} />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.traffic ? (
+                                  <TrafficView
+                                    tnMapping={tnMapping}
+                                    customMetrics={customMetrics}
+                                    onRemoveCustomMetric={onRemoveCustomMetric}
+                                    resetCustomMetrics={resetCustomMetrics}
+                                  />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.performance ? (
+                                  <PerformanceView tnMapping={tnMapping} />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.seo ? (
+                                  <SEOView
+                                    projectId={id}
+                                    tnMapping={tnMapping}
+                                  />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.funnels ? (
+                                  <FunnelsView tnMapping={tnMapping} />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.journeys ? (
+                                  <JourneysView tnMapping={tnMapping} />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.profiles ? (
+                                  <ProfilesView tnMapping={tnMapping} />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.sessions ? (
+                                  <SessionsView
+                                    tnMapping={tnMapping}
+                                    rotateXAxis={rotateXAxis}
+                                  />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.replays ? (
+                                  replaysAccess.hasAccess ? (
+                                    <ReplaysView tnMapping={tnMapping} />
+                                  ) : (
+                                    <PlanFeatureLocked feature='replays' />
+                                  )
+                                ) : null}
+                                {activeTab === PROJECT_TABS.errors ? (
+                                  <ErrorsView />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.goals ? (
+                                  <GoalsView
+                                    tnMapping={tnMapping}
+                                    period={period}
+                                    from={
+                                      dateRange
+                                        ? getFormatDate(dateRange[0])
+                                        : ''
+                                    }
+                                    to={
+                                      dateRange
+                                        ? getFormatDate(dateRange[1])
+                                        : ''
+                                    }
+                                    timezone={timezone}
+                                  />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.experiments ? (
+                                  experimentsAccess.hasAccess ? (
+                                    <ExperimentsView
+                                      period={period}
+                                      from={
+                                        dateRange
+                                          ? getFormatDate(dateRange[0])
+                                          : ''
+                                      }
+                                      to={
+                                        dateRange
+                                          ? getFormatDate(dateRange[1])
+                                          : ''
+                                      }
+                                      timezone={timezone}
+                                    />
+                                  ) : (
+                                    <PlanFeatureLocked feature='experiments' />
+                                  )
+                                ) : null}
+                                {activeTab === PROJECT_TABS.featureFlags ? (
+                                  featureFlagsAccess.hasAccess ? (
+                                    <FeatureFlagsView
+                                      period={period}
+                                      from={
+                                        dateRange
+                                          ? getFormatDate(dateRange[0])
+                                          : ''
+                                      }
+                                      to={
+                                        dateRange
+                                          ? getFormatDate(dateRange[1])
+                                          : ''
+                                      }
+                                      timezone={timezone}
+                                    />
+                                  ) : (
+                                    <PlanFeatureLocked feature='featureFlags' />
+                                  )
+                                ) : null}
+                                {activeTab === PROJECT_TABS.bots ? (
+                                  <BotsView />
+                                ) : null}
+                                {activeTab === PROJECT_TABS.captcha ? (
+                                  <CaptchaView projectId={id} />
+                                ) : null}
+                              </>
+                            )}
                           </Suspense>
                         </div>
 

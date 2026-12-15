@@ -15,14 +15,12 @@ import React, { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from '~/ui/Link'
 import { useLocation } from 'react-router'
-import { ClientOnly } from 'remix-utils/client-only'
 
 import { BrowserIcon, OSIcon } from '../SharedIcons'
 import { Session as SessionType } from '~/lib/models/Project'
 import { useTheme } from '~/providers/ThemeProvider'
 import { Badge } from '~/ui/Badge'
 import Flag from '~/ui/Flag'
-import Loader from '~/ui/Loader'
 import { Text } from '~/ui/Text'
 import Tooltip from '~/ui/Tooltip'
 import { getStringFromTime, getTimeFromSeconds } from '~/utils/generic'
@@ -477,28 +475,18 @@ export const Sessions: React.FC<SessionsProps> = ({
   currency,
 }) => {
   return (
-    <ClientOnly
-      fallback={
-        <div className='bg-gray-50 dark:bg-slate-950'>
-          <Loader />
-        </div>
-      }
-    >
-      {() => (
-        <ul className='flex flex-col'>
-          {_map(sessions, (session) => (
-            <Session
-              key={session.psid}
-              session={session}
-              timeFormat={timeFormat}
-              timezone={timezone}
-              hideNewReturnBadge={hideNewReturnBadge}
-              hideUserDetails={hideUserDetails}
-              currency={currency}
-            />
-          ))}
-        </ul>
-      )}
-    </ClientOnly>
+    <ul className='flex flex-col'>
+      {_map(sessions, (session) => (
+        <Session
+          key={session.psid}
+          session={session}
+          timeFormat={timeFormat}
+          timezone={timezone}
+          hideNewReturnBadge={hideNewReturnBadge}
+          hideUserDetails={hideUserDetails}
+          currency={currency}
+        />
+      ))}
+    </ul>
   )
 }

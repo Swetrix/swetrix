@@ -22,6 +22,7 @@ interface V2Meta {
   timezone?: string
   appliedFilters?: V2Filter[]
   total?: number
+  requests?: number
   limit?: number
   offset?: number
   sort?: string
@@ -57,6 +58,57 @@ export interface TimeseriesRow {
   [metric: string]: number | string
 }
 
+export type BotScope = 'all' | 'ai' | 'blocked'
+
+export type BotDimension =
+  | 'providers'
+  | 'purposes'
+  | 'bots'
+  | 'countries'
+  | 'pages'
+  | 'reasons'
+
+export type BotParams = {
+  scope: BotScope
+  timezone: string
+  timeBucket: string
+  period?: string
+  from?: string
+  to?: string
+  provider?: string
+  purpose?: string
+  page?: string
+  country?: string
+}
+
+export interface BotSummaryData {
+  total: number
+  ai: number
+  allowed: number
+  blocked: number
+}
+
+export interface BotTimeseriesData {
+  x: string[]
+  allowed: number[]
+  blocked: number[]
+  aiAnswer: number[]
+  aiSearch: number[]
+  aiTraining: number[]
+  aiOther: number[]
+}
+
+export interface BotBreakdownRow {
+  name: string
+  count: number
+  blocked: number
+}
+
+export interface BotReferralRow {
+  provider: string
+  sessions: number
+}
+
 interface TrafficSummaryStats {
   visitors: number
   pageviews: number
@@ -90,8 +142,8 @@ interface CaptchaSummaryStats {
   solveP50: number | null
   solveP75: number | null
   solveP95: number | null
-  difficulty: { value: string; count: number }[]
-  solveTime: { value: string; count: number }[]
+  difficulty?: { value: string; count: number }[]
+  solveTime?: { value: string; count: number }[]
 }
 
 export interface CaptchaSummaryData {
@@ -199,3 +251,40 @@ export interface LiveVisitorsData {
 }
 
 export type DimensionValues = string[] | { name: string; version: string }[]
+
+interface Journey {
+  path: string[]
+  value: number
+  // of `value`, how many sessions continued past the last drawn step
+  continuedPast: number
+}
+
+export interface JourneyNodeDetails {
+  step: number
+  page: string
+  total: number
+  sources: Record<string, number>
+  countries: Record<string, number>
+}
+
+export interface JourneyLinkDetails {
+  step: number
+  source: string
+  // next page, or '__exit__' when the journey ended at the source node
+  target: string
+  total: number
+  sources: Record<string, number>
+  countries: Record<string, number>
+}
+
+export interface JourneysResponse {
+  journeys: Journey[]
+  // multi-page sessions only (single-page bounces produce no transitions)
+  totalSessions: number
+  // distinct paths before the top-N ranking was applied
+  totalPaths: number
+  // how many sessions have a (sliced) path of each length
+  lengthHistogram: { len: number; sessions: number; truncated: number }[]
+  nodeDetails: JourneyNodeDetails[]
+  linkDetails: JourneyLinkDetails[]
+}

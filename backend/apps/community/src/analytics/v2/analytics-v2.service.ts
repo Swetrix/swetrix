@@ -16,6 +16,18 @@ import {
   AnalyticsService,
   getLowestPossibleTimeBucket,
 } from '../analytics.service'
+import {
+  BotBreakdownRow,
+  botBreakdownQuery,
+  botBucketFormats,
+  BotChartRow,
+  botSummaryQuery,
+  BotSummaryRow,
+  botTimeseriesQuery,
+  formatBotBreakdownRow,
+  formatBotChart,
+  formatBotSummary,
+} from '../bot-report'
 import { ChartRenderMode, TimeBucketType } from '../dto/getData.dto'
 import { GetCustomEventMetadata } from '../dto/get-custom-event-meta.dto'
 import { GetPagePropertyMetaDto } from '../dto/get-page-property-meta.dto'
@@ -48,6 +60,13 @@ import {
 import { renameEntityKeys, renameEntityList } from './mappers/entity.mapper'
 import { mapTrafficSummary, V1TrafficSummary } from './mappers/summary.mapper'
 import { envelope, V2Envelope } from './mappers/envelope'
+import { V2BotsBreakdownDto, V2BotsQueryDto } from './dto/bots.dto'
+import type { V2ErrorDetailQueryDto } from './dto/entities.dto'
+import { V2CaptchaSummaryDto } from './dto/captcha.dto'
+import type {
+  V2JourneySessionsQueryDto,
+  V2JourneysQueryDto,
+} from './dto/project.dto'
 import {
   V2_DEFAULT_PERIOD,
   V2BaseQueryDto,
@@ -132,6 +151,86 @@ export class AnalyticsV2Service {
     password?: string,
   ): Promise<void> {
     await this.analyticsService.checkProjectAccess(pid, uid, password)
+  }
+
+  private async prepareBotQuery(
+    pid: string,
+    dto: V2BotsQueryDto,
+    withChart = false,
+  ) {
+    const report = await this.analyticsService.resolveBotReport(
+      { ...dto, pid },
+      withChart,
+    )
+    const { params, timezone } = report
+    const period = dto.from ? null : dto.period || V2_DEFAULT_PERIOD
+    const meta = {
+      pid,
+      period,
+      from:
+        period === 'all' && !withChart
+          ? undefined
+          : dayjs.utc(params.from).toISOString(),
+      to: dayjs.utc(params.to).toISOString(),
+      timezone,
+      scope: params.scope,
+    }
+    return { ...report, meta }
+  }
+
+  async getBotSummary(pid: string, dto: V2BotsQueryDto) {
+    const { params, meta } = await this.prepareBotQuery(pid, dto)
+    const { data } = await clickhouse
+      .query({ query: botSummaryQuery, query_params: params })
+      .then((result) => result.json<BotSummaryRow>())
+    return envelope(formatBotSummary(data[0]), meta)
+  }
+
+  async getBotTimeseries(pid: string, dto: V2BotsQueryDto) {
+    const { params, meta, timezone, timeBucket } = await this.prepareBotQuery(
+      pid,
+      dto,
+      true,
+    )
+    const { data } = await clickhouse
+      .query({
+        query: botTimeseriesQuery,
+        query_params: {
+          ...params,
+          timezone,
+          bucketFormat: botBucketFormats[timeBucket],
+        },
+      })
+      .then((result) => result.json<BotChartRow>())
+    const x = this.analyticsService.getBotChartAxis(
+      params,
+      timeBucket,
+      timezone,
+    )
+    return envelope(formatBotChart(data, x), { ...meta, timeBucket })
+  }
+
+  async getBotBreakdown(pid: string, dto: V2BotsBreakdownDto) {
+    const { params, meta } = await this.prepareBotQuery(pid, dto)
+    const { data, totals } = await clickhouse
+      .query({ query: botBreakdownQuery(dto.dimension), query_params: params })
+      .then((result) => result.json<BotBreakdownRow>())
+    return envelope(data.map(formatBotBreakdownRow), {
+      ...meta,
+      dimension: dto.dimension,
+      requests: Number(totals?.requests ?? 0),
+    })
+  }
+
+  async getBotReferrals(pid: string, dto: V2BotsQueryDto) {
+    const { params, meta, includeReferrals } = await this.prepareBotQuery(
+      pid,
+      dto,
+    )
+    const data = includeReferrals
+      ? await this.analyticsService.getBotReferrals(params)
+      : []
+    return envelope(data, meta)
   }
 
   async resolveTimeframe(opts: {
@@ -274,7 +373,7 @@ export class AnalyticsV2Service {
 
   async getBreakdown(
     pid: string,
-    dto: V2BreakdownDto,
+    dto: V2BreakdownDto & { eid?: string; timeBucket?: TimeBucketType },
     dataType: V2DataType,
     measure?: PerfMeasure,
   ): Promise<V2Envelope<Record<string, unknown>[]>> {
@@ -303,6 +402,11 @@ export class AnalyticsV2Service {
       dataType,
       dataType === 'performance' || dataType === 'errors',
     )
+    const eid = dataType === 'errors' ? dto.eid : undefined
+    if (eid) {
+      filters.filtersQuery += ' AND eid = {v2_eid:FixedString(32)}'
+      filters.filtersParams.v2_eid = eid
+    }
     const timeframe = await this.resolveTimeframe({
       pid,
       dataType,
@@ -310,6 +414,7 @@ export class AnalyticsV2Service {
       from: dto.from,
       to: dto.to,
       timezone: dto.timezone,
+      timeBucket: eid ? dto.timeBucket : undefined,
       ...(isOutbound ? { allTimeEventTypes: ['outbound'] as const } : {}),
     })
 
@@ -326,6 +431,7 @@ export class AnalyticsV2Service {
 
     const meta: Record<string, unknown> = {
       ...this.baseMeta(pid, timeframe, filters.appliedFilters),
+      ...(eid && { eid }),
       dimension: dimension.api,
       metrics: metrics.map((metric) => metric.api),
       limit,
@@ -983,7 +1089,7 @@ export class AnalyticsV2Service {
 
   async getCaptchaSummary(
     pid: string,
-    dto: V2BaseQueryDto,
+    dto: V2CaptchaSummaryDto,
   ): Promise<V2Envelope<Record<string, unknown>>> {
     const dataType: V2DataType = 'captcha'
     const filters = this.prepareFilters(dto.filters, dataType)
@@ -1006,6 +1112,7 @@ export class AnalyticsV2Service {
     const currentPromise = this.analyticsService.getCaptchaSummary(
       filters.filtersQuery,
       { params: baseParams },
+      dto.includeBreakdowns,
     )
 
     let previousPromise: Promise<object | null> = Promise.resolve(null)
@@ -1032,6 +1139,7 @@ export class AnalyticsV2Service {
             groupTo: timeframe.groupFromUTC,
           },
         },
+        dto.includeBreakdowns,
       )
     }
 
@@ -1238,7 +1346,7 @@ export class AnalyticsV2Service {
   async getErrorDetails(
     pid: string,
     eid: string,
-    dto: V2BaseQueryDto & { timeBucket?: TimeBucketType },
+    dto: V2ErrorDetailQueryDto,
   ): Promise<V2Envelope<unknown>> {
     const dataType: V2DataType = 'errors'
     const timeframe = await this.resolveTimeframe({
@@ -1258,6 +1366,7 @@ export class AnalyticsV2Service {
       timeframe.groupFromUTC,
       timeframe.groupToUTC,
       timeframe.timeBucket,
+      dto.includeBreakdowns,
     )
 
     return envelope(details, {
@@ -1667,6 +1776,70 @@ export class AnalyticsV2Service {
         events,
       },
     )
+  }
+
+  private async resolveJourneyContext(pid: string, dto: V2BaseQueryDto) {
+    const appliedFilters = parseV2Filters(dto.filters)
+    const period = dto.from && dto.to ? null : dto.period || V2_DEFAULT_PERIOD
+    const { params, filtersQuery, safeTimezone } =
+      await this.analyticsService.getJourneyContext(pid, {
+        period,
+        from: dto.from,
+        to: dto.to,
+        timezone: dto.timezone,
+        filters: toV1FiltersJson(appliedFilters, 'traffic'),
+      })
+
+    return {
+      params,
+      filtersQuery,
+      meta: {
+        pid,
+        period,
+        from: dayjs.utc(params.groupFrom).toISOString(),
+        to: dayjs.utc(params.groupTo).toISOString(),
+        timezone: safeTimezone,
+        appliedFilters,
+      },
+    }
+  }
+
+  async getJourneys(pid: string, dto: V2JourneysQueryDto) {
+    const { params, filtersQuery, meta } = await this.resolveJourneyContext(
+      pid,
+      dto,
+    )
+    const data = await this.analyticsService.getJourneysReport(
+      params,
+      filtersQuery,
+      dto.steps ?? 3,
+      dto.journeys ?? 20,
+    )
+    return envelope(data, meta)
+  }
+
+  async getJourneySessions(pid: string, dto: V2JourneySessionsQueryDto) {
+    const { params, filtersQuery, meta } = await this.resolveJourneyContext(
+      pid,
+      dto,
+    )
+    const { step, page, limit = DEFAULT_BREAKDOWN_LIMIT, offset = 0 } = dto
+    const sessions = await this.analyticsService.getJourneySessionsList(
+      params,
+      meta.timezone,
+      step,
+      page,
+      limit,
+      offset,
+      filtersQuery,
+    )
+    return envelope(renameEntityList(sessions), {
+      ...meta,
+      step,
+      page,
+      limit,
+      offset,
+    })
   }
 
   async getFunnel(

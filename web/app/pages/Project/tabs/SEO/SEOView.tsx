@@ -1,5 +1,4 @@
 import {
-  ArrowsClockwiseIcon,
   EyeIcon,
   InfoIcon,
   LinkIcon,
@@ -14,7 +13,7 @@ import {
 import dayjs from 'dayjs'
 import _isEmpty from 'lodash/isEmpty'
 import _round from 'lodash/round'
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { Link } from '~/ui/Link'
 import { useSearchParams } from 'react-router'
@@ -45,29 +44,34 @@ import CCRow from '~/pages/Project/View/components/CCRow'
 import {
   PanelContainer,
   PanelEmptyState,
-  PanelLoadingState,
+  PanelErrorState,
 } from '~/pages/Project/View/Panels'
 import {
   BreakdownPanel,
   type BreakdownSubTab,
 } from '~/pages/Project/View/v2/BreakdownPanel'
 import { mapBreakdownRows } from '~/pages/Project/View/v2/adapters'
-import { RefetchIndicator } from '~/pages/Project/View/v2/loading'
+import {
+  ChartErrorState,
+  ChartLoadingState,
+  RefetchIndicator,
+} from '~/pages/Project/View/v2/loading'
 import { noRegionPeriods } from '~/pages/Project/View/utils/timeseriesChart'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import {
   panelIconMapping,
   getDeviceRowMapper,
 } from '~/pages/Project/View/ViewProject.helpers'
-import { MetricCard } from '~/pages/Project/tabs/Traffic/MetricCards'
+import {
+  MetricCard,
+  MetricRetry,
+} from '~/pages/Project/tabs/Traffic/MetricCards'
 import RefRow from '~/pages/Project/tabs/Traffic/RefRow'
 import { useCurrentProject } from '~/providers/CurrentProjectProvider'
 import { useTheme } from '~/providers/ThemeProvider'
 import BillboardChart from '~/ui/BillboardChart'
-import Button from '~/ui/Button'
 import Checkbox from '~/ui/Checkbox'
 import Dropdown from '~/ui/Dropdown'
-import Loader from '~/ui/Loader'
 import { CompactNumberFlow, PercentFlow } from '~/ui/NumberFlow'
 import { Text } from '~/ui/Text'
 import Tooltip from '~/ui/Tooltip'
@@ -76,7 +80,6 @@ import { getSearchEngineReferrals, getAIReferrals } from '~/utils/referrers'
 import routes from '~/utils/routes'
 
 import CompactReferralPanel from './CompactReferralPanel'
-import { PanelHeader } from '~/pages/Project/View/components/PanelHeader'
 import {
   SEO_METRICS,
   type SEOMetricKey,
@@ -124,7 +127,6 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
     getFilterLink,
     isActiveCompare,
   } = useViewProjectContext()
-  const [searchParams, setSearchParams] = useSearchParams()
   const {
     annotations,
     isAnnotationModalOpen,
@@ -166,54 +168,10 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
     [periodPairs],
   )
 
-  const activeSeoPeriod = useMemo(
-    () => seoPeriodPairs.find((p) => p.period === period),
-    [seoPeriodPairs, period],
-  )
-
-  const urlTimeBucket = searchParams.get('timeBucket') as TimeBucket | null
-
-  const seoTimeBucket = useMemo<TimeBucket>(() => {
-    if (!urlTimeBucket && activeSeoPeriod?.tbs.includes('day')) {
-      return 'day'
-    }
-
-    if (activeSeoPeriod?.tbs.includes(timeBucket as TimeBucket)) {
-      return timeBucket as TimeBucket
-    }
-
-    return activeSeoPeriod?.tbs[0] || (timeBucket as TimeBucket)
-  }, [activeSeoPeriod, timeBucket, urlTimeBucket])
-
-  useEffect(() => {
-    if (
-      urlTimeBucket ||
-      !activeSeoPeriod?.tbs.includes('day') ||
-      timeBucket === 'day'
-    ) {
-      return
-    }
-
-    const newSearchParams = new URLSearchParams(searchParams.toString())
-    newSearchParams.set('timeBucket', 'day')
-    setSearchParams(newSearchParams, { replace: true })
-  }, [
-    activeSeoPeriod,
-    searchParams,
-    setSearchParams,
-    timeBucket,
-    urlTimeBucket,
-  ])
-
   const statusQuery = useSeoStatusQuery()
   const status = statusQuery.data?.data
   const isConnected = Boolean(status?.connected && status?.property)
 
-  // The expensive rollups and the quadrant only fetch once scrolled to, so an
-  // SEO page load costs Search Console nothing it does not display. The panels
-  // below gate their spinner on isPending rather than isLoading: a query that
-  // is disabled (not yet scrolled to) or paused (offline) is pending but not
-  // fetching, and isLoading would call that "no data" instead of "not yet".
   const { ref: brandedRef, hasBeenInView: brandedInView } = useInViewOnce()
   const { ref: positionsRef, hasBeenInView: positionsInView } = useInViewOnce()
   const { ref: quadrantRef, hasBeenInView: quadrantInView } = useInViewOnce()
@@ -223,11 +181,9 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
     enabled: isConnected,
   })
   const timeseriesQuery = useTimeseriesQuery('seo', {
-    timeBucket: seoTimeBucket,
     enabled: isConnected,
   })
   const compareTimeseriesQuery = useCompareTimeseriesQuery('seo', {
-    timeBucket: seoTimeBucket,
     enabled: isConnected,
   })
   const brandedQuery = useSeoBrandedTrafficQuery({
@@ -248,6 +204,7 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
     dimension: 'referrer',
     limit: 100,
     sort: 'visitors:desc',
+    enabled: isConnected,
   })
 
   const refEntries: Entry[] = useMemo(
@@ -308,17 +265,14 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
     : summaryQuery.data?.data.previous
 
   const series = useMemo(
-    () => seoTimeseriesToDateSeries(timeseriesQuery.data?.data, seoTimeBucket),
-    [timeseriesQuery.data, seoTimeBucket],
+    () => seoTimeseriesToDateSeries(timeseriesQuery.data?.data, timeBucket),
+    [timeseriesQuery.data, timeBucket],
   )
 
   const compareSeries = useMemo(
     () =>
-      seoTimeseriesToDateSeries(
-        compareTimeseriesQuery.data?.data,
-        seoTimeBucket,
-      ),
-    [compareTimeseriesQuery.data, seoTimeBucket],
+      seoTimeseriesToDateSeries(compareTimeseriesQuery.data?.data, timeBucket),
+    [compareTimeseriesQuery.data, timeBucket],
   )
 
   const chartXAxisData = useMemo(
@@ -443,7 +397,7 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
       buildMainChartOptions(
         series,
         activeMetrics,
-        seoTimeBucket,
+        timeBucket,
         t,
         !noRegionPeriods.includes(period),
         filteredAnnotations,
@@ -452,7 +406,7 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
     [
       series,
       activeMetrics,
-      seoTimeBucket,
+      timeBucket,
       t,
       isActiveCompare,
       compareSeries,
@@ -634,45 +588,22 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
   const header = (
     <DashboardHeader
       showSearchButton={false}
+      hideTimeBucket={period === '1h'}
       rightContent={<ProjectViewHeaderActions tnMapping={tnMapping} />}
       timeBucketSelectorItems={seoPeriodPairs}
     />
   )
 
-  if (statusQuery.isLoading) {
+  if (statusQuery.isLoadingError) {
     return (
       <>
         {header}
-        <div className='flex min-h-[400px] items-center justify-center'>
-          <Loader />
-        </div>
+        <ChartErrorState onRetry={() => void statusQuery.refetch()} />
       </>
     )
   }
 
-  if (statusQuery.isError) {
-    return (
-      <>
-        {header}
-        <div className='mx-auto flex min-h-[400px] max-w-xl flex-col items-center justify-center px-4 text-center'>
-          <Text as='h3' size='lg' weight='medium'>
-            {t('apiNotifications.somethingWentWrong')}
-          </Text>
-          <Button
-            className='mt-3 gap-1.5'
-            onClick={() => statusQuery.refetch()}
-            variant='secondary'
-            size='sm'
-          >
-            <ArrowsClockwiseIcon className='size-4' />
-            {t('project.refreshStats')}
-          </Button>
-        </div>
-      </>
-    )
-  }
-
-  if (!isConnected) {
+  if (!statusQuery.isPending && !isConnected) {
     return (
       <>
         {header}
@@ -729,11 +660,22 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
     )
   }
 
-  const isHeroLoading = summaryQuery.isPending || timeseriesQuery.isPending
-  const isHeroError = summaryQuery.isError || timeseriesQuery.isError
+  const summaryState = {
+    isLoading: summaryQuery.isPending,
+    isError: summaryQuery.isLoadingError,
+  }
   const isHeroRefetching =
-    (summaryQuery.isFetching && !summaryQuery.isPending) ||
-    (timeseriesQuery.isFetching && !timeseriesQuery.isPending)
+    summaryQuery.isRefetching ||
+    timeseriesQuery.isRefetching ||
+    compareSummaryQuery.isFetching ||
+    compareTimeseriesQuery.isFetching
+  const referralState = {
+    isLoading: referrerQuery.isPending,
+    isRefetching: referrerQuery.isRefetching,
+    onRetry: referrerQuery.isLoadingError
+      ? () => void referrerQuery.refetch()
+      : undefined,
+  }
 
   return (
     <>
@@ -781,11 +723,12 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
         </div>
         <div className='mb-5 flex flex-wrap justify-center gap-5 lg:justify-start'>
           <MetricCard
+            {...summaryState}
             label={t('project.seo.clicks')}
-            value={summary?.clicks ?? 0}
+            value={summary?.clicks}
             change={
-              comparisonSummary
-                ? (summary?.clicks ?? 0) - comparisonSummary.clicks
+              summary && comparisonSummary
+                ? summary.clicks - comparisonSummary.clicks
                 : undefined
             }
             goodChangeDirection='down'
@@ -798,11 +741,12 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
             }
           />
           <MetricCard
+            {...summaryState}
             label={t('project.seo.impressions')}
-            value={summary?.impressions ?? 0}
+            value={summary?.impressions}
             change={
-              comparisonSummary
-                ? (summary?.impressions ?? 0) - comparisonSummary.impressions
+              summary && comparisonSummary
+                ? summary.impressions - comparisonSummary.impressions
                 : undefined
             }
             goodChangeDirection='down'
@@ -815,11 +759,12 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
             }
           />
           <MetricCard
+            {...summaryState}
             label={t('project.seo.avgCTR')}
-            value={_round(summary?.ctr ?? 0, 2)}
+            value={summary && _round(summary.ctr, 2)}
             change={
-              comparisonSummary
-                ? _round((summary?.ctr ?? 0) - comparisonSummary.ctr, 2)
+              summary && comparisonSummary
+                ? _round(summary.ctr - comparisonSummary.ctr, 2)
                 : undefined
             }
             type='percent'
@@ -833,14 +778,12 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
             }
           />
           <MetricCard
+            {...summaryState}
             label={t('project.seo.avgPosition')}
-            value={_round(summary?.position ?? 0, 1)}
+            value={summary && _round(summary.position, 1)}
             change={
-              comparisonSummary
-                ? _round(
-                    (summary?.position ?? 0) - comparisonSummary.position,
-                    1,
-                  )
+              summary && comparisonSummary
+                ? _round(summary.position - comparisonSummary.position, 1)
                 : undefined
             }
             goodChangeDirection='up'
@@ -852,29 +795,14 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
               )
             }
           />
+          {summaryState.isError ? (
+            <MetricRetry onRetry={() => void summaryQuery.refetch()} />
+          ) : null}
         </div>
-        {isHeroError ? (
-          <div className='flex h-80 flex-col items-center justify-center text-center'>
-            <Text as='p' size='sm' colour='secondary'>
-              {t('apiNotifications.somethingWentWrong')}
-            </Text>
-            <Button
-              className='mt-3 gap-1.5'
-              onClick={() => {
-                summaryQuery.refetch()
-                timeseriesQuery.refetch()
-              }}
-              variant='secondary'
-              size='sm'
-            >
-              <ArrowsClockwiseIcon className='size-4' />
-              {t('project.refreshStats')}
-            </Button>
-          </div>
-        ) : isHeroLoading ? (
-          <div className='flex h-80 items-center justify-center'>
-            <Loader className='pt-0!' />
-          </div>
+        {timeseriesQuery.isPending ? (
+          <ChartLoadingState />
+        ) : timeseriesQuery.isLoadingError ? (
+          <ChartErrorState onRetry={() => void timeseriesQuery.refetch()} />
         ) : anyMetricActive && !_isEmpty(series) ? (
           <div
             onContextMenu={(event) =>
@@ -890,12 +818,16 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
                 series,
                 compareSeries,
                 activeMetrics,
-                seoTimeBucket,
+                timeBucket,
                 timeFormat,
                 period,
                 filteredAnnotations,
               ]}
             />
+          </div>
+        ) : anyMetricActive ? (
+          <div className='h-80'>
+            <PanelEmptyState message={t('project.noParamData')} />
           </div>
         ) : null}
       </div>
@@ -906,42 +838,37 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
           data={searchEngineEntries}
           icon={panelIconMapping.referrer}
           rowMapper={refRowMapper}
-          isLoading={referrerQuery.isLoading}
-          isRefetching={referrerQuery.isFetching && !referrerQuery.isLoading}
+          {...referralState}
         />
         <CompactReferralPanel
           title={t('project.seo.aiReferrals')}
           data={aiReferralEntries}
           icon={<RobotIcon className='h-5 w-5' />}
           rowMapper={refRowMapper}
-          isLoading={referrerQuery.isLoading}
-          isRefetching={referrerQuery.isFetching && !referrerQuery.isLoading}
+          {...referralState}
         />
-        <div
-          ref={brandedRef}
-          className='relative overflow-hidden rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-slate-800/60 dark:bg-slate-900/25'
-        >
-          {brandedQuery.isFetching && !brandedQuery.isPending ? (
-            <RefetchIndicator />
-          ) : null}
-          <PanelHeader name={t('project.seo.brandedTraffic')} />
-          {brandedQuery.isPending ? (
-            <PanelLoadingState />
-          ) : brandedQuery.isError ? (
-            <PanelEmptyState
-              message={t('apiNotifications.somethingWentWrong')}
-            />
-          ) : isBrandedTrafficSkipped ? (
-            <PanelEmptyState message={t('project.seo.analyticsSkipped')} />
-          ) : brandedTraffic.branded + brandedTraffic.nonBranded > 0 ? (
-            <BillboardChart
-              options={donutChartOptions}
-              className='[&_.bb-chart-arc]:text-xs [&_.bb-chart-arcs-title]:fill-gray-900 [&_.bb-chart-arcs-title]:text-lg [&_.bb-chart-arcs-title]:font-semibold dark:[&_.bb-chart-arcs-title]:fill-gray-100'
-              deps={[brandedTraffic, theme]}
-            />
-          ) : (
-            <PanelEmptyState message={t('project.seo.noBrandData')} />
-          )}
+        <div ref={brandedRef} className='min-w-0'>
+          <PanelContainer
+            name={t('project.seo.brandedTraffic')}
+            type='brandedTraffic'
+            contentClassName='relative flex min-h-[180px] flex-col'
+            isLoading={brandedQuery.isPending}
+            isRefetching={brandedQuery.isRefetching}
+          >
+            {brandedQuery.isLoadingError ? (
+              <PanelErrorState onRetry={() => void brandedQuery.refetch()} />
+            ) : isBrandedTrafficSkipped ? (
+              <PanelEmptyState message={t('project.seo.analyticsSkipped')} />
+            ) : brandedTraffic.branded + brandedTraffic.nonBranded > 0 ? (
+              <BillboardChart
+                options={donutChartOptions}
+                className='[&_.bb-chart-arc]:text-xs [&_.bb-chart-arcs-title]:fill-gray-900 [&_.bb-chart-arcs-title]:text-lg [&_.bb-chart-arcs-title]:font-semibold dark:[&_.bb-chart-arcs-title]:fill-gray-100'
+                deps={[brandedTraffic, theme]}
+              />
+            ) : (
+              <PanelEmptyState message={t('project.seo.noBrandData')} />
+            )}
+          </PanelContainer>
         </div>
       </div>
 
@@ -955,12 +882,10 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
           type='impressionsByPosition'
           contentClassName='relative flex min-h-[21rem] flex-col overflow-hidden'
           isLoading={positionsQuery.isPending}
-          isRefetching={positionsQuery.isFetching && !positionsQuery.isPending}
+          isRefetching={positionsQuery.isRefetching}
         >
-          {positionsQuery.isError ? (
-            <PanelEmptyState
-              message={t('apiNotifications.somethingWentWrong')}
-            />
+          {positionsQuery.isLoadingError ? (
+            <PanelErrorState onRetry={() => void positionsQuery.refetch()} />
           ) : isPositionAnalyticsSkipped ? (
             <PanelEmptyState message={t('project.seo.analyticsSkipped')} />
           ) : hasImpressionsByPositionData ? (
@@ -980,12 +905,10 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
           type='organicPositions'
           contentClassName='relative flex min-h-[21rem] flex-col overflow-hidden'
           isLoading={positionsQuery.isPending}
-          isRefetching={positionsQuery.isFetching && !positionsQuery.isPending}
+          isRefetching={positionsQuery.isRefetching}
         >
-          {positionsQuery.isError ? (
-            <PanelEmptyState
-              message={t('apiNotifications.somethingWentWrong')}
-            />
+          {positionsQuery.isLoadingError ? (
+            <PanelErrorState onRetry={() => void positionsQuery.refetch()} />
           ) : isPositionAnalyticsSkipped ? (
             <PanelEmptyState message={t('project.seo.analyticsSkipped')} />
           ) : hasOrganicPositions ? (
@@ -1003,6 +926,7 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
       <div className='mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2'>
         <BreakdownPanel
           dataType='seo'
+          enabled={isConnected}
           panelId='pages'
           name={t('project.seo.topPages')}
           icon={panelIconMapping.page}
@@ -1019,6 +943,7 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
         />
         <BreakdownPanel
           dataType='seo'
+          enabled={isConnected}
           panelId='queries'
           name={t('project.seo.topQueries')}
           icon={<MagnifyingGlassIcon className='h-5 w-5' />}
@@ -1057,22 +982,17 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
               }
             />
           }
-          contentClassName=''
-          isRefetching={quadrantQuery.isFetching && !quadrantQuery.isPending}
+          contentClassName='relative flex h-[400px] flex-col'
+          isLoading={quadrantQuery.isPending}
+          isRefetching={quadrantQuery.isRefetching}
         >
-          {quadrantQuery.isPending ? (
-            <div className='flex h-[400px] items-center justify-center'>
-              <Loader className='pt-0!' />
-            </div>
-          ) : quadrantQuery.isError ? (
-            <PanelEmptyState
-              message={t('apiNotifications.somethingWentWrong')}
-            />
+          {quadrantQuery.isLoadingError ? (
+            <PanelErrorState onRetry={() => void quadrantQuery.refetch()} />
           ) : quadrantData ? (
             <BillboardChart
               options={quadrantChartOptions}
               className='h-[400px] [&_.bb-circle]:fill-indigo-500/60 [&_.bb-circle]:stroke-indigo-600 [&_.bb-circle]:stroke-1 dark:[&_.bb-circle]:fill-indigo-400/60 dark:[&_.bb-circle]:stroke-indigo-300'
-              deps={[quadrantData, theme, t]}
+              deps={[quadrantData, summary, theme, t]}
             />
           ) : (
             <PanelEmptyState message={t('project.noParamData')} />
@@ -1083,6 +1003,7 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
       <div className='mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2'>
         <BreakdownPanel
           dataType='seo'
+          enabled={isConnected}
           panelId='location'
           name={t('project.location')}
           icon={<MapPinIcon className='h-5 w-5' />}
@@ -1098,6 +1019,7 @@ const SEOViewInner = ({ tnMapping }: SEOViewProps) => {
         />
         <BreakdownPanel
           dataType='seo'
+          enabled={isConnected}
           panelId='devices'
           name={t('project.devices')}
           icon={panelIconMapping.device}
@@ -1161,15 +1083,7 @@ const SEOView = ({ projectId, tnMapping }: SEOViewProps) => {
 
   return (
     <TabErrorBoundary titleKey='dashboard.failedToLoadSeo' resetKey={resetKey}>
-      <React.Suspense
-        fallback={
-          <div className='flex min-h-[400px] items-center justify-center'>
-            <Loader />
-          </div>
-        }
-      >
-        <SEOViewInner projectId={projectId} tnMapping={tnMapping} />
-      </React.Suspense>
+      <SEOViewInner projectId={projectId} tnMapping={tnMapping} />
     </TabErrorBoundary>
   )
 }

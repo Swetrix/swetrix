@@ -15,9 +15,6 @@ import type {
   GoalsResponse,
   FeatureFlagsResponse,
   LiveStats,
-  BotTrafficReport,
-  BotTrafficParams,
-  JourneysResponse,
   RevenueStatus,
   RevenueDataResponse,
   OverallObject,
@@ -631,121 +628,28 @@ export function useLiveVisitorsProxy() {
   return { fetchLiveVisitors }
 }
 
-export async function fetchBotTraffic(
+export async function fetchRevenueStatus(
   projectId: string,
-  params: BotTrafficParams,
   signal?: AbortSignal,
-): Promise<BotTrafficReport> {
-  const result = await postAnalytics<BotTrafficReport>(
-    {
-      action: 'getBotTraffic',
-      projectId,
-      params,
-    },
+) {
+  const result = await postAnalytics<RevenueStatus>(
+    { action: 'getRevenueStatus', projectId, params: {} },
     signal,
   )
-  if (!result.data || result.error) {
-    throw new Error(result.error || 'Missing bot traffic report')
-  }
   return result.data
 }
 
-export function useJourneysProxy() {
-  const [data, setData] = useState<JourneysResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-
-  const fetchJourneys = useCallback(
-    async (
-      projectId: string,
-      params: ClientAnalyticsParams & {
-        steps?: number
-        journeys?: number
-      } = {},
-    ) => {
-      setIsLoading(true)
-      setError(null)
-
-      try {
-        const result = await postAnalytics<JourneysResponse>({
-          action: 'getJourneys',
-          projectId,
-          params,
-        })
-        setData(result.data)
-        setError(result.error)
-        return result.data
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
-        return null
-      } finally {
-        setIsLoading(false)
-      }
-    },
-    [],
+export async function fetchRevenueData(
+  projectId: string,
+  params: ClientAnalyticsParams,
+  signal?: AbortSignal,
+) {
+  const result = await postAnalytics<RevenueDataResponse>(
+    { action: 'getRevenueData', projectId, params },
+    signal,
   )
-
-  return { fetchJourneys, data, error, isLoading }
-}
-
-export function useRevenueProxy() {
-  const [statusData, setStatusData] = useState<RevenueStatus | null>(null)
-  const [revenueData, setRevenueData] = useState<RevenueDataResponse | null>(
-    null,
-  )
-  const [error, setError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-
-  const fetchRevenueStatus = useCallback(
-    async (projectId: string): Promise<RevenueStatus | null> => {
-      try {
-        const result = await postAnalytics<RevenueStatus>({
-          action: 'getRevenueStatus',
-          projectId,
-          params: {},
-        })
-        setStatusData(result.data)
-        return result.data
-      } catch (err) {
-        console.error('[useRevenueProxy] Error:', err)
-        throw err
-      }
-    },
-    [],
-  )
-
-  const fetchRevenueData = useCallback(
-    async (projectId: string, params: ClientAnalyticsParams = {}) => {
-      setIsLoading(true)
-      setError(null)
-
-      try {
-        const result = await postAnalytics<RevenueDataResponse>({
-          action: 'getRevenueData',
-          projectId,
-          params,
-        })
-        setRevenueData(result.data)
-        setError(result.error)
-        return result.data
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
-        return null
-      } finally {
-        setIsLoading(false)
-      }
-    },
-    [],
-  )
-
-  return {
-    fetchRevenueStatus,
-    fetchRevenueData,
-    statusData,
-    revenueData,
-    error,
-    isLoading,
-  }
+  if (result.error) throw new Error(result.error)
+  return result.data
 }
 
 export function useOverallStatsProxy() {

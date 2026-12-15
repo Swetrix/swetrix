@@ -1,5 +1,4 @@
-import _isEmpty from 'lodash/isEmpty'
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
@@ -19,14 +18,9 @@ import DashboardHeader from '~/pages/Project/View/components/DashboardHeader'
 import Filters from '~/pages/Project/View/components/Filters'
 import ProjectViewHeaderActions from '~/pages/Project/View/components/ProjectViewHeaderActions'
 import TabErrorBoundary from '~/pages/Project/View/components/TabErrorBoundary'
-import { RefetchIndicator } from '~/pages/Project/View/v2/loading'
 import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import { useCurrentProject } from '~/providers/CurrentProjectProvider'
-import InfiniteScrollTrigger from '~/ui/InfiniteScrollTrigger'
-import Loader from '~/ui/Loader'
-import StatusPage from '~/ui/StatusPage'
-import routes from '~/utils/routes'
-
+import { QueryList } from '../components/QueryList'
 import type { PageflowEvent } from './Pageflow'
 
 interface SessionDetailsData {
@@ -90,12 +84,6 @@ const SessionsViewInner = ({ tnMapping, rotateXAxis }: SessionsViewProps) => {
     })
   }, [listQuery.data])
 
-  const hasShownContentRef = useRef(false)
-
-  if (listQuery.data) {
-    hasShownContentRef.current = !_isEmpty(sessions)
-  }
-
   const activeSession = useMemo(() => {
     const data = detailsQuery.data?.data as SessionDetailsData | undefined
     if (!data) {
@@ -127,12 +115,6 @@ const SessionsViewInner = ({ tnMapping, rotateXAxis }: SessionsViewProps) => {
     }
   }, [detailsQuery.data, sessions, activePSID])
 
-  const sessionsLoading = listQuery.isLoading
-  const sessionsRefetching =
-    listQuery.isFetching &&
-    !listQuery.isLoading &&
-    !listQuery.isFetchingNextPage
-
   // Search params without the session id. Needed for the back button.
   const pureSearchParams = useMemo(() => {
     const newSearchParams = new URLSearchParams(searchParams.toString())
@@ -149,35 +131,18 @@ const SessionsViewInner = ({ tnMapping, rotateXAxis }: SessionsViewProps) => {
     [t],
   )
 
-  const queryError = activePSID ? detailsQuery.error : listQuery.error
-
-  if (queryError) {
-    return (
-      <StatusPage
-        type='error'
-        title={t('apiNotifications.somethingWentWrong')}
-        description={t('apiNotifications.errorCode', {
-          error: queryError.message,
-        })}
-        actions={[
-          {
-            label: t('dashboard.reloadPage'),
-            onClick: () => window.location.reload(),
-            primary: true,
-          },
-          { label: t('notFoundPage.support'), to: routes.contact },
-        ]}
-      />
-    )
-  }
-
-  // Session Detail View
   if (activePSID) {
     return (
       <SessionDetailView
+        key={activePSID}
         activeSession={activeSession}
         sessionId={activePSID}
-        sessionLoading={detailsQuery.isLoading}
+        sessionLoading={detailsQuery.isPending}
+        onRetry={
+          detailsQuery.isLoadingError
+            ? () => void detailsQuery.refetch()
+            : undefined
+        }
         timeFormat={timeFormat}
         rotateXAxis={rotateXAxis}
         dataNames={dataNames}
@@ -196,35 +161,20 @@ const SessionsViewInner = ({ tnMapping, rotateXAxis }: SessionsViewProps) => {
         showLiveVisitors
         rightContent={<ProjectViewHeaderActions tnMapping={tnMapping} />}
       />
-      <div className='relative'>
-        {sessionsRefetching && !_isEmpty(sessions) ? (
-          <RefetchIndicator />
-        ) : null}
-        {!_isEmpty(sessions) ? (
-          <Filters className='mb-3' tnMapping={tnMapping} />
-        ) : null}
-        {sessionsLoading && _isEmpty(sessions) ? <Loader /> : null}
-        {!listQuery.isFetching &&
-        listQuery.data &&
-        _isEmpty(sessions) &&
-        !hasShownContentRef.current ? (
-          <NoSessions filters={filters} />
-        ) : null}
+      <Filters className='mb-3' tnMapping={tnMapping} />
+      <QueryList
+        title={t('dashboard.sessions')}
+        query={listQuery}
+        empty={!sessions.length}
+        emptyState={<NoSessions filters={filters} />}
+      >
         <Sessions
           sessions={sessions}
           timeFormat={timeFormat}
           timezone={timezone}
           currency={project?.revenueCurrency}
         />
-        <InfiniteScrollTrigger
-          hasMore={Boolean(listQuery.hasNextPage)}
-          isLoading={listQuery.isFetchingNextPage}
-          onLoadMore={() => listQuery.fetchNextPage()}
-          disabled={listQuery.isFetching}
-          className={sessionsLoading && _isEmpty(sessions) ? 'hidden' : ''}
-          spinnerClassName='mr-0! ml-0!'
-        />
-      </div>
+      </QueryList>
     </>
   )
 }

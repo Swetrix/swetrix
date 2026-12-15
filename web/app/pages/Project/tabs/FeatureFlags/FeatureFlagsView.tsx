@@ -52,6 +52,8 @@ import {
 } from '~/hooks/useAnalyticsProxy'
 import { DOCS_URL } from '~/lib/constants'
 import DashboardHeader from '~/pages/Project/View/components/DashboardHeader'
+import { PanelErrorState } from '~/pages/Project/View/Panels'
+import { RefetchIndicator } from '~/pages/Project/View/v2/loading'
 import {
   useViewProjectContext,
   useRefreshTriggers,
@@ -66,15 +68,12 @@ import Button from '~/ui/Button'
 import InfiniteScrollTrigger from '~/ui/InfiniteScrollTrigger'
 import Input from '~/ui/Input'
 import Spin from '~/ui/icons/Spin'
-import LoadingBar from '~/ui/LoadingBar'
 import Modal from '~/ui/Modal'
-import StatusPage from '~/ui/StatusPage'
 import { Switch } from '~/ui/Switch'
 import { Text } from '~/ui/Text'
 import Tooltip from '~/ui/Tooltip'
 import { nFormatter } from '~/utils/generic'
 import { getProfileDisplayName, ProfileAvatar } from '~/utils/profileAvatars'
-import routes from '~/utils/routes'
 
 import FeatureFlagSettingsModal from './FeatureFlagSettingsModal'
 import { LoaderView } from '../../View/components/LoaderView'
@@ -705,23 +704,32 @@ function FeatureFlagsDataResolver({
 }: {
   children: (data: DeferredFeatureFlagsData) => React.ReactNode
 }) {
+  const revalidator = useRevalidator()
   const { featureFlagsData: featureFlagsDataPromise } =
     useLoaderData<ProjectLoaderData>()
   const featureFlagsData = featureFlagsDataPromise
     ? use(featureFlagsDataPromise)
     : null
+  if (featureFlagsDataPromise && !featureFlagsData) {
+    return <PanelErrorState onRetry={() => void revalidator.revalidate()} />
+  }
+
   return <>{children({ featureFlagsData })}</>
 }
 
 function FeatureFlagsViewWrapper(props: FeatureFlagsViewProps) {
+  const { t } = useTranslation('common')
   return (
-    <Suspense fallback={<LoaderView />}>
-      <FeatureFlagsDataResolver>
-        {(deferredData) => (
-          <FeatureFlagsViewInner {...props} deferredData={deferredData} />
-        )}
-      </FeatureFlagsDataResolver>
-    </Suspense>
+    <>
+      <DashboardHeader showLiveVisitors />
+      <Suspense fallback={<LoaderView title={t('dashboard.featureFlags')} />}>
+        <FeatureFlagsDataResolver>
+          {(deferredData) => (
+            <FeatureFlagsViewInner {...props} deferredData={deferredData} />
+          )}
+        </FeatureFlagsDataResolver>
+      </Suspense>
+    </>
   )
 }
 
@@ -1201,30 +1209,11 @@ const FeatureFlagsViewInner = ({
     )
   }, [canLoadMoreFlags, filterQuery, flags.length, isLoading, loadFlags])
 
-  if (error && !isLoading) {
-    return (
-      <StatusPage
-        type='error'
-        title={t('apiNotifications.somethingWentWrong')}
-        description={t('apiNotifications.errorCode', { error })}
-        actions={[
-          {
-            label: t('dashboard.reloadPage'),
-            onClick: () => window.location.reload(),
-            primary: true,
-          },
-          { label: t('notFoundPage.support'), to: routes.contact },
-        ]}
-      />
-    )
-  }
-
   return (
-    <>
-      <DashboardHeader showLiveVisitors />
-      <div>
-        {isLoading && !_isEmpty(flags) ? <LoadingBar /> : null}
-        {_isEmpty(flags) && !filterQuery ? (
+    <div className='relative'>
+      <div aria-busy={isLoading}>
+        {isLoading && !_isEmpty(flags) ? <RefetchIndicator /> : null}
+        {_isEmpty(flags) && !filterQuery && !isLoading && !error ? (
           <div className='mx-auto w-full max-w-2xl py-16 text-center'>
             <div className='mx-auto mb-6 flex size-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-slate-900'>
               <ToggleRightIcon className='size-7 text-gray-700 dark:text-gray-200' />
@@ -1292,7 +1281,7 @@ const FeatureFlagsViewInner = ({
                     key={flag.id}
                     flag={flag}
                     stats={flagStats[flag.id] || null}
-                    statsLoading={statsLoading[flag.id] || false}
+                    statsLoading={statsLoading[flag.id] ?? true}
                     isExpanded={expandedFlagId === flag.id}
                     profiles={profiles}
                     profilesLoading={profilesLoading[flag.id] || false}
@@ -1312,7 +1301,9 @@ const FeatureFlagsViewInner = ({
               })}
             </ul>
 
-            {_isEmpty(flags) && filterQuery ? (
+            {_isEmpty(flags) && isLoading ? (
+              <LoaderView title={t('dashboard.featureFlags')} />
+            ) : _isEmpty(flags) && filterQuery && !error ? (
               <Text
                 as='p'
                 size='sm'
@@ -1324,8 +1315,19 @@ const FeatureFlagsViewInner = ({
             ) : null}
           </>
         )}
+        {error && !isLoading ? (
+          <PanelErrorState
+            onRetry={() =>
+              loadFlags(
+                Math.max(flags.length, DEFAULT_FEATURE_FLAGS_TAKE),
+                0,
+                filterQuery || undefined,
+              )
+            }
+          />
+        ) : null}
         <InfiniteScrollTrigger
-          hasMore={canLoadMoreFlags}
+          hasMore={canLoadMoreFlags && !error}
           isLoading={isLoading}
           onLoadMore={loadMoreFlags}
           disabled={isLoading}
@@ -1340,7 +1342,7 @@ const FeatureFlagsViewInner = ({
           flagId={editingFlagId}
         />
       </div>
-    </>
+    </div>
   )
 }
 

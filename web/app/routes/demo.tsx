@@ -26,6 +26,8 @@ const withDemoProject = <T extends LoaderFunctionArgs | ActionFunctionArgs>(
   },
 })
 
+export { shouldRevalidateProject as shouldRevalidate } from '~/utils/projectNavigation'
+
 export const links = projectLinks
 export const meta = projectMeta
 

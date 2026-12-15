@@ -17,7 +17,9 @@ import _sortBy from 'lodash/sortBy'
 import _sum from 'lodash/sum'
 import _toPairs from 'lodash/toPairs'
 import {
+  ArrowsClockwiseIcon,
   FunnelIcon,
+  WarningOctagonIcon,
   CaretUpIcon,
   CaretDownIcon,
   CaretRightIcon,
@@ -77,7 +79,10 @@ import { V2Filter } from '~/api/v2/types'
 import { Customs } from './interfaces/traffic'
 import { RefetchIndicator } from './v2/loading'
 import { useViewProjectContext } from './ViewProject'
-import { useCustomEventsTimeseriesQuery } from '~/hooks/v2/useV2Queries'
+import {
+  useCustomEventsTimeseriesQuery,
+  useMetadataQuery,
+} from '~/hooks/v2/useV2Queries'
 import {
   getSettingsCustomEventsStacked,
   typeNameMapping,
@@ -165,6 +170,31 @@ const PanelLoadingState = () => (
   </div>
 )
 
+const PanelErrorState = ({ onRetry }: { onRetry: () => void }) => {
+  const { t } = useTranslation('common')
+
+  return (
+    <PanelEmptyState
+      icon={
+        <WarningOctagonIcon className='size-5 text-gray-400 dark:text-slate-500' />
+      }
+    >
+      <Text as='p' size='sm' colour='secondary'>
+        {t('apiNotifications.somethingWentWrong')}
+      </Text>
+      <Button
+        className='mt-3 gap-1.5'
+        onClick={onRetry}
+        variant='secondary'
+        size='sm'
+      >
+        <ArrowsClockwiseIcon className='size-4' />
+        {t('project.refreshStats')}
+      </Button>
+    </PanelEmptyState>
+  )
+}
+
 const PanelDocsEmptyState = ({
   variant,
 }: {
@@ -246,7 +276,7 @@ const PanelContainer = ({
       },
     )}
   >
-    {isRefetching ? <RefetchIndicator /> : null}
+    {isRefetching && !isLoading ? <RefetchIndicator /> : null}
     {!hideHeader ? (
       <PanelHeader
         name={name}
@@ -263,6 +293,7 @@ const PanelContainer = ({
       </PanelHeader>
     ) : null}
     <div
+      aria-busy={isLoading || isRefetching}
       className={
         contentClassName ?? 'relative flex h-[19.6rem] flex-col overflow-hidden'
       }
@@ -272,8 +303,14 @@ const PanelContainer = ({
   </div>
 )
 
-interface CustomEventsProps {
-  customs?: Customs
+interface PanelLoadState {
+  isLoading: boolean
+  isRefetching: boolean
+  onRetry?: () => void
+}
+
+interface CustomEventsProps extends PanelLoadState {
+  customs: Customs
   chartData: any
   filters: V2Filter[]
   getCustomEventMetadata: (event: string) => Promise<any>
@@ -540,6 +577,9 @@ function sortDesc<T>(obj: T, sortByKeys?: boolean): T {
 }
 
 const CustomEvents = ({
+  isLoading,
+  isRefetching,
+  onRetry,
   customs,
   chartData,
   filters,
@@ -553,7 +593,6 @@ const CustomEvents = ({
   const [activeEvents, setActiveEvents] = useState<any>({})
   const [loadingEvents, setLoadingEvents] = useState<any>({})
   const [eventsMetadata, setEventsMetadata] = useState<any>({})
-  const [eventsData, setEventsData] = useState<any>(customs)
   const [triggerEventWhenFiltersChange, setTriggerEventWhenFiltersChange] =
     useState<string | null>(null)
   const [chartTopLimit, setChartTopLimit] =
@@ -571,6 +610,16 @@ const CustomEvents = ({
     {},
   )
 
+  const [sort, setSort] = useState<SortRows>({
+    label: 'quantity',
+    sortByAscend: false,
+    sortByDescend: false,
+  })
+  const eventsData = useMemo(() => {
+    if (sort.sortByAscend) return sortAsc(customs, sort.label === 'event')
+    if (sort.sortByDescend) return sortDesc(customs, sort.label === 'event')
+    return customs
+  }, [customs, sort])
   const keys = _keys(eventsData)
   const keysToDisplay = useMemo(
     () => _slice(keys, 0, ENTRIES_PER_CUSTOM_EVENTS_PANEL),
@@ -600,24 +649,9 @@ const CustomEvents = ({
     return _map(_slice(sorted, 0, chartTopLimit), 'event') as string[]
   }, [customs, chartTopLimit])
 
-  const [sort, setSort] = useState<SortRows>({
-    label: 'quantity',
-    sortByAscend: false,
-    sortByDescend: false,
-  })
   const navigate = useNavigate()
 
-  useEffect(() => {
-    setEventsData(customs)
-    setSort({
-      label: 'quantity',
-      sortByAscend: false,
-      sortByDescend: false,
-    })
-  }, [customs])
-
   const stackedChartQuery = useCustomEventsTimeseriesQuery(topEventsForChart)
-  const stackedChartLoading = stackedChartQuery.isLoading
   const stackedChart = useMemo(() => {
     if (_isEmpty(topEventsForChart) || !stackedChartQuery.data) {
       return null
@@ -746,10 +780,7 @@ const CustomEvents = ({
   }
 
   const onSortBy = (label: string) => {
-    const sortByKeys = label === 'event'
-
     if (sort.sortByAscend) {
-      setEventsData(sortDesc(eventsData, sortByKeys))
       setSort({
         label,
         sortByAscend: false,
@@ -759,7 +790,6 @@ const CustomEvents = ({
     }
 
     if (sort.sortByDescend) {
-      setEventsData(eventsData)
       setSort({
         label,
         sortByAscend: false,
@@ -768,7 +798,6 @@ const CustomEvents = ({
       return
     }
 
-    setEventsData(sortAsc(eventsData, sortByKeys))
     setSort({
       label,
       sortByAscend: true,
@@ -1133,12 +1162,9 @@ const CustomEvents = ({
   const renderStackedChart = () => {
     const hasChartData = !!stackedChart && !_isEmpty(stackedChart.events)
 
-    // Only show loader on initial load (no prior chart yet).
-    if (stackedChartLoading && !hasChartData) {
+    if (stackedChartQuery.isLoadingError) {
       return (
-        <div className='flex h-full items-center justify-center'>
-          <Spin className='m-0.5!' />
-        </div>
+        <PanelErrorState onRetry={() => void stackedChartQuery.refetch()} />
       )
     }
 
@@ -1156,10 +1182,18 @@ const CustomEvents = ({
     )
   }
 
-  if (!hasCustomEvents) {
+  if (!hasCustomEvents && !isLoading) {
     return (
-      <PanelContainer name={t('dashboard.events')} type='customEvents'>
-        <PanelDocsEmptyState variant='customEvents' />
+      <PanelContainer
+        name={t('dashboard.events')}
+        type='customEvents'
+        isRefetching={isRefetching}
+      >
+        {onRetry ? (
+          <PanelErrorState onRetry={onRetry} />
+        ) : (
+          <PanelDocsEmptyState variant='customEvents' />
+        )}
       </PanelContainer>
     )
   }
@@ -1169,6 +1203,9 @@ const CustomEvents = ({
       <PanelContainer
         name={t('dashboard.events')}
         type='customEventsList'
+        isLoading={isLoading}
+        detailsDisabled={isLoading}
+        isRefetching={isRefetching}
         onDetailsClick={() => setDetailsOpened(true)}
       >
         {renderContent()}
@@ -1177,6 +1214,8 @@ const CustomEvents = ({
       <PanelContainer
         name={t('dashboard.events')}
         type='customEventsChart'
+        isLoading={isLoading || stackedChartQuery.isPending}
+        isRefetching={isRefetching || stackedChartQuery.isRefetching}
         headerContent={
           <Dropdown
             className='ml-auto shrink-0'
@@ -1201,39 +1240,23 @@ const CustomEvents = ({
   )
 }
 
-interface MetadataKeyPanelProps {
+interface MetadataKeyBodyProps {
   title: string
-  metadataKeys: string[]
-  getMetadataValues: (
-    key: string,
-  ) => Promise<{ result: Array<{ key: string; value: string; count: number }> }>
   getFilterLink: (column: string, value: string | null) => LinkProps['to']
   chartData: any
-  filters: V2Filter[]
   activeKey: string
-  onKeyChange: (key: string) => void
+  rows: AggregatedMetadata[]
   filterPrefix: 'event_metadata' | 'page_property'
-  // For 'property' mode: dropdown shows property keys, values are for that key
-  // For 'customEvent' mode: dropdown shows event names, values show ALL metadata for that event (grouped by key)
   mode: 'property' | 'customEvent'
-}
-
-interface MetadataKeyBodyProps extends Omit<
-  MetadataKeyPanelProps,
-  'onKeyChange' | 'metadataKeys'
-> {
-  hasMetadataKeys: boolean
   onShowDetailsChange?: (canShowDetails: boolean) => void
   detailsTrigger?: number
 }
 
 const MetadataKeyBody = ({
   title,
-  hasMetadataKeys,
-  getMetadataValues,
+  rows,
   getFilterLink,
   chartData,
-  filters,
   activeKey,
   filterPrefix,
   mode,
@@ -1242,61 +1265,14 @@ const MetadataKeyBody = ({
 }: MetadataKeyBodyProps) => {
   const { t } = useTranslation('common')
   const navigate = useNavigate()
-  const [loading, setLoading] = useState(Boolean(activeKey))
-  const [valuesData, setValuesData] = useState<
-    Array<{ value: string; count: number }>
-  >([])
-  const [rawMetadata, setRawMetadata] = useState<
-    Array<{ key: string; value: string; count: number }>
-  >([])
   const [detailsOpened, setDetailsOpened] = useState(false)
-
   const uniques = _sum(chartData.uniques)
-
-  useEffect(() => {
-    let cancelled = false
-    if (!activeKey) {
-      setValuesData([])
-      setRawMetadata([])
-      setLoading(false)
-      return
-    }
-
-    const loadValues = async () => {
-      setLoading(true)
-      try {
-        const { result } = await getMetadataValues(activeKey)
-        if (cancelled) return
-        if (mode === 'property') {
-          setValuesData(
-            result
-              .filter((item) => item.key === activeKey)
-              .map((item) => ({ value: item.value, count: item.count })),
-          )
-        } else {
-          setRawMetadata(result)
-          setValuesData(
-            result.map((item) => ({
-              value: `${item.key}: ${item.value}`,
-              count: item.count,
-            })),
-          )
-        }
-      } catch (error) {
-        if (cancelled) return
-        console.error('[ERROR](MetadataKeyBody) Failed to load metadata', error)
-        setValuesData([])
-        setRawMetadata([])
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-
-    loadValues()
-    return () => {
-      cancelled = true
-    }
-  }, [activeKey, getMetadataValues, mode, filters])
+  const rawMetadata = rows
+  const valuesData = useMemo(
+    () =>
+      mode === 'property' ? rows.filter((row) => row.key === activeKey) : rows,
+    [activeKey, mode, rows],
+  )
 
   const valuesToDisplay = useMemo(() => {
     if (mode === 'customEvent') {
@@ -1343,8 +1319,8 @@ const MetadataKeyBody = ({
     mode === 'customEvent' ? !_isEmpty(rawMetadata) : !_isEmpty(valuesData)
 
   useEffect(() => {
-    onShowDetailsChange?.(hasExistingData && !loading)
-  }, [hasExistingData, loading, onShowDetailsChange])
+    onShowDetailsChange?.(hasExistingData)
+  }, [hasExistingData, onShowDetailsChange])
 
   const previousDetailsTrigger = useRef(detailsTrigger)
   useEffect(() => {
@@ -1355,7 +1331,7 @@ const MetadataKeyBody = ({
   }, [detailsTrigger])
 
   const renderContent = () => {
-    if (!hasMetadataKeys) {
+    if (!activeKey) {
       return (
         <PanelDocsEmptyState
           variant={
@@ -1363,15 +1339,6 @@ const MetadataKeyBody = ({
           }
         />
       )
-    }
-
-    if (!activeKey) {
-      return <PanelEmptyState message={t('project.selectKey')} />
-    }
-
-    // Only show loader on initial load when there's no existing data
-    if (loading && !hasExistingData) {
-      return <PanelLoadingState />
     }
 
     if (
@@ -1565,27 +1532,18 @@ const MetadataKeyBody = ({
   return <>{renderContent()}</>
 }
 
-interface CombinedMetadataPanelProps {
+interface MetadataSection {
+  metadataKeys: string[]
+  activeKey: string
+  onKeyChange: (key: string) => void
+}
+
+interface CombinedMetadataPanelProps extends PanelLoadState {
   title: string
-  property: {
-    metadataKeys: string[]
-    getMetadataValues: (key: string) => Promise<{
-      result: Array<{ key: string; value: string; count: number }>
-    }>
-    activeKey: string
-    onKeyChange: (key: string) => void
-  }
-  customEvent: {
-    metadataKeys: string[]
-    getMetadataValues: (key: string) => Promise<{
-      result: Array<{ key: string; value: string; count: number }>
-    }>
-    activeKey: string
-    onKeyChange: (key: string) => void
-  }
+  property: MetadataSection
+  customEvent: MetadataSection
   getFilterLink: (column: string, value: string | null) => LinkProps['to']
   chartData: any
-  filters: V2Filter[]
 }
 
 const CombinedMetadataPanel = ({
@@ -1594,7 +1552,9 @@ const CombinedMetadataPanel = ({
   customEvent,
   getFilterLink,
   chartData,
-  filters,
+  isLoading,
+  isRefetching,
+  onRetry,
 }: CombinedMetadataPanelProps) => {
   const { t } = useTranslation('common')
   const [selectedMode, setSelectedMode] = useState<'property' | 'customEvent'>(
@@ -1610,6 +1570,8 @@ const CombinedMetadataPanel = ({
   const activeKey = activeSection.metadataKeys.includes(activeSection.activeKey)
     ? activeSection.activeKey
     : activeSection.metadataKeys[0] || ''
+  const query = useMetadataQuery(activeMode, activeKey, !isLoading)
+  const pending = isLoading || (Boolean(activeKey) && query.isPending)
   const [canShowDetails, setCanShowDetails] = useState(false)
   const [detailsTrigger, setDetailsTrigger] = useState(0)
 
@@ -1617,8 +1579,10 @@ const CombinedMetadataPanel = ({
     <PanelContainer
       name={title}
       type='metadataPicker'
+      isLoading={pending}
+      isRefetching={isRefetching || query.isRefetching}
       onDetailsClick={() => setDetailsTrigger((n) => n + 1)}
-      detailsDisabled={!canShowDetails}
+      detailsDisabled={pending || !canShowDetails || query.isLoadingError}
       headerContent={
         <MetadataPicker
           propertyKeys={property.metadataKeys}
@@ -1635,26 +1599,30 @@ const CombinedMetadataPanel = ({
         />
       }
     >
-      <MetadataKeyBody
-        key={`${activeMode}:${activeKey}`}
-        title={
-          activeMode === 'property'
-            ? t('project.pageProperties')
-            : t('project.customEvMetadata')
-        }
-        hasMetadataKeys={activeSection.metadataKeys.length > 0}
-        getMetadataValues={activeSection.getMetadataValues}
-        getFilterLink={getFilterLink}
-        chartData={chartData}
-        filters={filters}
-        activeKey={activeKey}
-        filterPrefix={
-          activeMode === 'property' ? 'page_property' : 'event_metadata'
-        }
-        mode={activeMode}
-        onShowDetailsChange={setCanShowDetails}
-        detailsTrigger={detailsTrigger}
-      />
+      {onRetry && !activeKey ? (
+        <PanelErrorState onRetry={onRetry} />
+      ) : query.isLoadingError ? (
+        <PanelErrorState onRetry={() => void query.refetch()} />
+      ) : (
+        <MetadataKeyBody
+          key={`${activeMode}:${activeKey}`}
+          title={
+            activeMode === 'property'
+              ? t('project.pageProperties')
+              : t('project.customEvMetadata')
+          }
+          rows={query.data?.data ?? []}
+          getFilterLink={getFilterLink}
+          chartData={chartData}
+          activeKey={activeKey}
+          filterPrefix={
+            activeMode === 'property' ? 'page_property' : 'event_metadata'
+          }
+          mode={activeMode}
+          onShowDetailsChange={setCanShowDetails}
+          detailsTrigger={detailsTrigger}
+        />
+      )}
     </PanelContainer>
   )
 }
@@ -2923,6 +2891,7 @@ const MetadataPanelMemo = memo(MetadataPanel) as typeof MetadataPanel
 export {
   PanelContainer,
   PanelEmptyState,
+  PanelErrorState,
   PanelLoadingState,
   PanelMemo as Panel,
   CustomEventsMemo as CustomEvents,
