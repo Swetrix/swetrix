@@ -8,6 +8,7 @@ import { redirect, data } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import {
   ENTRIES_PER_PAGE_DASHBOARD,
   getOgImageUrl,
@@ -102,7 +103,8 @@ export interface OrganisationsActionData {
   organisation?: DetailedOrganisation
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ context, request }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   if (isSelfhosted) {
     return redirect('/login', 302)
   }
@@ -118,7 +120,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!name.trim()) {
         return data<OrganisationsActionData>(
-          { intent, fieldErrors: { name: 'Organisation name is required' } },
+          { intent, fieldErrors: { name: t('organisations.nameRequired') } },
           { status: 400 },
         )
       }
@@ -128,7 +130,7 @@ export async function action({ request }: ActionFunctionArgs) {
           {
             intent,
             fieldErrors: {
-              name: 'Organisation name must be 50 characters or less',
+              name: t('organisations.nameTooLong', { max: 50 }),
             },
           },
           { status: 400 },
@@ -166,7 +168,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!membershipId) {
         return data<OrganisationsActionData>(
-          { intent, error: 'Membership ID is required' },
+          { intent, error: t('apiNotifications.membershipIdRequired') },
           { status: 400 },
         )
       }
@@ -197,7 +199,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!membershipId) {
         return data<OrganisationsActionData>(
-          { intent, error: 'Membership ID is required' },
+          { intent, error: t('apiNotifications.membershipIdRequired') },
           { status: 400 },
         )
       }
@@ -225,7 +227,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
     default:
       return data<OrganisationsActionData>(
-        { error: 'Unknown action' },
+        { error: t('apiNotifications.unknownAction') },
         { status: 400 },
       )
   }

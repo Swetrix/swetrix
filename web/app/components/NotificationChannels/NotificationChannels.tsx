@@ -392,7 +392,7 @@ const NotificationChannels = ({
       {isLoaded && channels.length > 0 ? (
         <ul className='mt-4 space-y-2'>
           {_map(channels, (channel) => {
-            const summary = summariseConfig(channel)
+            const summary = summariseConfig(channel, t)
             const canVerify =
               !channel.isVerified &&
               (channel.type === 'email' || channel.type === 'webhook')
@@ -552,7 +552,7 @@ const NotificationChannels = ({
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, name: e.target.value }))
                   }
-                  placeholder='My alerts channel'
+                  placeholder={t('notificationChannels.namePlaceholder')}
                 />
               </div>
             ) : null}
@@ -567,7 +567,7 @@ const NotificationChannels = ({
                     setForm((prev) => ({ ...prev, email: e.target.value }))
                   }
                   hint={t('notificationChannels.email.hint')}
-                  placeholder='alerts@example.com'
+                  placeholder={t('notificationChannels.email.placeholder')}
                 />
               ) : null}
               {form.type === 'telegram' ? (

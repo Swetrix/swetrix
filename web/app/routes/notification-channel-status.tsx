@@ -1,19 +1,17 @@
-import type { LoaderFunctionArgs, MetaFunction } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import type { LoaderFunctionArgs } from 'react-router'
 import { useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
-import { getTitle } from '~/utils/seo'
+import { createNoIndexMeta } from '~/utils/seo'
 
 export const sitemap: SitemapFunction = () => ({
   exclude: true,
 })
 
-export const meta: MetaFunction = () => [
-  ...getTitle('Notification channel'),
-  { name: 'robots', content: 'noindex' },
-]
+export const meta = createNoIndexMeta('titles.notificationChannel')
 
 interface NotificationChannelStatusLoaderData {
   result: 'confirmed' | 'unsubscribed' | null
@@ -30,16 +28,17 @@ export function loader({
 }
 
 export default function NotificationChannelStatusRoute() {
+  const { t } = useTranslation('common')
   const { result } = useLoaderData<NotificationChannelStatusLoaderData>()
 
   if (result === 'confirmed') {
     return (
       <StatusPage
         type='success'
-        title='Notification channel confirmed'
+        title={t('notificationChannels.confirmed')}
         actions={[
           {
-            label: 'Continue to dashboard',
+            label: t('common.continueToDashboard'),
             to: routes.dashboard,
             primary: true,
           },
@@ -52,8 +51,10 @@ export default function NotificationChannelStatusRoute() {
     return (
       <StatusPage
         type='success'
-        title='Successfully unsubscribed from this notification channel'
-        actions={[{ label: 'Sign In', to: routes.signin, primary: true }]}
+        title={t('notificationChannels.unsubscribed')}
+        actions={[
+          { label: t('auth.signin.button'), to: routes.signin, primary: true },
+        ]}
       />
     )
   }
@@ -61,10 +62,10 @@ export default function NotificationChannelStatusRoute() {
   return (
     <StatusPage
       type='error'
-      title='Invalid notification channel status'
+      title={t('notificationChannels.invalidStatus')}
       actions={[
-        { label: 'Dashboard', to: routes.dashboard, primary: true },
-        { label: 'Support', to: routes.contact },
+        { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+        { label: t('footer.support'), to: routes.contact },
       ]}
     />
   )

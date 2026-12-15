@@ -1,3 +1,6 @@
+import { useTranslation } from 'react-i18next'
+import type { MetaFunction } from 'react-router'
+
 import { TITLE_SUFFIX } from '~/lib/constants'
 
 export const getTitle = (title: string, showSuffix = true) => [
@@ -13,6 +16,12 @@ export const getTitle = (title: string, showSuffix = true) => [
     content: `${title} ${showSuffix ? TITLE_SUFFIX : ''}`.trim(),
   },
 ]
+
+export const createNoIndexMeta = (titleKey: string): MetaFunction =>
+  function NoIndexMeta() {
+    const { t } = useTranslation('common')
+    return [...getTitle(t(titleKey)), { name: 'robots', content: 'noindex' }]
+  }
 
 export const getDescription = (description: string) => [
   {

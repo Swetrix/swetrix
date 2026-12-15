@@ -1,3 +1,5 @@
+import { t } from 'i18next'
+
 import { getProjectPassword } from '~/pages/Project/View/utils/cache'
 
 import { V2Envelope } from './types'
@@ -98,7 +100,7 @@ export async function fetchV2<T>(
         ? body.message.join('; ')
         : body?.message) ||
       body?.error ||
-      `Request failed with status ${response.status}`
+      t('apiNotifications.requestFailedWithStatus', { status: response.status })
     throw new V2ApiError(response.status, message)
   }
 

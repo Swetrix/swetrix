@@ -25,13 +25,12 @@ type RevenueCurrency = 'USD' | 'EUR' | 'GBP'
 interface CurrencyOption {
   code: RevenueCurrency
   symbol: string
-  name: string
 }
 
 const SUPPORTED_CURRENCIES: CurrencyOption[] = [
-  { code: 'USD', symbol: '$', name: 'US Dollar' },
-  { code: 'EUR', symbol: '€', name: 'Euro' },
-  { code: 'GBP', symbol: '£', name: 'British Pound' },
+  { code: 'USD', symbol: '$' },
+  { code: 'EUR', symbol: '€' },
+  { code: 'GBP', symbol: '£' },
 ]
 
 const isRevenueCurrency = (currency?: string): currency is RevenueCurrency =>
@@ -81,7 +80,7 @@ interface Props {
 }
 
 const Revenue = ({ projectId }: Props) => {
-  const { t } = useTranslation('common')
+  const { t, i18n } = useTranslation('common')
   const fetcher = useFetcher<ProjectSettingsActionData>()
 
   const [status, setStatus] = useState<RevenueStatus | null>(null)
@@ -246,7 +245,11 @@ const Revenue = ({ projectId }: Props) => {
   const selectedCurrencyItem =
     SUPPORTED_CURRENCIES.find((c) => c.code === selectedCurrency) ||
     SUPPORTED_CURRENCIES[0]
-  const currencyTitle = `${selectedCurrencyItem.code} – ${selectedCurrencyItem.name} (${selectedCurrencyItem.symbol})`
+  const currencyNames = new Intl.DisplayNames(i18n.language, {
+    type: 'currency',
+  })
+  const currencyLabel = ({ code, symbol }: CurrencyOption) =>
+    `${code} – ${currencyNames.of(code)} (${symbol})`
 
   const renderProviderSection = (provider: RevenueProvider) => {
     const config = PROVIDER_CONFIG[provider]
@@ -374,12 +377,10 @@ const Revenue = ({ projectId }: Props) => {
           label={t('project.settings.revenue.currency')}
           hint={t('project.settings.revenue.currencyDescription')}
           className='lg:w-1/2'
-          title={currencyTitle}
+          title={currencyLabel(selectedCurrencyItem)}
           items={SUPPORTED_CURRENCIES}
           keyExtractor={(item) => item.code}
-          labelExtractor={(item) =>
-            `${item.code} – ${item.name} (${item.symbol})`
-          }
+          labelExtractor={currencyLabel}
           selectedItem={selectedCurrencyItem}
           onSelect={(item) => {
             if (item.code === selectedCurrency) return

@@ -789,7 +789,7 @@ const ExperimentResults = ({
         }
       } catch (err: any) {
         if (current) {
-          setError(err?.message || 'Failed to load results')
+          setError(err?.message || t('experiments.resultsLoadError'))
         }
       } finally {
         if (current) {

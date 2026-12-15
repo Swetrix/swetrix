@@ -3,6 +3,7 @@ import {
   EnvelopeSimpleIcon,
   GlobeIcon,
 } from '@phosphor-icons/react'
+import type { TFunction } from 'i18next'
 
 import type {
   NotificationChannel,
@@ -54,13 +55,18 @@ export const ChannelTypeIcon = ({
   }
 }
 
-export const summariseConfig = (channel: NotificationChannel): string => {
+export const summariseConfig = (
+  channel: NotificationChannel,
+  t: TFunction,
+): string => {
   const cfg = (channel.config || {}) as Record<string, any>
   switch (channel.type) {
     case 'email':
       return cfg.address || ''
     case 'telegram':
-      return cfg.chatId ? `Chat ${cfg.chatId}` : ''
+      return cfg.chatId
+        ? t('notificationChannels.telegram.chat', { id: cfg.chatId })
+        : ''
     case 'slack':
     case 'discord':
     case 'webhook':

@@ -9,6 +9,7 @@ import {
   WarningOctagonIcon,
   XCircleIcon,
 } from '@phosphor-icons/react'
+import type { TFunction } from 'i18next'
 import _findKey from 'lodash/findKey'
 import _isEmpty from 'lodash/isEmpty'
 import _keys from 'lodash/keys'
@@ -834,8 +835,12 @@ const ProjectAlertsSettings = ({
               ? queryTimeTMapping[form.queryTime]
               : undefined,
             event_name: form.queryCustomEvent,
-            every_event_mode: form.alertOnEveryCustomEvent ? 'yes' : 'no',
-            is_new_only: form.alertOnNewErrorsOnly ? 'yes' : 'no',
+            every_event_mode: t(
+              form.alertOnEveryCustomEvent ? 'common.yes' : 'common.no',
+            ),
+            is_new_only: t(
+              form.alertOnNewErrorsOnly ? 'common.yes' : 'common.no',
+            ),
           }}
         />
 
@@ -907,7 +912,7 @@ interface ChannelPickerProps {
   selected: Set<string>
   onToggle: (channel: NotificationChannel) => void
   projectChannelsLink: string
-  t: (key: string) => string
+  t: TFunction
 }
 
 const ChannelPicker = ({
@@ -937,7 +942,7 @@ const ChannelPicker = ({
     <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
       {available.map((channel) => {
         const isSelected = selected.has(channel.id)
-        const summary = summariseConfig(channel)
+        const summary = summariseConfig(channel, t)
         const isUnsubscribed =
           channel.type === 'email' &&
           (channel.config as { unsubscribed?: boolean })?.unsubscribed === true

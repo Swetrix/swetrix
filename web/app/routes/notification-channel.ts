@@ -2,6 +2,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router'
 import { data } from 'react-router'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import type { NotificationChannel } from '~/lib/models/NotificationChannel'
 import {
   createHeadersWithCookies,
@@ -63,7 +64,8 @@ function parseConfig(raw: FormDataEntryValue | null): Record<string, unknown> {
   }
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ context, request }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   redirectIfNotAuthenticated(request)
 
   const formData = await request.formData()
@@ -151,7 +153,7 @@ export async function action({ request }: ActionFunctionArgs) {
             typeof parsed === 'object' && parsed !== null ? parsed : {}
         } catch {
           return data<NotificationChannelActionData>(
-            { intent, error: 'Invalid notification channel config JSON' },
+            { intent, error: t('apiNotifications.invalidChannelConfig') },
             { status: 400 },
           )
         }
@@ -287,7 +289,7 @@ export async function action({ request }: ActionFunctionArgs) {
         keys = JSON.parse(keysRaw)
       } catch {
         return data<NotificationChannelActionData>(
-          { intent, error: 'Malformed keys payload' },
+          { intent, error: t('apiNotifications.invalidChannelKeys') },
           { status: 400 },
         )
       }
@@ -319,7 +321,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
     default:
       return data<NotificationChannelActionData>(
-        { error: 'Unknown action' },
+        { error: t('apiNotifications.unknownAction') },
         { status: 400 },
       )
   }

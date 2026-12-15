@@ -39,9 +39,9 @@ Saving a change does not start a cleanup immediately. Large deletions can take t
 | Sessions                                                                                       | When the visitor was last active in that session  |
 | Visitor profile aliases and traits                                                             | When the link or individual trait was recorded    |
 | Error statuses                                                                                 | When the status was updated                       |
-| Blocked requests, feature flag evaluations and experiment exposures                            | When the request, evaluation or exposure occurred |
+| Ignored bot requests, feature flag evaluations and experiment exposures                        | When the request, evaluation or exposure occurred |
 
-Shorter limits still apply. Blocked requests expire after 90 days, and flag evaluations and experiment exposures expire after one year.
+Shorter limits still apply. Records of ignored bot requests expire after 90 days, and flag evaluations and experiment exposures expire after one year.
 
 On Cloud, deleted events stop counting towards [plan usage](/exceeding-plan-limits). Cached reports may briefly show earlier results, and cached links between anonymous and identified visitors can take up to an hour to expire.
 

@@ -8,6 +8,7 @@ import {
   PanelEmptyState,
   PanelErrorState,
 } from '~/pages/Project/View/Panels'
+import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import Tooltip from '~/ui/Tooltip'
 
 import BotProviderLogo from './BotProviderLogo'
@@ -15,13 +16,12 @@ import BotProviderLogo from './BotProviderLogo'
 const AIReferralPanel = ({
   params,
   hideWhenEmpty,
-  getProviderLink,
 }: {
   params: BotParams
   hideWhenEmpty: boolean
-  getProviderLink: (name: string) => string
 }) => {
   const { t } = useTranslation('common')
+  const { getFilterLink } = useViewProjectContext()
   const query = useBotReferralsQuery(params)
   const referrals = query.data?.data ?? []
 
@@ -45,7 +45,7 @@ const AIReferralPanel = ({
       }))}
       getFilterLabel={({ name }) => t('project.bots.filterBy', { value: name })}
       getFilterLink={(_, provider) =>
-        provider ? getProviderLink(provider) : ''
+        provider ? getFilterLink('provider', provider) : ''
       }
       rowMapper={({ name }: Entry) => (
         <span className='inline-flex items-center gap-1.5'>

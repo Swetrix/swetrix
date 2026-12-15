@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
+import type { TFunction } from 'i18next'
 import _isEmpty from 'lodash/isEmpty'
 import _size from 'lodash/size'
 import _truncate from 'lodash/truncate'
@@ -94,7 +95,7 @@ const RECENTLY_ACTIVE_THRESHOLD_MINUTES = 30
 const ONLINE_THRESHOLD_SECONDS = ONLINE_THRESHOLD_MINUTES * 60
 const RECENTLY_ACTIVE_THRESHOLD_SECONDS = RECENTLY_ACTIVE_THRESHOLD_MINUTES * 60
 
-const formatCompactElapsed = (seconds: number) => {
+const formatCompactElapsed = (t: TFunction, seconds: number) => {
   const safeSeconds = Math.max(0, seconds)
   const minute = 60
   const hour = 60 * minute
@@ -102,12 +103,18 @@ const formatCompactElapsed = (seconds: number) => {
   const month = 30 * day
   const year = 365 * day
 
-  if (safeSeconds < minute) return 'now'
-  if (safeSeconds < hour) return `${Math.floor(safeSeconds / minute)}m`
-  if (safeSeconds < day) return `${Math.floor(safeSeconds / hour)}h`
-  if (safeSeconds < month) return `${Math.floor(safeSeconds / day)}d`
-  if (safeSeconds < year) return `${Math.floor(safeSeconds / month)}mo`
-  return `${Math.floor(safeSeconds / year)}y`
+  if (safeSeconds < minute) return t('common.now')
+  if (safeSeconds < hour)
+    return t('common.minutesShort', {
+      amount: Math.floor(safeSeconds / minute),
+    })
+  if (safeSeconds < day)
+    return t('common.hoursShort', { amount: Math.floor(safeSeconds / hour) })
+  if (safeSeconds < month)
+    return t('common.daysShort', { amount: Math.floor(safeSeconds / day) })
+  if (safeSeconds < year)
+    return t('common.monthsShort', { amount: Math.floor(safeSeconds / month) })
+  return t('common.yearsShort', { amount: Math.floor(safeSeconds / year) })
 }
 
 const parseDateTime = (value: string | null | undefined) => {
@@ -318,14 +325,10 @@ export const SessionDetailView = ({
   const secondsSinceLastActivity = lastActivityDate
     ? Math.max(0, dayjs().diff(lastActivityDate, 'second'))
     : null
-  const lastSeenTime =
-    secondsSinceLastActivity !== null
-      ? formatCompactElapsed(secondsSinceLastActivity)
-      : null
   const sessionOnlineFor = sessionStartDateTime
-    ? formatCompactElapsed(dayjs().diff(sessionStartDateTime, 'second'))
+    ? formatCompactElapsed(t, dayjs().diff(sessionStartDateTime, 'second'))
     : sessionDuration > 0
-      ? formatCompactElapsed(sessionDuration)
+      ? formatCompactElapsed(t, sessionDuration)
       : null
   const lastSeenDate = formatDateTime(
     lastActivityAt,
@@ -342,11 +345,14 @@ export const SessionDetailView = ({
   const sessionEndDate = details.isLive
     ? null
     : formatDateTime(lastActivityAt, language, timeFormat, timezone)
-  const lastSeenLabel = lastSeenTime
-    ? lastSeenTime === 'now'
-      ? t('project.online')
-      : t('project.lastSeenAgo', { time: lastSeenTime })
-    : t('project.endOfSession')
+  const lastSeenLabel =
+    secondsSinceLastActivity === null
+      ? t('project.endOfSession')
+      : secondsSinceLastActivity < 60
+        ? t('project.online')
+        : t('project.lastSeenAgo', {
+            time: formatCompactElapsed(t, secondsSinceLastActivity),
+          })
   const isOnline =
     !details.isLive &&
     secondsSinceLastActivity !== null &&
@@ -398,7 +404,7 @@ export const SessionDetailView = ({
     ? sessionOnlineFor || t('dashboard.live')
     : sessionDuration > 0
       ? getStringFromTime(getTimeFromSeconds(sessionDuration))
-      : 'N/A'
+      : t('common.notAvailable')
   const revenueCurrency = currency || 'USD'
   const sessionRevenue =
     typeof details.revenue === 'number' ? details.revenue : null
@@ -412,7 +418,7 @@ export const SessionDetailView = ({
           <span>{t('project.sessionStartedAt')}</span>
         </Text>
         <Text size='xs' colour='inherit' className='text-right'>
-          {sessionStartDate || 'N/A'}
+          {sessionStartDate || t('common.notAvailable')}
         </Text>
       </div>
       <div className='grid grid-cols-[auto_minmax(0,1fr)] gap-4'>
@@ -423,7 +429,7 @@ export const SessionDetailView = ({
         <Text size='xs' colour='inherit' className='text-right'>
           {details.isLive
             ? t('project.sessionInProgress')
-            : sessionEndDate || 'N/A'}
+            : sessionEndDate || t('common.notAvailable')}
         </Text>
       </div>
     </div>

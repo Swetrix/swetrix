@@ -8,6 +8,7 @@ import { data, redirect } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
 import { DetailedOrganisation } from '~/lib/models/Organisation'
 import OrganisationSettings from '~/pages/Organisations/Settings'
@@ -20,7 +21,7 @@ import {
 export const meta: MetaFunction<typeof loader> = ({ loaderData: data }) => {
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const { t } = useTranslation('common')
-  const orgName = data?.organisation?.name || 'Organisation'
+  const orgName = data?.organisation?.name || t('project.settings.organisation')
   const title = `${t('project.settings.settings')} ${orgName}`
 
   return [
@@ -100,7 +101,8 @@ export interface OrganisationSettingsActionData {
   role?: string
 }
 
-export async function action({ request, params }: ActionFunctionArgs) {
+export async function action({ context, request, params }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   if (isSelfhosted) {
     return redirect('/login', 302)
   }
@@ -116,7 +118,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
       const required = formData.get('required')
       if (required !== 'true' && required !== 'false') {
         return data<OrganisationSettingsActionData>(
-          { intent, error: 'Invalid two-factor authentication setting' },
+          { intent, error: t('apiNotifications.invalid2FASetting') },
           { status: 400 },
         )
       }
@@ -142,7 +144,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!name.trim()) {
         return data<OrganisationSettingsActionData>(
-          { intent, fieldErrors: { name: 'Organisation name is required' } },
+          { intent, fieldErrors: { name: t('organisations.nameRequired') } },
           { status: 400 },
         )
       }
@@ -152,7 +154,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
           {
             intent,
             fieldErrors: {
-              name: 'Organisation name must be 50 characters or less',
+              name: t('organisations.nameTooLong', { max: 50 }),
             },
           },
           { status: 400 },
@@ -211,7 +213,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
         return data<OrganisationSettingsActionData>(
           {
             intent,
-            fieldErrors: { email: 'Please enter a valid email address' },
+            fieldErrors: { email: t('auth.common.badEmailError') },
           },
           { status: 400 },
         )
@@ -290,7 +292,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!projectId) {
         return data<OrganisationSettingsActionData>(
-          { intent, error: 'Project ID is required' },
+          { intent, error: t('apiNotifications.projectIdRequired') },
           { status: 400 },
         )
       }
@@ -318,7 +320,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!projectId) {
         return data<OrganisationSettingsActionData>(
-          { intent, error: 'Project ID is required' },
+          { intent, error: t('apiNotifications.projectIdRequired') },
           { status: 400 },
         )
       }
@@ -373,7 +375,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
     default:
       return data<OrganisationSettingsActionData>(
-        { error: 'Unknown action' },
+        { error: t('apiNotifications.unknownAction') },
         { status: 400 },
       )
   }

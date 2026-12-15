@@ -95,20 +95,20 @@ const GOAL_TOOLTIP_BREAKDOWN_LIMIT = 3
 const isDurationValue = (seconds?: number | null): seconds is number =>
   seconds != null && Number.isFinite(seconds)
 
-const formatDuration = (seconds?: number | null) => {
+const formatDuration = (t: TFunction, seconds?: number | null) => {
   if (!isDurationValue(seconds)) {
-    return 'N/A'
+    return t('common.notAvailable')
   }
 
   if (seconds < 60) {
-    return `${Math.round(seconds)}s`
+    return t('common.secondsShort', { amount: Math.round(seconds) })
   }
 
   if (seconds < 3600) {
-    return `${Math.round(seconds / 60)}m`
+    return t('common.minutesShort', { amount: Math.round(seconds / 60) })
   }
 
-  return `${Math.round(seconds / 3600)}h`
+  return t('common.hoursShort', { amount: Math.round(seconds / 3600) })
 }
 
 const TIME_TO_CONVERT_METRICS = [
@@ -480,7 +480,7 @@ const GoalRow = ({
     if (goal.conditions?.conditions?.length) {
       return t('goals.conditionsSummary', {
         count: goal.conditions.conditions.length,
-        relation: goal.conditions.relation,
+        relation: t(`goals.relation.${goal.conditions.relation}`),
       })
     }
 
@@ -685,7 +685,7 @@ const GoalRow = ({
                           {hasTiming ? (
                             <DurationFlow value={metric!.median!} />
                           ) : (
-                            formatDuration(metric?.median)
+                            formatDuration(t, metric?.median)
                           )}
                         </Text>
                         <div className='mt-1 flex items-center gap-1.5'>
@@ -712,8 +712,8 @@ const GoalRow = ({
                         >
                           {hasTiming
                             ? t('goals.avgP75', {
-                                avg: formatDuration(metric?.average),
-                                p75: formatDuration(metric?.p75),
+                                avg: formatDuration(t, metric?.average),
+                                p75: formatDuration(t, metric?.p75),
                               })
                             : stats.conversions > 0
                               ? t('goals.timeToConvertInsufficient')

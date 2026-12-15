@@ -10,10 +10,7 @@ interface ToolCallFilter {
 }
 
 interface ToolCallParam {
-  /** Locale key under project.askAi.params (with fallback) */
-  labelKey: string
-  /** Fallback label if no translation exists */
-  fallbackLabel: string
+  label: string
   /** Plain string display value */
   value?: string
   /** Pre-formatted entries for list-style values (e.g. filters) */
@@ -113,15 +110,11 @@ const formatFilter = (filter: ToolCallFilter, t: TFunction): string | null => {
     : filter.column
   let operator: string
   if (filter.isExclusive && filter.isContains) {
-    operator = t('project.askAi.params.opNotContains', {
-      defaultValue: 'does not contain',
-    })
+    operator = t('project.askAi.params.opNotContains')
   } else if (filter.isExclusive) {
     operator = '≠'
   } else if (filter.isContains) {
-    operator = t('project.askAi.params.opContains', {
-      defaultValue: 'contains',
-    })
+    operator = t('project.askAi.params.opContains')
   } else {
     operator = '='
   }
@@ -175,8 +168,7 @@ export const formatToolCallSummary = (
   // Combined date range: from + to → single "From – To" entry
   if (has('from') && has('to')) {
     params.push({
-      labelKey: 'project.askAi.params.dateRange',
-      fallbackLabel: 'Date range',
+      label: t('project.askAi.params.dateRange'),
       value: formatRange(String(get('from')), String(get('to'))),
     })
   }
@@ -188,48 +180,42 @@ export const formatToolCallSummary = (
     switch (key) {
       case 'period': {
         params.push({
-          labelKey: 'project.askAi.params.period',
-          fallbackLabel: 'Period',
+          label: t('project.askAi.params.period'),
           value: formatPeriod(String(value), t),
         })
         break
       }
       case 'from': {
         params.push({
-          labelKey: 'project.askAi.params.from',
-          fallbackLabel: 'From',
+          label: t('project.askAi.params.from'),
           value: formatDate(String(value)),
         })
         break
       }
       case 'to': {
         params.push({
-          labelKey: 'project.askAi.params.to',
-          fallbackLabel: 'To',
+          label: t('project.askAi.params.to'),
           value: formatDate(String(value)),
         })
         break
       }
       case 'dataType': {
         params.push({
-          labelKey: 'project.askAi.params.dataType',
-          fallbackLabel: 'Data type',
+          label: t('project.askAi.params.dataType'),
           value: formatDataType(String(value), t),
         })
         break
       }
       case 'timeBucket': {
         params.push({
-          labelKey: 'project.askAi.params.timeBucket',
-          fallbackLabel: 'Granularity',
+          label: t('project.askAi.params.timeBucket'),
           value: formatTimeBucket(String(value), t),
         })
         break
       }
       case 'measure': {
         params.push({
-          labelKey: 'project.askAi.params.measure',
-          fallbackLabel: 'Measure',
+          label: t('project.askAi.params.measure'),
           value: formatMeasure(String(value), t),
         })
         break
@@ -241,8 +227,7 @@ export const formatToolCallSummary = (
           .filter((entry): entry is string => Boolean(entry))
         if (formatted.length > 0) {
           params.push({
-            labelKey: 'project.askAi.params.filters',
-            fallbackLabel: 'Filters',
+            label: t('project.askAi.params.filters'),
             entries: formatted,
           })
         }
@@ -253,61 +238,37 @@ export const formatToolCallSummary = (
       case 'flagId':
       case 'experimentId': {
         const resolved = resolveEntityName(toolName, key, String(value), t)
-        const labelKey = `project.askAi.params.${key}`
-        const fallback =
-          key === 'goalId'
-            ? 'Goal'
-            : key === 'funnelId'
-              ? 'Funnel'
-              : key === 'flagId'
-                ? 'Feature flag'
-                : 'Experiment'
         params.push({
-          labelKey,
-          fallbackLabel: fallback,
+          label: t(`project.askAi.params.${key}`),
           value: resolved,
         })
         break
       }
-      case 'country': {
-        params.push({
-          labelKey: 'project.askAi.params.country',
-          fallbackLabel: 'Country',
-          value: String(value),
-        })
-        break
-      }
-      case 'page': {
-        params.push({
-          labelKey: 'project.askAi.params.page',
-          fallbackLabel: 'Page',
-          value: String(value),
-        })
-        break
-      }
+      case 'country':
+      case 'page':
       case 'take': {
         params.push({
-          labelKey: 'project.askAi.params.take',
-          fallbackLabel: 'Limit',
+          label: t(`project.askAi.params.${key}`),
           value: String(value),
         })
         break
       }
       default: {
+        const label = t(`project.askAi.params.${key}`, {
+          defaultValue: humaniseKey(key),
+        })
         if (
           typeof value === 'string' ||
           typeof value === 'number' ||
           typeof value === 'boolean'
         ) {
           params.push({
-            labelKey: `project.askAi.params.${key}`,
-            fallbackLabel: humaniseKey(key),
+            label,
             value: String(value),
           })
         } else {
           params.push({
-            labelKey: `project.askAi.params.${key}`,
-            fallbackLabel: humaniseKey(key),
+            label,
             json: JSON.stringify(value, null, 2),
           })
         }

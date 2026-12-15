@@ -163,15 +163,6 @@ const formatReplayTime = (ms: number) => {
   return `${minutes}:${String(rest).padStart(2, '0')}`
 }
 
-const PAGEFLOW_EVENT_LABEL_DEFAULTS: Record<PageflowEventType, string> = {
-  pageview: 'Pageview',
-  event: 'Event',
-  error: 'Error',
-  sale: 'Sale',
-  subscription: 'Subscription',
-  refund: 'Refund',
-}
-
 const PAGEFLOW_MARKER_CLASS =
   'bg-white/55 ring-white/35 group-hover:bg-white/85 group-focus-visible:bg-white/85'
 
@@ -494,11 +485,7 @@ const formatReplayStartDate = (
 }
 
 const getPageflowEventLabel = (type: PageflowEventType, t: TFunction) =>
-  String(
-    t(`project.sessionReplay.timelineEvents.${type}`, {
-      defaultValue: PAGEFLOW_EVENT_LABEL_DEFAULTS[type],
-    }),
-  )
+  t(`project.sessionReplay.timelineEvents.${type}`)
 
 const getPageflowEventDetail = (event: PageflowEvent, t: TFunction) => {
   if (
@@ -514,7 +501,7 @@ const getPageflowEventDetail = (event: PageflowEvent, t: TFunction) => {
     return event.value ? `${amount} · ${event.value}` : amount
   }
 
-  return event.value || String(t('common.notSet', { defaultValue: 'Not set' }))
+  return event.value || t('common.notSet')
 }
 
 const buildPageflowMarkers = (

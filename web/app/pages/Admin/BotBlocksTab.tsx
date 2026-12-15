@@ -60,11 +60,11 @@ export const BotBlocksTab = ({
       <div className='flex items-start justify-between gap-3'>
         <div>
           <Text as='h3' size='lg' weight='semibold'>
-            Bot blocks
+            Ignored bot traffic
           </Text>
           <Text as='p' size='sm' colour='secondary' className='mt-0.5'>
-            Events dropped by bot protection. A project blocking most of its
-            traffic usually means a misconfigured proxy, not bots.
+            If Shields ignores nearly all traffic for an active project, check
+            its proxy settings.
           </Text>
         </div>
         <Select
@@ -82,17 +82,17 @@ export const BotBlocksTab = ({
 
       <div className='grid grid-cols-1 gap-4 sm:grid-cols-3'>
         <StatCard
-          label={`Blocked (${days}d)`}
+          label={`Ignored (${days}d)`}
           value={nFormatter(totals.total, 1)}
           hint={nLocaleFormatter(totals.total)}
         />
-        <StatCard label='Blocked (24h)' value={nFormatter(totals.last24h, 1)} />
+        <StatCard label='Ignored (24h)' value={nFormatter(totals.last24h, 1)} />
         <StatCard
           label='Top reason'
           value={topReason ? humanizeReason(topReason.reason) : '—'}
           hint={
             topReason
-              ? `${nLocaleFormatter(topReason.count)} blocks`
+              ? `${nLocaleFormatter(topReason.count)} ignored`
               : undefined
           }
         />
@@ -100,10 +100,10 @@ export const BotBlocksTab = ({
 
       <div className='rounded-lg border border-gray-200 bg-white p-4 dark:border-slate-800/60 dark:bg-slate-900/25'>
         <Text as='h4' size='lg' weight='semibold' className='mb-4'>
-          Blocks by reason
+          Ignored requests by detection reason
         </Text>
         {series.length === 0 ? (
-          <EmptyState message='No blocks recorded in this period' />
+          <EmptyState message='No ignored requests in this period' />
         ) : (
           <AdminChart className='h-72' series={chartSeries} />
         )}
@@ -111,25 +111,25 @@ export const BotBlocksTab = ({
 
       <section>
         <Text as='h4' size='lg' weight='semibold'>
-          Most blocked projects
+          Projects with the most ignored requests
         </Text>
         <Text as='p' size='sm' colour='secondary' className='mt-0.5'>
-          Block ratio = blocked / (blocked + accepted). Near 100% on an active
-          project is the datacenter-IP-wipeout signature — check their proxy
-          setup.
+          The percentage is the number of ignored requests divided by the sum of
+          ignored requests and tracked events. Tracked events include human
+          traffic.
         </Text>
         <div className='mt-3'>
           {topProjects.length === 0 ? (
-            <EmptyState message='No blocks recorded in this period' />
+            <EmptyState message='No ignored requests in this period' />
           ) : (
             <AdminTable
               columns={[
                 { key: 'project', label: 'Project' },
                 { key: 'owner', label: 'Owner' },
                 { key: 'shield', label: 'Protection' },
-                { key: 'blocked', label: 'Blocked' },
-                { key: 'accepted', label: 'Accepted' },
-                { key: 'ratio', label: 'Block ratio' },
+                { key: 'blocked', label: 'Ignored requests' },
+                { key: 'accepted', label: 'Tracked events' },
+                { key: 'ratio', label: 'Ignored (%)' },
                 { key: 'reason', label: 'Top reason' },
               ]}
             >

@@ -4,6 +4,7 @@ import {
   WarningCircleIcon,
   CaretRightIcon,
 } from '@phosphor-icons/react'
+import type { TFunction } from 'i18next'
 import _map from 'lodash/map'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -58,6 +59,7 @@ const mapV1SessionKeys = (session: Record<string, any>): SessionType =>
   }) as SessionType
 
 async function fetchProxySessionsPage(
+  t: TFunction,
   action: 'getGoalSessions',
   projectId: string,
   params: Record<string, unknown>,
@@ -75,7 +77,11 @@ async function fetchProxySessionsPage(
   })
 
   if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`)
+    throw new Error(
+      t('apiNotifications.requestFailedWithStatus', {
+        status: response.status,
+      }),
+    )
   }
 
   const result = (await response.json()) as {
@@ -304,6 +310,7 @@ export const SessionsDrawer = ({
           newSessions = result.data
         } else if (isGoalMode) {
           newSessions = await fetchProxySessionsPage(
+            t,
             'getGoalSessions',
             projectId,
             {

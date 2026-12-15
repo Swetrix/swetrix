@@ -51,11 +51,6 @@ interface ExperimentSettingsModalProps {
   experimentId: string | null
 }
 
-const defaultVariants: ExperimentVariant[] = [
-  { name: 'Control', key: 'control', rolloutPercentage: 50, isControl: true },
-  { name: 'Variant', key: 'variant', rolloutPercentage: 50, isControl: false },
-]
-
 // Planning defaults. The MDE is deliberately loose: a 10% relative lift needs
 // ~31k exposures per variant, which is out of reach for most projects and made
 // the runtime guardrail fire before anyone had entered their own numbers.
@@ -94,6 +89,23 @@ const ExperimentSettingsModal = ({
   const [featureFlagKey, setFeatureFlagKey] = useState('')
   const [goalId, setGoalId] = useState<string>('')
   const [goalDirection, setGoalDirection] = useState<GoalDirection>('increase')
+  const defaultVariants = useMemo<ExperimentVariant[]>(
+    () => [
+      {
+        name: t('experiments.control'),
+        key: 'control',
+        rolloutPercentage: 50,
+        isControl: true,
+      },
+      {
+        name: t('experiments.variant'),
+        key: 'variant',
+        rolloutPercentage: 50,
+        isControl: false,
+      },
+    ],
+    [t],
+  )
   const [variants, setVariants] = useState<ExperimentVariant[]>(defaultVariants)
   const [baselineConversionRate, setBaselineConversionRate] = useState(
     DEFAULT_BASELINE_CONVERSION_RATE,
@@ -164,7 +176,7 @@ const ExperimentSettingsModal = ({
         projectId,
       )
       if (!experiment) {
-        throw new Error('Failed to load experiment')
+        throw new Error(t('experiments.loadError'))
       }
       setName(experiment.name)
       setDescription(experiment.description || '')
@@ -387,7 +399,9 @@ const ExperimentSettingsModal = ({
   const handleAddVariant = () => {
     const variantIndex = variants.length
     const newVariant: ExperimentVariant = {
-      name: `Variant ${String.fromCharCode(64 + variantIndex)}`,
+      name: t('experiments.variantWithLetter', {
+        letter: String.fromCharCode(64 + variantIndex),
+      }),
       key: `variant_${String.fromCharCode(96 + variantIndex)}`,
       rolloutPercentage: 0,
       isControl: false,

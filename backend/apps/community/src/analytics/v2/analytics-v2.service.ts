@@ -18,12 +18,9 @@ import {
 } from '../analytics.service'
 import {
   BotBreakdownRow,
-  botBreakdownQuery,
   botBucketFormats,
   BotChartRow,
-  botSummaryQuery,
   BotSummaryRow,
-  botTimeseriesQuery,
   formatBotBreakdownRow,
   formatBotChart,
   formatBotSummary,
@@ -158,9 +155,11 @@ export class AnalyticsV2Service {
     dto: V2BotsQueryDto,
     withChart = false,
   ) {
+    const appliedFilters = parseV2Filters(dto.filters)
     const report = await this.analyticsService.resolveBotReport(
       { ...dto, pid },
       withChart,
+      appliedFilters,
     )
     const { params, timezone } = report
     const period = dto.from ? null : dto.period || V2_DEFAULT_PERIOD
@@ -174,27 +173,25 @@ export class AnalyticsV2Service {
       to: dayjs.utc(params.to).toISOString(),
       timezone,
       scope: params.scope,
+      appliedFilters,
     }
     return { ...report, meta }
   }
 
   async getBotSummary(pid: string, dto: V2BotsQueryDto) {
-    const { params, meta } = await this.prepareBotQuery(pid, dto)
+    const { params, meta, queries } = await this.prepareBotQuery(pid, dto)
     const { data } = await clickhouse
-      .query({ query: botSummaryQuery, query_params: params })
+      .query({ query: queries.botSummaryQuery, query_params: params })
       .then((result) => result.json<BotSummaryRow>())
     return envelope(formatBotSummary(data[0]), meta)
   }
 
   async getBotTimeseries(pid: string, dto: V2BotsQueryDto) {
-    const { params, meta, timezone, timeBucket } = await this.prepareBotQuery(
-      pid,
-      dto,
-      true,
-    )
+    const { params, meta, timezone, timeBucket, queries } =
+      await this.prepareBotQuery(pid, dto, true)
     const { data } = await clickhouse
       .query({
-        query: botTimeseriesQuery,
+        query: queries.botTimeseriesQuery,
         query_params: {
           ...params,
           timezone,
@@ -211,9 +208,12 @@ export class AnalyticsV2Service {
   }
 
   async getBotBreakdown(pid: string, dto: V2BotsBreakdownDto) {
-    const { params, meta } = await this.prepareBotQuery(pid, dto)
+    const { params, meta, queries } = await this.prepareBotQuery(pid, dto)
     const { data, totals } = await clickhouse
-      .query({ query: botBreakdownQuery(dto.dimension), query_params: params })
+      .query({
+        query: queries.botBreakdownQuery(dto.dimension),
+        query_params: params,
+      })
       .then((result) => result.json<BotBreakdownRow>())
     return envelope(data.map(formatBotBreakdownRow), {
       ...meta,
@@ -223,12 +223,13 @@ export class AnalyticsV2Service {
   }
 
   async getBotReferrals(pid: string, dto: V2BotsQueryDto) {
-    const { params, meta, includeReferrals } = await this.prepareBotQuery(
-      pid,
-      dto,
-    )
+    const { params, meta, includeReferrals, queries } =
+      await this.prepareBotQuery(pid, dto)
     const data = includeReferrals
-      ? await this.analyticsService.getBotReferrals(params)
+      ? await this.analyticsService.getBotReferrals(
+          params,
+          queries.aiReferralsQuery,
+        )
       : []
     return envelope(data, meta)
   }

@@ -1,20 +1,17 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect } from 'react'
-import type { MetaFunction } from 'react-router'
 import { redirect } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { isSelfhosted } from '~/lib/constants'
 import { Text } from '~/ui/Text'
-import { getTitle } from '~/utils/seo'
+import { createNoIndexMeta } from '~/utils/seo'
 
 export const sitemap: SitemapFunction = () => ({
   exclude: true,
 })
 
-export const meta: MetaFunction = () => [
-  ...getTitle('Payment'),
-  { name: 'robots', content: 'noindex' },
-]
+export const meta = createNoIndexMeta('titles.payment')
 
 export async function loader() {
   if (isSelfhosted) {
@@ -25,6 +22,7 @@ export async function loader() {
 }
 
 export default function Index() {
+  const { t } = useTranslation('common')
   useEffect(() => {
     if (!window.REMIX_ENV?.PADDLE_CLIENT_SIDE_TOKEN) {
       return
@@ -53,7 +51,7 @@ export default function Index() {
     <div className='min-h-page bg-gray-50 dark:bg-slate-950'>
       <div className='mx-auto px-4 pt-12 pb-16 sm:px-6 md:w-4/5 lg:px-8'>
         <Text as='h1' size='4xl' weight='bold'>
-          Swetrix Payment
+          {t('billing.paymentTitle')}
         </Text>
       </div>
     </div>

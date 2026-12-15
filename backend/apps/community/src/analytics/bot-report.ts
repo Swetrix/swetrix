@@ -1,5 +1,6 @@
 import type { Dayjs } from 'dayjs'
 import type { TimeBucketType } from './dto/getData.dto'
+import type { V2Filter } from './v2/query/filters.translator'
 
 export const botBucketFormats: Record<TimeBucketType, string> = {
   minute: '%F %H:%i:00',
@@ -25,77 +26,6 @@ const pagePathColumns = `
 
 const countryCode = `ifNull(toStringCutToZero(cc), '')`
 
-const matchesPageAndCountry = `
-  ({page:String} = '' OR pagePath = {page:String})
-  AND ({country:String} = '' OR ${countryCode} = {country:String})
-`
-
-const matchesBot = `
-  ({scope:String} != 'ai' OR startsWith(botPurpose, 'ai_'))
-  AND ({purpose:String} = '' OR botPurpose = {purpose:String})
-  AND ({provider:String} = '' OR botProvider = {provider:String})
-`
-
-const referralColumns = `
-  lower(domainRFC(ifNull(ref, ''))) AS refHost,
-    arrayFirst(source -> refHost = source.1 OR endsWith(refHost, concat('.', source.1)), [
-      ('chatgpt.com', 'OpenAI'), ('chat.openai.com', 'OpenAI'), ('claude.ai', 'Anthropic'),
-      ('perplexity.ai', 'Perplexity'), ('gemini.google.com', 'Google'), ('copilot.microsoft.com', 'Microsoft')
-    ]).2 AS assistantProvider,
-    coalesce(sid, psid) AS sessionId
-`
-
-const referredPageview = `
-  type = 'pageview' AND botReason = '' AND sessionId != 0 AND ref IS NOT NULL
-  AND assistantProvider != '' AND ({provider:String} = '' OR assistantProvider = {provider:String})
-`
-
-export const firstBotObservationQuery = `
-  SELECT minOrNull(firstSeen) AS firstCreated FROM (
-    WITH ${pagePathColumns}
-    SELECT minOrNull(created) AS firstSeen FROM bot_blocks
-    WHERE pid = {pid:FixedString(12)} AND ${matchesPageAndCountry} AND ${matchesBot}
-    UNION ALL
-    WITH ${pagePathColumns}, ${referralColumns}
-    SELECT minOrNull(created) AS firstSeen FROM events
-    WHERE pid = {pid:FixedString(12)} AND ${matchesPageAndCountry}
-      AND (({scope:String} != 'blocked' AND ${allowedBotEvents} AND ${matchesBot})
-        OR ({includeReferrals:UInt8} AND ${referredPageview}))
-  )
-`
-
-const conditions = `
-  pid = {pid:FixedString(12)}
-  AND created BETWEEN toDateTime({from:String}, 'UTC') AND toDateTime({to:String}, 'UTC')
-  AND ${matchesBot}
-`
-
-export const aiReferralsQuery = `
-  WITH ${pagePathColumns}, ${referralColumns}
-  SELECT assistantProvider AS provider, uniqExact(sessionId) AS sessions
-  FROM events
-  WHERE pid = {pid:FixedString(12)} AND ${referredPageview} AND ${matchesPageAndCountry}
-    AND created BETWEEN toDateTime({from:String}, 'UTC') AND toDateTime({to:String}, 'UTC')
-  GROUP BY assistantProvider
-  ORDER BY sessions DESC, provider
-`
-
-export interface BotReferral {
-  provider: string
-  sessions: number
-}
-
-const observations = `
-  WITH observations AS (
-    SELECT created, botName, botProvider, botPurpose, pg, cc, reason, 1 AS wasBlocked
-    FROM bot_blocks WHERE ${conditions}
-    UNION ALL
-    SELECT created, botName, botProvider, botPurpose, pg, cc, '' AS reason, 0 AS wasBlocked
-    FROM events WHERE ${conditions} AND {scope:String} != 'blocked' AND ${allowedBotEvents}
-  ),
-  ${pagePathColumns}
-`
-
 const counts = 'count() AS requests, sum(wasBlocked) AS blocked'
 const aiCount = "countIf(startsWith(botPurpose, 'ai_')) AS ai"
 const aiPurposeCounts = `
@@ -116,47 +46,159 @@ const breakdownColumns = {
 export type BotDimension = keyof typeof breakdownColumns
 export const botDimensions = Object.keys(breakdownColumns) as BotDimension[]
 
-export const botSummaryQuery = `
-  ${observations}
-  SELECT ${counts}, ${aiCount}
-  FROM observations
-  WHERE ${matchesPageAndCountry}
+const referralColumns = `
+  lower(domainRFC(ifNull(ref, ''))) AS refHost,
+    arrayFirst(source -> refHost = source.1 OR endsWith(refHost, concat('.', source.1)), [
+      ('chatgpt.com', 'OpenAI'), ('chat.openai.com', 'OpenAI'), ('claude.ai', 'Anthropic'),
+      ('perplexity.ai', 'Perplexity'), ('gemini.google.com', 'Google'), ('copilot.microsoft.com', 'Microsoft')
+    ]).2 AS assistantProvider,
+    coalesce(sid, psid) AS sessionId
 `
 
-export const botTimeseriesQuery = `
-  ${observations}
-  SELECT ${bucket} AS name, ${counts}, ${aiPurposeCounts}
-  FROM observations
-  WHERE ${matchesPageAndCountry}
-  GROUP BY name
-`
+export interface BotReferral {
+  provider: string
+  sessions: number
+}
 
-export const botBreakdownQuery = (dimension: BotDimension) => `
-  ${observations}
-  SELECT ${breakdownColumns[dimension]} AS name, ${counts}
-  FROM observations
-  WHERE ${matchesPageAndCountry}
-  GROUP BY name WITH TOTALS
-  HAVING name != ''
-  ORDER BY requests DESC, name
-  LIMIT 20
-  SETTINGS totals_mode = 'before_having'
-`
+export function buildBotQueries(filters: V2Filter[] = []) {
+  const params: Record<string, string> = {}
+  const match = (dimension: string, column: string) => {
+    const clauses = filters.flatMap((filter, index) => {
+      if (filter.dimension !== dimension) return []
 
-export const botReportQuery = `
-  ${observations}
-  SELECT dimension.1 AS kind, dimension.2 AS name, ${counts}, ${aiCount}, ${aiPurposeCounts}
-  FROM observations
-  ARRAY JOIN [
-    ('summary', 'total'),
-    ('chart', ${bucket}),
-    ${botDimensions.map((key) => `('${key}', ${breakdownColumns[key]})`).join(', ')}
-  ] AS dimension
-  WHERE dimension.2 != '' AND ${matchesPageAndCountry}
-  GROUP BY kind, name
-  QUALIFY kind = 'chart' OR row_number() OVER (PARTITION BY kind ORDER BY requests DESC, name) <= 20
-  ORDER BY kind, requests DESC, name
-`
+      const { operator, value } = filter
+      const exclude = operator === 'is_not' || operator === 'contains_not'
+      const contains = operator === 'contains' || operator === 'contains_not'
+      const values = Array.isArray(value) ? value : [value]
+      return values.map((item, offset) => {
+        if (item === null || item.toLowerCase() === 'null') {
+          return `${column} ${exclude ? '!=' : '='} ''`
+        }
+        const param = `botFilter_${index}_${offset}`
+        params[param] = item
+        const comparison = contains
+          ? `${column} ILIKE concat('%', {${param}:String}, '%')`
+          : `${column} = {${param}:String}`
+        return exclude ? `NOT (${comparison})` : comparison
+      })
+    })
+    return clauses.length ? `AND (${clauses.join(' OR ')})` : ''
+  }
+
+  const matchesPageAndCountry = `
+    ({page:String} = '' OR pagePath = {page:String})
+    AND ({country:String} = '' OR ${countryCode} = {country:String})
+    ${match('page', 'pagePath')}
+    ${match('country', countryCode)}
+  `
+
+  const matchesBot = `
+    ({scope:String} != 'ai' OR startsWith(botPurpose, 'ai_'))
+    AND ({purpose:String} = '' OR botPurpose = {purpose:String})
+    AND ({provider:String} = '' OR botProvider = {provider:String})
+    ${match('purpose', 'botPurpose')}
+    ${match('provider', 'botProvider')}
+  `
+
+  const referredPageview = `
+    type = 'pageview' AND botReason = '' AND sessionId != 0 AND ref IS NOT NULL
+    AND assistantProvider != '' AND ({provider:String} = '' OR assistantProvider = {provider:String})
+    ${match('provider', 'assistantProvider')}
+  `
+
+  const firstBotObservationQuery = `
+    SELECT minOrNull(firstSeen) AS firstCreated FROM (
+      WITH ${pagePathColumns}
+      SELECT minOrNull(created) AS firstSeen FROM bot_blocks
+      WHERE pid = {pid:FixedString(12)} AND ${matchesPageAndCountry} AND ${matchesBot}
+      UNION ALL
+      WITH ${pagePathColumns}, ${referralColumns}
+      SELECT minOrNull(created) AS firstSeen FROM events
+      WHERE pid = {pid:FixedString(12)} AND ${matchesPageAndCountry}
+        AND (({scope:String} != 'blocked' AND ${allowedBotEvents} AND ${matchesBot})
+          OR ({includeReferrals:UInt8} AND ${referredPageview}))
+    )
+  `
+
+  const conditions = `
+    pid = {pid:FixedString(12)}
+    AND created BETWEEN toDateTime({from:String}, 'UTC') AND toDateTime({to:String}, 'UTC')
+    AND ${matchesBot}
+  `
+
+  const aiReferralsQuery = `
+    WITH ${pagePathColumns}, ${referralColumns}
+    SELECT assistantProvider AS provider, uniqExact(sessionId) AS sessions
+    FROM events
+    WHERE pid = {pid:FixedString(12)} AND ${referredPageview} AND ${matchesPageAndCountry}
+      AND created BETWEEN toDateTime({from:String}, 'UTC') AND toDateTime({to:String}, 'UTC')
+    GROUP BY assistantProvider
+    ORDER BY sessions DESC, provider
+  `
+
+  const observations = `
+    WITH observations AS (
+      SELECT created, botName, botProvider, botPurpose, pg, cc, reason, 1 AS wasBlocked
+      FROM bot_blocks WHERE ${conditions}
+      UNION ALL
+      SELECT created, botName, botProvider, botPurpose, pg, cc, '' AS reason, 0 AS wasBlocked
+      FROM events WHERE ${conditions} AND {scope:String} != 'blocked' AND ${allowedBotEvents}
+    ),
+    ${pagePathColumns}
+  `
+
+  const botSummaryQuery = `
+    ${observations}
+    SELECT ${counts}, ${aiCount}
+    FROM observations
+    WHERE ${matchesPageAndCountry}
+  `
+
+  const botTimeseriesQuery = `
+    ${observations}
+    SELECT ${bucket} AS name, ${counts}, ${aiPurposeCounts}
+    FROM observations
+    WHERE ${matchesPageAndCountry}
+    GROUP BY name
+  `
+
+  const botBreakdownQuery = (dimension: BotDimension) => `
+    ${observations}
+    SELECT ${breakdownColumns[dimension]} AS name, ${counts}
+    FROM observations
+    WHERE ${matchesPageAndCountry}
+    GROUP BY name WITH TOTALS
+    HAVING name != ''
+    ORDER BY requests DESC, name
+    LIMIT 20
+    SETTINGS totals_mode = 'before_having'
+  `
+
+  const botReportQuery = `
+    ${observations}
+    SELECT dimension.1 AS kind, dimension.2 AS name, ${counts}, ${aiCount}, ${aiPurposeCounts}
+    FROM observations
+    ARRAY JOIN [
+      ('summary', 'total'),
+      ('chart', ${bucket}),
+      ${botDimensions.map((key) => `('${key}', ${breakdownColumns[key]})`).join(', ')}
+    ] AS dimension
+    WHERE dimension.2 != '' AND ${matchesPageAndCountry}
+    GROUP BY kind, name
+    QUALIFY kind = 'chart' OR row_number() OVER (PARTITION BY kind ORDER BY requests DESC, name) <= 20
+    ORDER BY kind, requests DESC, name
+  `
+
+  return {
+    params,
+    firstBotObservationQuery,
+    aiReferralsQuery,
+    botSummaryQuery,
+    botTimeseriesQuery,
+    botBreakdownQuery,
+    botReportQuery,
+  }
+}
 
 export interface BotSummaryRow {
   requests: number

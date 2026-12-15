@@ -72,16 +72,15 @@ import {
 } from '../common/utils'
 import { isIpInRange } from '../common/ip-range'
 import {
-  aiReferralsQuery,
   BotReferral,
   botBucketFormats,
-  botReportQuery,
   BotReportRow,
-  firstBotObservationQuery,
+  buildBotQueries,
   formatBotReport,
   getBotSubdayAxis,
 } from './bot-report'
 import { GetBotReportDto } from './dto/get-bot-report.dto'
+import type { V2Filter } from './v2/query/filters.translator'
 import { PageviewsDto } from './dto/pageviews.dto'
 import { EventsDto } from './dto/events.dto'
 import { ProjectService } from '../project/project.service'
@@ -908,6 +907,7 @@ export class AnalyticsService {
   async resolveBotReport(
     data: Omit<GetBotReportDto, 'timeBucket'> & { timeBucket?: TimeBucketType },
     withChart: boolean,
+    appliedFilters: V2Filter[] = [],
   ) {
     const {
       pid,
@@ -927,8 +927,31 @@ export class AnalyticsService {
       )
     }
 
-    const filters = { pid, scope, provider, purpose, page, country }
-    const includeReferrals = scope === 'ai' && !purpose
+    const exact = { provider, purpose, page, country }
+    if (appliedFilters.length > MAX_FILTERS) {
+      throw new UnprocessableEntityException('Too many filters provided')
+    }
+    for (const { dimension, value } of appliedFilters) {
+      if (!Object.hasOwn(exact, dimension)) {
+        throw new UnprocessableEntityException(
+          `Unknown bot filter dimension '${dimension}'`,
+        )
+      }
+      if (
+        Array.isArray(value) &&
+        (!value.length || value.length > MAX_FILTER_VALUES)
+      ) {
+        throw new UnprocessableEntityException(
+          `Provide between 1 and ${MAX_FILTER_VALUES} filter values`,
+        )
+      }
+    }
+    const queries = buildBotQueries(appliedFilters)
+    const filters = { pid, scope, ...exact, ...queries.params }
+    const includeReferrals =
+      scope === 'ai' &&
+      !purpose &&
+      !appliedFilters.some((filter) => filter.dimension === 'purpose')
     const allTime = period === 'all' && !from
     if (allTime && !withChart) {
       from = '1970-01-01T00:00:00Z'
@@ -936,7 +959,7 @@ export class AnalyticsService {
     } else if (allTime) {
       const first = await clickhouse
         .query({
-          query: firstBotObservationQuery,
+          query: queries.firstBotObservationQuery,
           query_params: {
             ...filters,
             includeReferrals: Number(includeReferrals),
@@ -973,7 +996,7 @@ export class AnalyticsService {
       !allTime,
     )
     const params = { ...filters, from: groupFromUTC, to: groupToUTC }
-    return { params, timezone, timeBucket, includeReferrals }
+    return { params, timezone, timeBucket, includeReferrals, queries }
   }
 
   getBotChartAxis(
@@ -994,9 +1017,9 @@ export class AnalyticsService {
         ).xShifted
   }
 
-  async getBotReferrals(params: Record<string, string>) {
+  async getBotReferrals(params: Record<string, string>, query: string) {
     const { data } = await clickhouse
-      .query({ query: aiReferralsQuery, query_params: params })
+      .query({ query, query_params: params })
       .then((result) => result.json<BotReferral>())
     return data.map(({ provider, sessions }) => ({
       provider,
@@ -1005,12 +1028,12 @@ export class AnalyticsService {
   }
 
   async getBotReport(data: GetBotReportDto) {
-    const { params, timezone, timeBucket, includeReferrals } =
+    const { params, timezone, timeBucket, includeReferrals, queries } =
       await this.resolveBotReport(data, true)
     const [report, referrals] = await Promise.all([
       clickhouse
         .query({
-          query: botReportQuery,
+          query: queries.botReportQuery,
           query_params: {
             ...params,
             timezone,
@@ -1018,7 +1041,9 @@ export class AnalyticsService {
           },
         })
         .then((result) => result.json<BotReportRow>()),
-      includeReferrals ? this.getBotReferrals(params) : [],
+      includeReferrals
+        ? this.getBotReferrals(params, queries.aiReferralsQuery)
+        : [],
     ])
     const x = this.getBotChartAxis(params, timeBucket, timezone)
     return { ...formatBotReport(report.data, x, timeBucket), referrals }

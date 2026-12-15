@@ -112,7 +112,7 @@ import {
   getProjectTimeBucket,
   hasTabLoader,
 } from '~/utils/projectNavigation'
-import { parseFiltersFromUrl } from '~/utils/analyticsUrl'
+import { parseFiltersFromUrl, toggleFilterInUrl } from '~/utils/analyticsUrl'
 import {
   getProjectViewCreateType,
   getProjectViewFilterOptions,
@@ -1037,32 +1037,9 @@ const ViewProjectContent = () => {
   }, [period, dateRange, isTouchDevice])
 
   const getFilterLink = useCallback(
-    (dimension: string, value: string | null): LinkProps['to'] => {
-      const urlValue = value ?? 'null'
-      const variants = [
-        dimension,
-        `!${dimension}`,
-        `~${dimension}`,
-        `^${dimension}`,
-      ]
-      const isFilterActive = variants.some((key) =>
-        searchParams.getAll(key).includes(urlValue),
-      )
-
-      const newSearchParams = new URLSearchParams(searchParams.toString())
-
-      if (isFilterActive) {
-        for (const key of variants) {
-          newSearchParams.delete(key, urlValue)
-        }
-      } else {
-        newSearchParams.append(dimension, urlValue)
-      }
-
-      return {
-        search: newSearchParams.toString(),
-      }
-    },
+    (dimension: string, value: string | null): LinkProps['to'] => ({
+      search: toggleFilterInUrl(searchParams, dimension, value).toString(),
+    }),
     [searchParams],
   )
 
@@ -1084,8 +1061,8 @@ const ViewProjectContent = () => {
     '∫': () => setChartTypeOnClick(chartTypes.bar),
     L: () => setChartTypeOnClick(chartTypes.line),
     '¬': () => setChartTypeOnClick(chartTypes.line),
-    S: () => setShowFiltersSearch(activeTab !== PROJECT_TABS.bots),
-    ß: () => setShowFiltersSearch(activeTab !== PROJECT_TABS.bots),
+    S: () => setShowFiltersSearch(true),
+    ß: () => setShowFiltersSearch(true),
     r: refreshStats,
   }
 
@@ -1649,7 +1626,7 @@ const ViewProjectContent = () => {
                                   )
                                 ) : null}
                                 {activeTab === PROJECT_TABS.bots ? (
-                                  <BotsView />
+                                  <BotsView tnMapping={tnMapping} />
                                 ) : null}
                                 {activeTab === PROJECT_TABS.captcha ? (
                                   <CaptchaView projectId={id} />
@@ -1785,7 +1762,12 @@ const ViewProjectContent = () => {
                 onClose={() => setIsHotkeysHelpOpened(false)}
               />
               <SearchFilters
-                type={activeTab === PROJECT_TABS.errors ? 'errors' : 'traffic'}
+                type={
+                  activeTab === PROJECT_TABS.errors ||
+                  activeTab === PROJECT_TABS.bots
+                    ? activeTab
+                    : 'traffic'
+                }
                 showModal={showFiltersSearch}
                 setShowModal={setShowFiltersSearch}
                 tnMapping={tnMapping}

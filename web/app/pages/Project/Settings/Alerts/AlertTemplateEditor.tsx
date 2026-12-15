@@ -1,4 +1,5 @@
 import { CodeIcon, EyeIcon, PlusIcon } from '@phosphor-icons/react'
+import type { TFunction } from 'i18next'
 import { Marked } from 'marked'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -35,32 +36,35 @@ interface AlertTemplateEditorProps {
 }
 
 const PLACEHOLDER_DEFAULTS: Record<string, string | number> = {
-  alert_name: 'High traffic alert',
-  project_name: 'My website',
   project_id: 'abcdef',
   dashboard_url: 'https://swetrix.com/projects/abcdef',
   value: 1234,
   threshold: 1000,
-  condition: 'greater than',
-  time_window: 'last 1 hour',
   error_count: 3,
   error_message: 'Cannot read properties of undefined',
   error_name: 'TypeError',
   errors_url: 'https://swetrix.com/projects/abcdef?tab=errors',
-  is_new_only: 'yes',
   event_name: 'signup',
   event_count: 17,
-  every_event_mode: 'no',
   views: 4321,
   unique_views: 2100,
   online_count: 42,
 }
 
 const buildSampleContext = (
+  t: TFunction,
   variables: string[],
   overrides: AlertTemplateSampleValues = {},
 ): Record<string, string | number> => {
-  const sample: Record<string, string | number> = { ...PLACEHOLDER_DEFAULTS }
+  const sample: Record<string, string | number> = {
+    ...PLACEHOLDER_DEFAULTS,
+    alert_name: t('alert.template.sampleAlertName'),
+    project_name: t('onboarding.createProject.placeholder'),
+    condition: t('alert.conditions.greater_than'),
+    time_window: t('alert.xHour', { amount: 1 }),
+    is_new_only: t('common.yes'),
+    every_event_mode: t('common.no'),
+  }
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined || value === null || value === '') continue
     sample[key] = value as string | number
@@ -207,8 +211,8 @@ const AlertTemplateEditor = ({
   }
 
   const sample = useMemo(
-    () => buildSampleContext(variables, sampleValues),
-    [variables, sampleValues],
+    () => buildSampleContext(t, variables, sampleValues),
+    [t, variables, sampleValues],
   )
 
   const variableInfos = useMemo<TemplateVariableInfo[]>(

@@ -5,42 +5,34 @@ import type { BotDimension, BotParams } from '~/api/v2/types'
 import { useInViewOnce } from '~/hooks/useInViewOnce'
 import { useBotBreakdownQuery } from '~/hooks/v2/useBotQueries'
 import type { Entry } from '~/lib/models/Entry'
+import { BOT_FILTERS } from '~/lib/v2Dimensions'
 import CCRow from '~/pages/Project/View/components/CCRow'
 import {
   Panel,
   PanelEmptyState,
   PanelErrorState,
 } from '~/pages/Project/View/Panels'
+import { useViewProjectContext } from '~/pages/Project/View/ViewProject'
 import { nFormatter } from '~/utils/generic'
 import countries from '~/utils/isoCountries'
 
 import BotCategoryIcon from './BotCategoryIcon'
 import BotProviderLogo from './BotProviderLogo'
 
-export type BotFilter = 'botProvider' | 'botPurpose' | 'botPage' | 'botCountry'
-
-const filtersByDimension: Partial<Record<BotDimension, BotFilter>> = {
-  providers: 'botProvider',
-  purposes: 'botPurpose',
-  pages: 'botPage',
-  countries: 'botCountry',
-}
-
 const BotBreakdownPanel = ({
   params,
   dimensions,
-  getFilterLink,
 }: {
   params: BotParams
   dimensions: BotDimension[]
-  getFilterLink: (key: BotFilter, value: string) => string
 }) => {
   const { t, i18n } = useTranslation('common')
+  const { getFilterLink } = useViewProjectContext()
   const [dimension, setDimension] = useState(dimensions[0])
   const { ref, hasBeenInView } = useInViewOnce()
   const query = useBotBreakdownQuery({ ...params, dimension }, hasBeenInView)
   const rows = query.data?.data ?? []
-  const filter = filtersByDimension[dimension]
+  const filter = BOT_FILTERS.find(({ breakdown }) => breakdown === dimension)
 
   const displayName = (name: string) => {
     switch (dimension) {
@@ -108,7 +100,7 @@ const BotBreakdownPanel = ({
         }
         disableRowClick={!filter}
         getFilterLink={(_, name) =>
-          filter && name ? getFilterLink(filter, name) : ''
+          filter && name ? getFilterLink(filter.dimension, name) : ''
         }
         detailsExtraColumns={
           params.scope !== 'blocked' && dimension !== 'reasons'

@@ -168,7 +168,7 @@ const CaptchaView = (_props: CaptchaViewProps) => {
         ? t(`project.captchaAnalytics.reasons.${value}`, {
             defaultValue: value,
           })
-        : 'N/A',
+        : t('common.notAvailable'),
     [t],
   )
 
@@ -220,7 +220,7 @@ const CaptchaView = (_props: CaptchaViewProps) => {
 
       if (subTabId === 'captcha_event') {
         return t(`project.captchaAnalytics.events.${entryName}`, {
-          defaultValue: entryName ?? 'N/A',
+          defaultValue: entryName ?? t('common.notAvailable'),
         })
       }
 
@@ -250,7 +250,7 @@ const CaptchaView = (_props: CaptchaViewProps) => {
     type: 'main' | 'badge',
   ) => {
     if (!isFiniteNumber(value)) {
-      return 'N/A'
+      return t('common.notAvailable')
     }
 
     return type === 'badge' ? (
@@ -260,7 +260,9 @@ const CaptchaView = (_props: CaptchaViewProps) => {
     )
   }
   const formatSecondsChange = (value: number) =>
-    `${value > 0 ? '+' : value < 0 ? '-' : ''}${Math.abs(Number(value || 0)).toFixed(2)}s`
+    t('common.secondsShort', {
+      amount: `${value > 0 ? '+' : value < 0 ? '-' : ''}${Math.abs(Number(value || 0)).toFixed(2)}`,
+    })
 
   const summaryCards = [
     {

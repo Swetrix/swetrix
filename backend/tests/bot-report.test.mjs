@@ -91,19 +91,23 @@ function query(sql, overrides) {
 
 for (const edition of ['cloud', 'community']) {
   const {
+    botDimensions,
+    buildBotQueries,
+    formatBotBreakdownRow,
+    formatBotChart,
+    formatBotSummary,
+    formatBotReport,
+    getBotSubdayAxis,
+  } = await import(`../apps/${edition}/src/analytics/bot-report.ts`)
+  const {
     aiReferralsQuery,
     botReportQuery,
     botSummaryQuery,
     botTimeseriesQuery,
     botBreakdownQuery,
-    botDimensions,
-    formatBotBreakdownRow,
-    formatBotChart,
-    formatBotSummary,
     firstBotObservationQuery,
-    formatBotReport,
-    getBotSubdayAxis,
-  } = await import(`../apps/${edition}/src/analytics/bot-report.ts`)
+  } = buildBotQueries()
+
   test(`${edition} skips missing local hours and groups repeated local hours`, () => {
     const axis = (from, to) =>
       getBotSubdayAxis(
@@ -165,6 +169,55 @@ for (const edition of ['cloud', 'community']) {
       )
       assert.deepEqual(data.map(formatBotBreakdownRow), filtered.pages)
       assert.equal(Number(totals.requests), filtered.summary.total)
+    },
+  )
+
+  test(
+    `${edition} applies dashboard filter operators to bot activity and AI referrals`,
+    { skip: !available },
+    () => {
+      const pages = buildBotQueries([
+        { dimension: 'page', operator: 'is', value: '/docs' },
+        { dimension: 'page', operator: 'is', value: '/products/widgets' },
+      ])
+      assert.deepEqual(
+        formatBotSummary(query(pages.botSummaryQuery, pages.params)[0]),
+        { total: 3, allowed: 2, blocked: 1, ai: 2 },
+      )
+
+      const bots = buildBotQueries([
+        { dimension: 'purpose', operator: 'contains_not', value: 'TRAIN' },
+        { dimension: 'country', operator: 'is_not', value: 'GB' },
+      ])
+      assert.deepEqual(
+        query(bots.botTimeseriesQuery, bots.params).map(formatBotBreakdownRow),
+        [{ name: '2026-12-08', count: 1, blocked: 0 }],
+      )
+      assert.deepEqual(
+        query(bots.botBreakdownQuery('providers'), bots.params).map(
+          formatBotBreakdownRow,
+        ),
+        [{ name: 'Google', count: 1, blocked: 0 }],
+      )
+      assert.equal(
+        query(bots.firstBotObservationQuery, bots.params)[0].firstCreated,
+        '2026-12-08 14:00:00',
+      )
+
+      const ai = buildBotQueries([
+        { dimension: 'provider', operator: 'contains', value: 'open' },
+        { dimension: 'page', operator: 'is', value: '/docs' },
+      ])
+      const params = { ...ai.params, scope: 'ai', includeReferrals: 1 }
+      const referrals = query(ai.aiReferralsQuery, params)
+      assert.deepEqual(
+        referrals.map(({ provider, sessions }) => [provider, Number(sessions)]),
+        [['OpenAI', 1]],
+      )
+      assert.equal(
+        query(ai.firstBotObservationQuery, params)[0].firstCreated,
+        '2026-12-07 01:00:00',
+      )
     },
   )
 

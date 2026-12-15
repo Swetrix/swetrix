@@ -67,7 +67,48 @@
     "orgSettingsUpdated": "Ustawienia organizacji zostały zaktualizowane",
     "projectAssigned": "Przypisano projekt do organizacji",
     "projectAssignError": "Nie udało się przypisać projektu do organizacji",
-    "failedToLoadUsageInfo": "Nie udało się załadować informacji o użyciu"
+    "failedToLoadUsageInfo": "Nie udało się załadować informacji o użyciu",
+    "requestFailedWithStatus": "Żądanie nie powiodło się ze statusem {{status}}",
+    "invalidOrExpiredToken": "Nieprawidłowy lub wygasły token",
+    "unsubscribeFailed": "Nie udało się anulować subskrypcji",
+    "reportsUnsubscribed": "Pomyślnie zrezygnowano z raportów e-mail",
+    "transferRejected": "Odrzucono transfer projektu",
+    "transferAccepted": "Zaakceptowano transfer projektu",
+    "timezoneUpdateFailed": "Nie można zaktualizować strefy czasowej",
+    "invalidCallback": "Nieprawidłowe parametry wywołania zwrotnego",
+    "googleAnalyticsFailed": "Nie udało się połączyć z Google Analytics",
+    "searchConsoleFailed": "Nie udało się połączyć z Google Search Console",
+    "unknownAction": "Nieznana akcja",
+    "projectIdRequired": "ID projektu jest wymagane",
+    "shareIdRequired": "ID udostępnienia jest wymagane",
+    "membershipIdRequired": "ID członkostwa jest wymagane",
+    "providerRequired": "Dostawca jest wymagany",
+    "telegramIdRequired": "ID Telegrama jest wymagane",
+    "emailRequired": "Adres e-mail jest wymagany",
+    "subscriberIdRequired": "ID subskrybenta jest wymagane",
+    "providerApiKeyRequired": "Dostawca i klucz API są wymagane",
+    "currencyRequired": "Waluta jest wymagana",
+    "propertyUriRequired": "URI usługi jest wymagane",
+    "fileProviderRequired": "Plik i dostawca są wymagani",
+    "importIdRequired": "ID importu jest wymagane",
+    "propertyIdRequired": "ID usługi jest wymagane",
+    "proxyDomainIdRequired": "ID domeny proxy jest wymagane",
+    "hostnameRequired": "Nazwa hosta jest wymagana",
+    "connectionFailed": "Nie udało się połączyć",
+    "invalid2FASetting": "Nieprawidłowe ustawienie uwierzytelniania dwuskładnikowego",
+    "invalidChannelConfig": "Nieprawidłowa konfiguracja kanału powiadomień",
+    "invalidChannelKeys": "Nieprawidłowe klucze kanału powiadomień",
+    "invalidGoalFilters": "Nieprawidłowe filtry metadanych celu",
+    "invalidGoalConditions": "Nieprawidłowe warunki celu",
+    "invalidTags": "Nieprawidłowe tagi",
+    "invalidRating": "Nieprawidłowa ocena",
+    "invalidScheduledChange": "Nieprawidłowa zaplanowana zmiana",
+    "invalidKillSwitchValue": "Nieprawidłowa wartość wyłącznika awaryjnego",
+    "invalidResponse": "Nieoczekiwana odpowiedź serwera (status {{status}})",
+    "ssoStartFailed": "Nie można uruchomić logowania jednokrotnego (SSO)",
+    "ssoFailed": "Nie można ukończyć logowania jednokrotnego (SSO)",
+    "ssoLinkFailed": "Nie można połączyć konta",
+    "loadUserFailed": "Nie można załadować konta"
   },
   "ce": {
     "cantReachBackend": "Nie można połączyć się z backendem — upewnij się, że BASE_URL jest ustawione na adres URL Twojej instancji Swetrix CE"
@@ -159,7 +200,22 @@
     "toggleOptions": "Przełącz opcje",
     "paginationNavLabel": "Paginacja",
     "jumpToPage": "Przejdź do strony {{page}}",
-    "pageNumber": "Strona {{page}}"
+    "pageNumber": "Strona {{page}}",
+    "emailPlaceholder": "you@example.com",
+    "secondsShort": "{{amount}}s",
+    "clear": "Wyczyść",
+    "apply": "Zastosuj",
+    "selectDate": "Wybierz datę...",
+    "selectDateRange": "Wybierz zakres dat...",
+    "noOptions": "Brak dostępnych opcji",
+    "continueToDashboard": "Przejdź do panelu",
+    "notAvailable": "Nd.",
+    "now": "teraz",
+    "minutesShort": "{{amount}}m",
+    "hoursShort": "{{amount}}g",
+    "daysShort": "{{amount}}d",
+    "monthsShort": "{{amount}} mies.",
+    "yearsShort": "{{amount}} r."
   },
   "ariaLabels": {
     "actions": "Akcje",
@@ -201,7 +257,16 @@
     "progress": "Postęp: {{value}}%",
     "showEventDetails": "Pokaż szczegóły {{event}}",
     "template": "Szablon",
-    "uploadFile": "Prześlij plik"
+    "uploadFile": "Prześlij plik",
+    "previousMonth": "Poprzedni miesiąc",
+    "nextMonth": "Następny miesiąc",
+    "hidePassword": "Ukryj hasło",
+    "showPassword": "Pokaż hasło",
+    "topNavigation": "Nawigacja główna",
+    "removeItem": "Usuń {{item}}",
+    "opensInNewTab": "{{label}} (otwiera się w nowej karcie)",
+    "openInNewTab": "Otwórz {{label}} w nowej karcie",
+    "sidebar": "Pasek boczny"
   },
   "performance": {
     "slogan": "Monitorowanie <span>wydajności</span> z perspektywy rzeczywistego użytkownika dla szybszych stron internetowych.",
@@ -671,8 +736,8 @@
         "desc": "Otrzymuj powiadomienia o skokach ruchu, błędach i zdarzeniach niestandardowych przez e-mail, Slack, Telegram, Discord, webhooki lub powiadomienia push w przeglądarce."
       },
       "botBlocking": {
-        "title": "Blokowanie botów",
-        "desc": "Wybierz podstawowe lub ścisłe filtry, aby blokować ruch botów, adresy IP z centrów danych, spamerskie odsyłacze i próbniki."
+        "title": "Filtrowanie botów",
+        "desc": "Wybierz filtrowanie podstawowe lub ścisłe, aby wykluczyć ruch zautomatyzowany ze swoich statystyk."
       },
       "perf": {
         "title": "Monitorowanie wydajności",
@@ -741,7 +806,8 @@
       "trustedByThousands": "Analityka zorientowana na prywatność, której zaufały tysiące deweloperów i firm na całym świecie.",
       "secureAuth": "Bezpieczne uwierzytelnianie",
       "secureAuthDesc": "Uwierzytelnianie dwuskładnikowe dodaje dodatkową warstwę zabezpieczeń do Twojego konta",
-      "testimonial": "„Swetrix to prawdziwy przełom w naszej analityce. Zawsze szybko reagowali na prośby o nowe funkcje i byli życzliwi na każdym etapie.”"
+      "testimonial": "„Swetrix to prawdziwy przełom w naszej analityce. Zawsze szybko reagowali na prośby o nowe funkcje i byli życzliwi na każdym etapie.”",
+      "invalidCode": "Wprowadź prawidłowy kod 2FA lub kod zapasowy"
     },
     "signup": {
       "tos": "Akceptuję <tos>Regulamin</tos> oraz <pp>Politykę Prywatności</pp>.",
@@ -763,7 +829,8 @@
         "privacyFirstDesc": "Bez cookies, w pełni open source.",
         "intuitive": "Intuicyjne",
         "intuitiveDesc": "Łatwe w użyciu — nie musisz być data scientist."
-      }
+      },
+      "termsRequired": "Musisz zaakceptować Warunki świadczenia usług"
     },
     "invitation": {
       "invalidLink": "Ten link z zaproszeniem jest nieprawidłowy lub wygasł.",
@@ -771,11 +838,16 @@
       "invitedByAs": "{{inviterEmail}} zaprosił(-a) Cię jako <role>{{role}}</role> do tego/tej {{type}}. Utwórz konto, aby rozpocząć.",
       "createAndJoin": "Utwórz konto i dołącz do {{type}}",
       "project": "projekt",
-      "organisation": "organizacja"
+      "organisation": "organizacja",
+      "accepted": "Zaproszenie zaakceptowane",
+      "acceptFailed": "Nie udało się zaakceptować zaproszenia"
     },
     "verification": {
       "success": "Twój adres e-mail został pomyślnie zweryfikowany!",
-      "continueToOnboarding": "Przejdź do onboardingu"
+      "continueToOnboarding": "Przejdź do onboardingu",
+      "emailChanged": "Adres e-mail został pomyślnie zmieniony",
+      "invalidLink": "Ten link weryfikacyjny jest nieprawidłowy lub wygasł.",
+      "failed": "Weryfikacja nie powiodła się"
     },
     "socialisation": {
       "authSuccess": "Uwierzytelnianie zakończone sukcesem",
@@ -793,7 +865,8 @@
       "enter2FA": "Wpisz kod 2FA",
       "2FARequired": "Na Twoim koncie jest włączone uwierzytelnianie dwuskładnikowe. Wpisz swój kod, aby kontynuować.",
       "invalidCredentials": "Nieprawidłowe hasło lub kod 2FA",
-      "linkSuccess": "Konto zostało pomyślnie połączone! Teraz możesz logować się za pomocą {{provider}}."
+      "linkSuccess": "Konto zostało pomyślnie połączone! Teraz możesz logować się za pomocą {{provider}}.",
+      "signInRequired": "Konto z tym adresem e-mail już istnieje. Zaloguj się, aby połączyć swoje konto."
     },
     "common": {
       "password": "Hasło",
@@ -818,14 +891,16 @@
       "github": "Github",
       "oidc": "OpenID Connect",
       "lastUsed": "Ostatnio użyto",
-      "orContinueWith": "Albo kontynuuj za pomocą"
+      "orContinueWithEmail": "Lub kontynuuj przez e-mail",
+      "emailPlaceholder": "name@company.com"
     },
     "passwordStrength": {
       "weak": "Słabe",
       "fair": "Średnie",
       "good": "Dobre",
       "strong": "Silne",
-      "hint": "Użyj co najmniej {{amount}}+ znaków, w tym wielkich i małych liter, cyfr oraz symboli, aby utworzyć silne hasło."
+      "hint": "Użyj co najmniej {{amount}}+ znaków, w tym wielkich i małych liter, cyfr oraz symboli, aby utworzyć silne hasło.",
+      "label": "Siła hasła"
     }
   },
   "profileSettings": {
@@ -1068,7 +1143,9 @@
       }
     },
     "projectOwnedBy": "Właściciel: {{email}}",
-    "delete": "Usuń organizację"
+    "delete": "Usuń organizację",
+    "nameRequired": "Nazwa organizacji jest wymagana",
+    "nameTooLong": "Nazwa organizacji może mieć maksymalnie {{max}} znaków"
   },
   "dashboard": {
     "security": "Bezpieczeństwo",
@@ -1259,7 +1336,8 @@
         "error_name": "Klasa lub nazwa błędu.",
         "errors_url": "Bezpośredni link do widoku błędów w projekcie.",
         "is_new_only": "„tak”, jeśli alert uruchamia się tylko dla nowo wykrytych błędów."
-      }
+      },
+      "sampleAlertName": "Alert o dużym ruchu"
     }
   },
   "notificationChannels": {
@@ -1295,12 +1373,14 @@
     },
     "email": {
       "address": "Adres e-mail",
-      "hint": "Wyślemy e-mail z potwierdzeniem, zanim ten kanał będzie mógł być użyty."
+      "hint": "Wyślemy e-mail z potwierdzeniem, zanim ten kanał będzie mógł być użyty.",
+      "placeholder": "alerts@example.com"
     },
     "telegram": {
       "chatId": "ID czatu Telegram",
       "hint": "Otwórz {{bot}} na Telegramie i wyślij /start. Bot odpowie Twoim numerycznym ID czatu — wklej je tutaj.",
-      "openBot": "Otwórz bota"
+      "openBot": "Otwórz bota",
+      "chat": "Czat {{id}}"
     },
     "webhook": {
       "secret": "Klucz podpisywania (opcjonalnie)",
@@ -1314,8 +1394,15 @@
       "notConfigured": "Web push nie jest skonfigurowany na tym serwerze.",
       "subscribeFailed": "Nie udało się zasubskrybować powiadomień push.",
       "alertTitle": "Powiadomienia przeglądarki wymagają uprawnień",
-      "alertDescription": "Aby otrzymywać alerty web push na tym urządzeniu, zezwól Swetrix na wysyłanie powiadomień w przeglądarce. Zarejestrujemy kanał powiadomień powiązany z tą przeglądarką."
-    }
+      "alertDescription": "Aby otrzymywać alerty web push na tym urządzeniu, zezwól Swetrix na wysyłanie powiadomień w przeglądarce. Zarejestrujemy kanał powiadomień powiązany z tą przeglądarką.",
+      "browserName": "Przeglądarka ({{platform}})"
+    },
+    "namePlaceholder": "Mój kanał alertów",
+    "confirmed": "Kanał powiadomień potwierdzony",
+    "unsubscribed": "Pomyślnie wypisano z tego kanału powiadomień",
+    "invalidStatus": "Nieprawidłowy status kanału powiadomień",
+    "invalidConfirmation": "Ten link potwierdzający jest nieprawidłowy lub wygasł",
+    "invalidUnsubscribe": "Ten link do wypisania się jest nieprawidłowy"
   },
   "goals": {
     "title": "Cele",
@@ -1364,7 +1451,13 @@
     "conversions": "Konwersje",
     "noData": "Brak danych o konwersjach",
     "noChartData": "Brak danych na wykresie dla wybranego okresu",
-    "conditionValueRequired": "Warunki celu wymagają określonej wartości. Usuń lub ustaw wartość dla filtrów oznaczonych jako \"nieustawione\"."
+    "conditionValueRequired": "Warunki celu wymagają określonej wartości. Usuń lub ustaw wartość dla filtrów oznaczonych jako \"nieustawione\".",
+    "loadError": "Nie udało się załadować celu",
+    "exactMatch": "Dokładne dopasowanie",
+    "relation": {
+      "AND": "ORAZ",
+      "OR": "LUB"
+    }
   },
   "featureFlags": {
     "title": "Feature flags",
@@ -1452,7 +1545,9 @@
     "xEvaluations": "{{count}} ocena(y)",
     "served": "Wyświetlone",
     "experimentLinked": "Eksperyment powiązany",
-    "experimentLinkedHint": "Ta flaga warunkuje kwalifikowalność do eksperymentu. Podział na warianty i decyzje o wynikach znajdują się w Eksperymentach."
+    "experimentLinkedHint": "Ta flaga warunkuje kwalifikowalność do eksperymentu. Podział na warianty i decyzje o wynikach znajdują się w Eksperymentach.",
+    "typeBoolean": "Logiczny (Wł./Wył.)",
+    "typeRollout": "Wdrażanie (Procentowe)"
   },
   "experiments": {
     "title": "Eksperymenty",
@@ -1687,7 +1782,10 @@
       }
     },
     "filterExperiments": "Filtruj eksperymenty",
-    "noExperimentsMatchFilter": "Brak eksperymentów pasujących do filtra"
+    "noExperimentsMatchFilter": "Brak eksperymentów pasujących do filtra",
+    "variant": "Wariant",
+    "variantWithLetter": "Wariant {{letter}}",
+    "resultsLoadError": "Nie udało się załadować wyników"
   },
   "error": {
     "status": {
@@ -1724,22 +1822,22 @@
       "scopes": {
         "all": "Wszystkie boty",
         "ai": "Ruch AI",
-        "blocked": "Zablokowane"
+        "blocked": "Ignorowane"
       },
       "metrics": {
         "total": "Żądania botów",
         "ai": "Żądania AI",
-        "allowed": "Dozwolone przez Shields",
-        "blocked": "Zablokowane przez Shields"
+        "allowed": "Śledzone żądania",
+        "blocked": "Ignorowane żądania"
       },
       "requests": "Żądania",
-      "allowed": "Dozwolone",
-      "blocked": "Zablokowane",
+      "allowed": "Śledzone",
+      "blocked": "Ignorowane",
       "panels": {
         "providers": "Dostawcy",
         "bots": "Boty",
         "purposes": "Cel",
-        "reasons": "Powody blokady",
+        "reasons": "Powody wykrycia",
         "pages": "Żądane strony",
         "countries": "Kraje"
       },
@@ -1767,7 +1865,7 @@
       "coverageTitle": "Co zlicza Swetrix?",
       "docs": "Przewodnik po analityce botów",
       "coverage": "Są to żądania do Swetrix. Skrypt śledzący w przeglądarce widzi boty uruchamiające JavaScript. Aby uwzględnić roboty pobierające tylko HTML, wysyłaj odsłony z serwera, używając oryginalnego nagłówka User-Agent. Dostawca i cel są określane na podstawie zgłoszonej tożsamości bota.",
-      "retention": "Dozwolone żądania zliczają zarejestrowane odsłony, zdarzenia niestandardowe, kliknięcia wychodzące i błędy. Shields zlicza również blokady żądań pomocniczych, takich jak sygnały aktywności (heartbeats) i przesyłanie nagrań sesji. Zablokowane wpisy są przechowywane przez 90 dni. Starsze wpisy zawierają tylko czas, kraj i powód.",
+      "retention": "Śledzone żądania pojawiają się w statystykach jako odsłony, zdarzenia niestandardowe, kliknięcia wychodzące lub błędy. Shields wyklucza ignorowane żądania ze standardowych statystyk. Możesz je tutaj przeglądać przez maksymalnie 90 dni, w tym ignorowane sygnały heartbeat i przesyłane nagrania sesji. Starsze rekordy pokazują tylko czas, kraj i powód wykrycia.",
       "emptyState": {
         "all": {
           "title": "Brak ruchu botów w tym okresie",
@@ -1778,8 +1876,8 @@
           "description": "Wiele robotów AI pobiera tylko HTML. Możesz śledzić ich wizyty, wysyłając odsłony ze swojego serwera z oryginalnym nagłówkiem User-Agent robota."
         },
         "blocked": {
-          "title": "Brak żądań zablokowanych przez Shields",
-          "description": "Gdy Shields odfiltruje żądanie, tutaj pojawi się powód jego wykrycia. Dozwolony ruch możesz przeglądać w sekcji Wszystkie boty."
+          "title": "Brak ignorowanych żądań w tym okresie",
+          "description": "Gdy Shields zignoruje żądanie, zobaczysz tutaj dlaczego. Wybierz Wszystkie boty, aby zobaczyć śledzone żądania."
         },
         "filtered": {
           "title": "Brak pasujących żądań botów",
@@ -1794,7 +1892,7 @@
         "providers": "Nie zidentyfikowano dostawcy dla tych żądań.",
         "bots": "Nie zidentyfikowano nazwy bota dla tych żądań.",
         "purposes": "Nie zarejestrowano celu dla tych żądań.",
-        "reasons": "Nie zarejestrowano powodów blokady.",
+        "reasons": "Nie zarejestrowano żadnych powodów wykrycia.",
         "pages": "Nie zarejestrowano ścieżki strony dla tych żądań.",
         "countries": "Nie zarejestrowano kraju dla tych żądań."
       }
@@ -1839,7 +1937,8 @@
       "allPositions": "Wszystkie pozycje",
       "noPositionData": "Brak danych o pozycji",
       "quadrant": "Kwadrant SEO",
-      "quadrantTooltip": "Każda bańka to zapytanie wyszukiwania. Oś X to pozycja w rankingu (po lewej = wyższa pozycja), oś Y to współczynnik klikalności (CTR), a rozmiar bańki odzwierciedla liczbę wyświetleń.\n\n<highlight>Lewy górny</highlight>: wysoka pozycja + wysoki CTR (twoje najlepsze wyniki).\n<highlight>Lewy dolny</highlight>: wysoka pozycja, ale niski CTR (popraw tytuł i opis).\n<highlight>Prawy górny</highlight>: niska pozycja, ale wysoki CTR (wypromuj je na 1. stronę, aby uzyskać duże korzyści).\n<highlight>Prawy dolny</highlight>: niska pozycja + niski CTR (najniższy priorytet)."
+      "quadrantTooltip": "Każda bańka to zapytanie wyszukiwania. Oś X to pozycja w rankingu (po lewej = wyższa pozycja), oś Y to współczynnik klikalności (CTR), a rozmiar bańki odzwierciedla liczbę wyświetleń.\n\n<highlight>Lewy górny</highlight>: wysoka pozycja + wysoki CTR (twoje najlepsze wyniki).\n<highlight>Lewy dolny</highlight>: wysoka pozycja, ale niski CTR (popraw tytuł i opis).\n<highlight>Prawy górny</highlight>: niska pozycja, ale wysoki CTR (wypromuj je na 1. stronę, aby uzyskać duże korzyści).\n<highlight>Prawy dolny</highlight>: niska pozycja + niski CTR (najniższy priorytet).",
+      "weekOf": "Tydzień od {{date}}"
     },
     "passwordProtectedHint": "Wprowadź hasło projektu, aby wyświetlić ten dashboard.",
     "captchaCompletions": "Ukończenia CAPTCHA",
@@ -2408,8 +2507,8 @@
       "organisationHint": "Powiąż ten projekt z organizacją, aby dać jej członkom dostęp do podglądu. Administratorzy organizacji mogą zarządzać ustawieniami projektu, podczas gdy właściciele projektu pozostają odpowiedzialni za rozliczenia.",
       "organisationUnavailable": "Wybrana organizacja nie jest już dostępna. Wybierz inną opcję, aby kontynuować.",
       "shields": "Tarcze",
-      "blockedTraffic": "Zablokowany ruch",
-      "blockedTrafficHint": "Wgląd w żądania botów, które odfiltrowaliśmy, zanim dotarły do Twojego panelu.",
+      "blockedTraffic": "Ignorowany ruch",
+      "blockedTrafficHint": "Zobacz, które żądania botów zignorował Shields i dlaczego.",
       "access": "Ustawienia dostępu",
       "gsc": {
         "connect": "Połącz Google Search Console, aby zobaczyć, jakie zapytania w wyszukiwarce sprowadzają użytkowników na Twoją stronę.",
@@ -2521,9 +2620,11 @@
         "upgradeRequired": "Zaktualizuj, aby odblokować dłuższe przechowywanie powtórek.",
         "upgradeTitle": "Potrzebujesz większej pojemności powtórek?",
         "upgradeDescription": "Dłuższe przechowywanie i wyższa pojemność powtórek są dostępne w ramach zaktualizowanych uprawnień do powtórek.",
-        "upgradeCta": "Przejdź do płatności"
+        "upgradeCta": "Przejdź do płatności",
+        "invalidRetention": "Wybierz prawidłowy okres przechowywania nagrań sesji"
       },
       "warehouse": {
+        "cloudOnly": "Połączenia z hurtowniami danych są dostępne w Swetrix Cloud.",
         "upgradeTitle": "Dostępne w planach Plus i Enterprise",
         "upgradeDescription": "Zaktualizuj plan do wersji Plus, aby włączyć zaplanowane eksporty do BigQuery i eksportowanie surowych danych przez API do swoich potoków danych.",
         "askOwner": "Poproś właściciela projektu o zaktualizowanie planu do wersji Plus, aby włączyć zaplanowane eksporty do BigQuery i eksportowanie surowych danych przez API.",
@@ -2741,14 +2842,14 @@
         }
       },
       "botProtectionReport": {
-        "subtitle_one": "zablokowane żądanie bota",
-        "subtitle_few": "zablokowane żądania botów",
-        "subtitle_many": "zablokowanych żądań botów",
-        "subtitle_other": "zablokowanych żądań botów",
+        "subtitle_one": "zignorowane żądanie bota",
+        "subtitle_few": "zignorowane żądania botów",
+        "subtitle_many": "zignorowanych żądań botów",
+        "subtitle_other": "zignorowanego żądania bota",
         "loading": "Ładowanie raportu ochrony przed botami",
         "classification": "Klasyfikacja",
         "topCountries": "Najlepsze kraje",
-        "empty": "Brak zablokowanego ruchu botów w tym okresie.",
+        "empty": "Brak ignorowanych żądań botów w tym okresie.",
         "periodLabel": "Przedział czasu",
         "periods": {
           "7d": "7 dni",
@@ -2763,7 +2864,7 @@
           "referrer_spam": "Spam w referrerze",
           "datacenter_ip": "IP centrum danych"
         },
-        "learnMore": "Dowiedz się, jak blokujemy boty"
+        "learnMore": "Dowiedz się, jak Swetrix filtruje ruch botów"
       },
       "updated": "Ustawienia projektu zostały zaktualizowane",
       "autosave": {
@@ -2898,7 +2999,8 @@
       },
       "protected": "Chronione hasłem",
       "protectedHint": "Możesz zabezpieczyć swój projekt hasłem. Tylko osoby, które znają hasło, będą miały do niego dostęp przez udostępniony link.",
-      "password": "Hasło do panelu"
+      "password": "Hasło do panelu",
+      "untitledProject": "Projekt bez nazwy"
     },
     "captcha": {
       "settings": {
@@ -3055,7 +3157,8 @@
           "bar": "Słupkowy",
           "pie": "Kołowy",
           "donut": "Pierścieniowy"
-        }
+        },
+        "rendering": "Renderowanie wykresu…"
       },
       "tools": {
         "getProjectInfo": "Pobrano informacje o projekcie",
@@ -3154,8 +3257,26 @@
         "minutes": "{{count}} min",
         "hours": "{{count}} godz.",
         "days": "{{count}} dni"
-      }
-    }
+      },
+      "removeTag": "Usuń tag {{tag}}",
+      "markdown": {
+        "chart": "Wykres",
+        "chartLabel": "Wykres · {{label}}",
+        "chartPending": "Wykres w toku",
+        "used": "Użyto {{tool}}",
+        "toolsUsed": "Użyte narzędzia",
+        "metadata": "Projekt {{project}} · Wyeksportowano {{date}}",
+        "you": "Ty",
+        "assistant": "Asystent"
+      },
+      "interrupted": "Odpowiedź została przerwana. Spróbuj ponownie."
+    },
+    "collapseVersions": "Zwiń wersje",
+    "expandVersions": "Rozwiń wersje",
+    "zoomIn": "Przybliż",
+    "zoomOut": "Oddal",
+    "avgLoadTime": "Średni czas ładowania",
+    "versus": "vs"
   },
   "billing": {
     "update": "Szczegóły płatności",
@@ -3336,7 +3457,8 @@
     "invoicesEmptyDesc": "Gdy zostanie pobrana opłata za subskrypcję, rachunki pojawią się tutaj.",
     "invoicesLoadError": "Nie udało się załadować faktur. Spróbuj ponownie później.",
     "invoicesRetry": "Spróbuj ponownie",
-    "invoicesPaddleNote": "Płatności są przetwarzane przez Paddle, naszego autoryzowanego sprzedawcę. Rachunki otwierają się na stronie paddle.com."
+    "invoicesPaddleNote": "Płatności są przetwarzane przez Paddle, naszego autoryzowanego sprzedawcę. Rachunki otwierają się na stronie paddle.com.",
+    "paymentTitle": "Płatność Swetrix"
   },
   "modals": {
     "paidFeature": {
@@ -3351,7 +3473,9 @@
       "editTitle": "Edytuj lejek",
       "name": "Nazwa lejka",
       "steps": "Etapy lejka",
-      "addStep": "Dodaj jeszcze jeden krok"
+      "addStep": "Dodaj jeszcze jeden krok",
+      "eventPlaceholder": "Rejestracja",
+      "removeStep": "Usuń krok {{step}}"
     },
     "annotation": {
       "addTitle": "Dodaj adnotację",
@@ -3520,7 +3644,7 @@
       "manualInvoicing": "Fakturowanie ręczne",
       "sla": "Enterprise SLA",
       "tooltips": {
-        "advancedBotDetection": "Swetrix filtruje zautomatyzowany ruch przed jego zapisaniem, od znanych botów i przeglądarek headless po bardziej rygorystyczne sprawdzanie podejrzanych nagłówków, ścieżek sondowania, referrer spamu oraz adresów IP centrów danych. Zablokowane żądania botów nigdy nie wliczają się do Twojego limitu zdarzeń.",
+        "advancedBotDetection": "Swetrix wykrywa znane boty i przeglądarki headless. Ścisłe filtrowanie sprawdza również podejrzane nagłówki, ścieżki sondujące, spam w odsyłaczach (referrer spam) oraz adresy IP centrów danych. Ignorowane żądania botów nigdy nie wliczają się do limitu zdarzeń.",
         "adBlockerBypass": "Kieruj skrypt śledzący i ruch analityczny przez zarządzane reverse proxy na własnej subdomenie, dzięki czemu żądania są obsługiwane z pierwszej strony (first-party) z Twojej domeny.",
         "googleAnalyticsImport": "Importuj historyczne dane analityczne do Swetrix z platform Google Analytics, Plausible, Fathom, Umami, Simple Analytics i innych, aby Twoje stare raporty pozostały dostępne po przejściu.",
         "eventsAndGoals": "Śledź niestandardowe zdarzenia i cele konwersji, w tym cele odsłon, cele zdarzeń i cele wielowarunkowe na podstawie filtrów ruchu, kampanii, urządzeń lub metadanych.",
@@ -3761,7 +3885,8 @@
       "traffic": {
         "title": "Analityka ruchu",
         "desc": "W czasie rzeczywistym sprawdzaj skąd przychodzą odwiedzający, jakie strony oglądają i jak z nich korzystają.",
-        "tip": "Monitoruj wizyty z całego świata bez użycia plików cookie."
+        "tip": "Monitoruj wizyty z całego świata bez użycia plików cookie.",
+        "visitor": "Odwiedzający"
       },
       "errors": {
         "title": "Śledzenie błędów",
@@ -3838,7 +3963,13 @@
     "agencies": "Analityka chroniąca prywatność dla agencji",
     "projectWithPassword": "Analityka strony – wymagane hasło",
     "subscribe": "Rozpocznij darmowy okres próbny",
-    "unsubscribe": "Zrezygnuj z raportów e-mail"
+    "unsubscribe": "Zrezygnuj z raportów e-mail",
+    "notificationChannel": "Kanał powiadomień",
+    "confirmChannel": "Potwierdź kanał powiadomień",
+    "unsubscribeNotifications": "Zrezygnuj z powiadomień",
+    "googleAnalyticsImportConnected": "Połączono import z Google Analytics",
+    "searchConsoleConnected": "Połączono Google Search Console",
+    "payment": "Płatność"
   },
   "description": {
     "default": "Swetrix to alternatywa dla Google Analytics, stawiająca prywatność na pierwszym miejscu i niewymagająca plików cookie, z analizą w czasie rzeczywistym, bez próbkowania oraz z wbudowanym monitorowaniem wydajności i błędów.",
@@ -3949,7 +4080,8 @@
     "features": "Funkcjonalności",
     "imprint": "Nota prawna",
     "cloudEdition": "Edycja chmurowa",
-    "starOnGithub": "Daj nam gwiazdkę na GitHubie"
+    "starOnGithub": "Daj nam gwiazdkę na GitHubie",
+    "ipGeolocation": "Geolokalizacja IP przez {{provider}}"
   },
   "apiKeys": {
     "title": "Klucze API",

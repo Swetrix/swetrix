@@ -1,12 +1,12 @@
 ---
 title: Bot Protection
 slug: /bot-protection
-description: "Configure Swetrix bot protection, review blocked traffic, and allow trusted IP addresses to keep automated visits out of your analytics."
+description: "Configure Swetrix bot protection, review ignored requests and set up trusted IP addresses."
 ---
 
-Swetrix automatically filters out automated traffic so the numbers in your dashboard reflect real visitors. Beyond user-agent matching, the **Strict** level inspects request headers, the URL being tracked, the source referrer, and the IP's network type — and gives you a per-project report of exactly how many requests were blocked and why.
+Shields filters automated traffic out of your analytics. The **Bots** report shows how many requests Swetrix tracked, how many it ignored and why. Your website controls which crawlers can access its pages.
 
-You will **never be billed for blocked bot requests**.
+You will **never be billed for ignored bot requests**.
 
 ## Where to find it
 
@@ -40,7 +40,7 @@ Each incoming request is evaluated against the checks below in this exact order.
 
 We match the `User-Agent` header against a comprehensive list of known bots (Googlebot, Bingbot, AhrefsBot, curl, headless tools, etc.) maintained by the [`isbot`](https://github.com/omrilotan/isbot) project. This catches search-engine crawlers, SEO tools, uptime monitors, and most scripts that don't bother to spoof their UA.
 
-Basic and Strict use this check to block requests. With filtering Off, Swetrix can still label recognised agents on accepted events.
+Basic and Strict ignore requests that match this check. With filtering Off, Swetrix can still identify recognised bots on tracked events.
 
 ### 2. Headless browser fingerprint
 
@@ -98,15 +98,15 @@ This check runs at **Strict** only and is only available on **Swetrix Cloud**.
 
 ## Reading the report
 
-Open **Security → Bots** on the analytics dashboard and select **Blocked**. The timeline shows when Shields filtered requests. The reason and country breakdowns also cover older blocks. Newly recorded requests can additionally identify a crawler, its operator, its declared purpose, and the page. Each blocked request has one detection reason.
+Open **Security → Bots** and select **Ignored**. The timeline shows when Shields ignored requests. **Detection reasons** shows why, with one reason per ignored request. The reason and country breakdowns include older records. Newer records can also identify the crawler, its operator, its declared purpose and the page.
 
 The dashboard remains available at every protection level. See [Bot analytics](/analytics-dashboard/bots) for details on crawler coverage and AI traffic.
 
 ## Privacy
 
-Swetrix retains blocked request records for **90 days** unless you set a shorter [retention period](/data-retention). Each record contains the project ID, time, detection reason, and country when available. New records can also include the tracking endpoint, page path without its query string or fragment, and the bot name, provider, and purpose. The block record omits the raw IP address, user-agent string, and referrer.
+Swetrix keeps records of ignored requests for **90 days** unless you set a shorter [retention period](/data-retention). Each record contains the project ID, time, detection reason, and country when available. New records can also include the tracking endpoint, page path without its query string or fragment, and the bot name, provider, and purpose. These records omit the raw IP address, user-agent string, and referrer.
 
-Recognised bots whose events pass Shields carry classification fields on the regular analytics event. Those events follow the project's normal event retention.
+For tracked requests from recognised bots, Swetrix stores the bot classification on the analytics event. These events follow the project's normal event retention.
 
 ## What about false positives?
 
@@ -123,7 +123,7 @@ If you suspect a false positive, switch to **Basic** to isolate the cause: the o
 
 ## Trusted IP addresses
 
-The **Trusted IP addresses** field on the Shields tab lets you exempt specific IPs (or CIDR ranges) from bot detection entirely. Requests from a trusted IP skip the whole detection chain — none of the six checks run, no block is recorded, and the event is processed as regular traffic.
+The **Trusted IP addresses** field on the Shields tab lets you exempt specific IPs (or CIDR ranges) from bot detection entirely. Requests from a trusted IP skip all six checks. Swetrix processes them as regular traffic and leaves them out of the Bots report.
 
 The most common reason to use it is **server-side event tracking on Strict mode**: events sent from your own backend (via `@swetrix/node` or the [Events API](/events-api)) originate from a hosting provider's network, so the `datacenter_ip` check would classify them as bot traffic and silently drop them. Add your servers' egress IPs to the trusted list and they'll pass.
 
@@ -134,9 +134,9 @@ The most common reason to use it is **server-side event tracking on Strict mode*
 
 ## When bots are detected
 
-When Shields blocks a tracking request, Swetrix:
+When Shields ignores a tracking request, Swetrix takes three steps.
 
-1. Records the block in the `bot_blocks` table (used by the report).
+1. Records the ignored request in the `bot_blocks` table for the Bots report.
 2. Returns a `200 OK` response — the same status a successful pageview would get.
 3. **Does not** save a pageview, custom event, error, or session for the request.
 
@@ -150,9 +150,9 @@ The other five detections (user agent, headless browser, suspicious headers, pro
 
 ## FAQ
 
-### Do blocked requests count toward my plan's event quota?
+### Do ignored requests count toward my plan's event quota?
 
-No. Shields drops blocked requests before recording a billable event. Bot events accepted into regular analytics count like other accepted events.
+No. Ignored requests stay out of your event quota. Tracked bot events count like other events in your analytics.
 
 ### Can I add my own UA rules or IP ranges?
 
@@ -168,8 +168,8 @@ Events sent from a backend originate from a datacenter IP, so Strict mode's `dat
 
 ### Why does my report only show one or two reasons?
 
-Each request is matched against checks in priority order and the first match wins. If almost all your bot traffic is caught by the user-agent check (which runs first), you won't see any `referrer_spam` or `datacenter_ip` blocks — those checks only fire on requests that already passed the earlier ones.
+Shields records the first matching reason for each ignored request. If the user-agent check catches most bots, you may see few or no requests with the `referrer_spam` or `datacenter_ip` reason.
 
 ### How fast is the detection?
 
-The whole detection pass is in-memory and runs in well under a millisecond per request. The block insert into ClickHouse is fire-and-forget, so even bot floods don't degrade your tracking endpoint's response time.
+The detection checks run in memory. Swetrix writes ignored requests to ClickHouse asynchronously, so the tracking endpoint can respond without waiting for the write.

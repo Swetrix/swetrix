@@ -273,7 +273,7 @@ const DashboardHeader = ({
         {showCompare && isActiveCompare ? (
           <>
             <div className='text-md mx-2 font-medium whitespace-pre-line text-gray-600 dark:text-gray-200'>
-              vs
+              {t('project.versus')}
             </div>
             <Dropdown
               items={periodPairsCompare}

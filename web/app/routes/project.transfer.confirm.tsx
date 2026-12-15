@@ -4,6 +4,7 @@ import { useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl } from '~/lib/constants'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
@@ -32,13 +33,18 @@ export interface TransferConfirmLoaderData {
 }
 
 export async function loader({
+  context,
   request,
 }: LoaderFunctionArgs): Promise<TransferConfirmLoaderData> {
+  const { t } = getInstance(context)
   const url = new URL(request.url)
   const token = url.searchParams.get('token')
 
   if (!token) {
-    return { success: false, error: 'Invalid or expired token' }
+    return {
+      success: false,
+      error: t('apiNotifications.invalidOrExpiredToken'),
+    }
   }
 
   const result = await serverFetch(request, `project/transfer?token=${token}`)
@@ -47,7 +53,7 @@ export async function loader({
     const errorMessage =
       typeof result.error === 'string'
         ? result.error
-        : 'Invalid or expired token'
+        : t('apiNotifications.invalidOrExpiredToken')
     return { success: false, error: errorMessage }
   }
 
@@ -55,6 +61,7 @@ export async function loader({
 }
 
 export default function TransferConfirmRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<TransferConfirmLoaderData>()
 
   if (data.error) {
@@ -63,8 +70,8 @@ export default function TransferConfirmRoute() {
         type='error'
         title={data.error}
         actions={[
-          { label: 'Dashboard', to: routes.dashboard, primary: true },
-          { label: 'Support', to: routes.contact },
+          { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+          { label: t('footer.support'), to: routes.contact },
         ]}
       />
     )
@@ -73,8 +80,10 @@ export default function TransferConfirmRoute() {
   return (
     <StatusPage
       type='success'
-      title='Project transfer accepted'
-      actions={[{ label: 'Dashboard', to: routes.dashboard, primary: true }]}
+      title={t('apiNotifications.transferAccepted')}
+      actions={[
+        { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+      ]}
     />
   )
 }

@@ -960,7 +960,7 @@ const Footer = ({ showDBIPMessage }: FooterProps) => {
                       rel='noopener noreferrer'
                       className='text-gray-200 transition-colors hover:text-white'
                     >
-                      IP Geolocation by DB-IP
+                      {t('footer.ipGeolocation', { provider: 'DB-IP' })}
                     </a>
                   </>
                 ) : null}

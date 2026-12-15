@@ -121,12 +121,20 @@ const CAPTCHA_DIMENSIONS = [
 
 const SEO_DIMENSIONS = ['query', 'page', 'country', 'device']
 
+export const BOT_FILTERS = [
+  { dimension: 'provider', param: 'botProvider', breakdown: 'providers' },
+  { dimension: 'purpose', param: 'botPurpose', breakdown: 'purposes' },
+  { dimension: 'page', param: 'botPage', breakdown: 'pages' },
+  { dimension: 'country', param: 'botCountry', breakdown: 'countries' },
+] as const
+
 export const VALID_DIMENSIONS_BY_TYPE: Record<V2DataType, string[]> = {
   traffic: TRAFFIC_DIMENSIONS,
   performance: PERFORMANCE_DIMENSIONS,
   errors: ERROR_DIMENSIONS,
   captcha: CAPTCHA_DIMENSIONS,
   seo: SEO_DIMENSIONS,
+  bots: BOT_FILTERS.map(({ dimension }) => dimension),
 }
 
 export const ALL_VALID_DIMENSIONS = Array.from(

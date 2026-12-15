@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { QueryClient, QueryObserver, queryOptions } from '@tanstack/react-query'
 
 import { compileTestModule } from './compile-test-module.mjs'
 
@@ -17,9 +17,11 @@ const loadQueries = compileTestModule(
 
 const params = {
   scope: 'ai',
-  provider: 'OpenAI',
-  page: '/pricing & plans',
-  country: 'GB',
+  filters: [
+    { dimension: 'provider', operator: 'is', value: 'OpenAI' },
+    { dimension: 'page', operator: 'contains', value: '/pricing & plans' },
+    { dimension: 'country', operator: 'is_not', value: 'GB' },
+  ],
   timezone: 'Europe/London',
   timeBucket: 'day',
   from: '2026-03-01',
@@ -37,7 +39,8 @@ function queries(fetch) {
   return loadQueries({
     require: (id) => {
       if (id === '~/api/v2/endpoints') return endpoints
-      if (id === '@tanstack/react-query') return { useQuery: (opts) => opts }
+      if (id === '@tanstack/react-query')
+        return { queryOptions, useQuery: (opts) => opts }
       assert.equal(id, '~/providers/CurrentProjectProvider')
       return { useCurrentProject: () => ({ id: 'demo' }) }
     },
@@ -50,7 +53,10 @@ test('Bots requests cache each panel separately and preserve project access and 
     const { pathname, searchParams } = new URL(url, 'https://swetrix.test')
     const dimension = searchParams.get('dimension')
     searchParams.delete('dimension')
-    assert.deepEqual(Object.fromEntries(searchParams), params)
+    assert.deepEqual(Object.fromEntries(searchParams), {
+      ...params,
+      filters: JSON.stringify(params.filters),
+    })
     assert.equal(headers['x-password'], 'password')
     assert.ok(signal instanceof AbortSignal)
     calls.push([pathname, dimension])
@@ -101,7 +107,11 @@ test('Bots defers offscreen breakdowns and only requests applicable AI referrals
   for (const filter of [
     { scope: 'blocked' },
     { scope: 'all' },
-    { purpose: 'ai_answer' },
+    {
+      filters: [
+        { dimension: 'purpose', operator: 'is_not', value: 'ai_answer' },
+      ],
+    },
   ]) {
     assert.equal(
       hooks.useBotReferralsQuery({ ...params, ...filter }).enabled,

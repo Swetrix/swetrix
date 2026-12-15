@@ -1,3 +1,4 @@
+import { t } from 'i18next'
 import { useCallback } from 'react'
 
 import type {
@@ -30,7 +31,7 @@ export function useAuthProxy() {
       const result =
         (await response.json()) as ProxyResponse<SSOAuthURLResponse>
       if (result.error || !result.data) {
-        throw new Error(result.error || 'Failed to generate SSO URL')
+        throw new Error(result.error || t('apiNotifications.ssoStartFailed'))
       }
       return result.data
     },
@@ -55,7 +56,7 @@ export function useAuthProxy() {
       })
       const result = (await response.json()) as ProxyResponse<SSOHashResponse>
       if (result.error || !result.data) {
-        throw new Error(result.error || 'Failed to get JWT by SSO hash')
+        throw new Error(result.error || t('apiNotifications.ssoFailed'))
       }
       return result.data
     },
@@ -128,7 +129,9 @@ export function useAuthProxy() {
       })
       const result = (await response.json()) as ProxyResponse<{ pid: string }>
       if (result.error || !result.data) {
-        throw new Error(result.error || 'Failed to process GSC token')
+        throw new Error(
+          result.error || t('apiNotifications.searchConsoleFailed'),
+        )
       }
       return result.data
     },
@@ -144,7 +147,9 @@ export function useAuthProxy() {
       })
       const result = (await response.json()) as ProxyResponse<{ pid: string }>
       if (result.error || !result.data) {
-        throw new Error(result.error || 'Failed to process GA4 import token')
+        throw new Error(
+          result.error || t('apiNotifications.googleAnalyticsFailed'),
+        )
       }
       return result.data
     },
@@ -161,7 +166,7 @@ export function useAuthProxy() {
       })
       const result = (await response.json()) as ProxyResponse<AuthMeResponse>
       if (result.error || !result.data) {
-        throw new Error(result.error || 'Failed to fetch user')
+        throw new Error(result.error || t('apiNotifications.loadUserFailed'))
       }
       return result.data
     },
@@ -193,7 +198,7 @@ export function useAuthProxy() {
       const result =
         (await response.json()) as ProxyResponse<SSOHashSuccessResponse>
       if (result.error || !result.data) {
-        throw new Error(result.error || 'Failed to link SSO account')
+        throw new Error(result.error || t('apiNotifications.ssoLinkFailed'))
       }
       return result.data
     },

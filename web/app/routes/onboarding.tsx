@@ -8,6 +8,7 @@ import { data, redirect } from 'react-router'
 import { SitemapFunction } from 'remix-sitemap'
 
 import { getAuthenticatedUser, serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl } from '~/lib/constants'
 import { DEFAULT_METAINFO, Metainfo } from '~/lib/models/Metainfo'
 import { Project } from '~/lib/models/Project'
@@ -23,9 +24,6 @@ import {
   createHeadersWithCookies,
 } from '~/utils/session.server'
 import { isValidHttpUrl } from '~/utils/url'
-
-const INVALID_WEBSITE_URL_ERROR =
-  'Please enter a valid URL (e.g., https://example.com)'
 
 export const sitemap: SitemapFunction = () => ({
   exclude: true,
@@ -178,7 +176,8 @@ export interface OnboardingActionData {
   user?: User
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ context, request }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   redirectIfNotAuthenticated(request)
 
   const formData = await request.formData()
@@ -193,15 +192,15 @@ export async function action({ request }: ActionFunctionArgs) {
       const fieldErrors: OnboardingActionData['fieldErrors'] = {}
 
       if (!trimmedName) {
-        fieldErrors.name = 'Project name is required'
+        fieldErrors.name = t('project.settings.noNameError')
       }
 
       if (trimmedName.length > 50) {
-        fieldErrors.name = 'Project name must be 50 characters or less'
+        fieldErrors.name = t('project.settings.pxCharsError', { amount: 50 })
       }
 
       if (websiteUrl && !isValidHttpUrl(websiteUrl)) {
-        fieldErrors.websiteUrl = INVALID_WEBSITE_URL_ERROR
+        fieldErrors.websiteUrl = t('project.settings.invalidUrl')
       }
 
       if (fieldErrors.name || fieldErrors.websiteUrl) {
@@ -230,7 +229,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
         if (!authenticatedUser?.email) {
           return data<OnboardingActionData>(
-            { intent, error: 'Unable to update timezone' },
+            { intent, error: t('apiNotifications.timezoneUpdateFailed') },
             { status: 400 },
           )
         }
@@ -333,7 +332,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
     default:
       return data<OnboardingActionData>(
-        { error: 'Unknown action' },
+        { error: t('apiNotifications.unknownAction') },
         { status: 400 },
       )
   }

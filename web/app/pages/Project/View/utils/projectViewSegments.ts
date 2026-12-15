@@ -50,6 +50,7 @@ const ANALYTICS_TABS = new Set<ProjectTab>([
 
 const FILTER_OPTIONS_BY_TAB: Partial<Record<ProjectTab, string[]>> = {
   [PROJECT_TABS.traffic]: TRAFFIC_FILTER_OPTIONS,
+  [PROJECT_TABS.bots]: VALID_DIMENSIONS_BY_TYPE.bots,
   [PROJECT_TABS.performance]: PERFORMANCE_FILTER_COLUMNS,
   [PROJECT_TABS.seo]: SEO_FILTER_COLUMNS,
   [PROJECT_TABS.sessions]: TRAFFIC_FILTER_OPTIONS,
@@ -96,6 +97,10 @@ const getSupportedColumns = (tab: ProjectTab) => {
 
   if (tab === PROJECT_TABS.seo) {
     return SEO_FILTER_COLUMNS
+  }
+
+  if (tab === PROJECT_TABS.bots) {
+    return VALID_DIMENSIONS_BY_TYPE.bots
   }
 
   return []

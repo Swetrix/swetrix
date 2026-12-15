@@ -46,8 +46,9 @@ interface FilterRowsEditorProps {
   tnMapping: Record<string, string>
   initialFilters?: V2Filter[]
   currentFilters?: V2Filter[]
-  type: 'traffic' | 'errors'
+  type: 'traffic' | 'errors' | 'bots'
   filterOptions?: string[]
+  loadFilterValues?: (dimension: string) => Promise<string[]>
   onChange: (filters: V2Filter[]) => void
   resetKey?: string
   prefetchOnOpen?: boolean
@@ -254,6 +255,7 @@ const FilterRowsEditor = ({
   currentFilters = EMPTY_FILTERS,
   type,
   filterOptions,
+  loadFilterValues,
   onChange,
   resetKey,
   prefetchOnOpen,
@@ -343,7 +345,9 @@ const FilterRowsEditor = ({
       inFlightRef.current.add(column)
       setLoadingColumns((prev) => new Set(prev).add(column))
       try {
-        const { data } = await getDimensionValues(id, dimension, { type })
+        const data = loadFilterValues
+          ? await loadFilterValues(dimension)
+          : (await getDimensionValues(id, dimension, { type })).data
         const result = (data || []).map((item) =>
           typeof item === 'string'
             ? item
@@ -362,7 +366,7 @@ const FilterRowsEditor = ({
         })
       }
     },
-    [id, type, filterValuesCache, loadingColumns],
+    [id, type, filterValuesCache, loadingColumns, loadFilterValues],
   )
 
   useEffect(() => {
@@ -659,6 +663,10 @@ const FilterRowsEditor = ({
               let displayFilter = value
               if (dimension === 'country') {
                 displayFilter = countries.getName(value, language) || value
+              } else if (dimension === 'purpose') {
+                displayFilter = t(`project.bots.purposes.${value}`, {
+                  defaultValue: value,
+                })
               }
               const operatorLabel =
                 operator === 'contains'

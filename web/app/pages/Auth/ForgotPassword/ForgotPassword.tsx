@@ -61,7 +61,7 @@ const ForgotPassword = () => {
                 autoComplete='email'
                 label={t('auth.common.email')}
                 error={actionData?.fieldErrors?.email}
-                placeholder='name@company.com'
+                placeholder={t('auth.common.emailPlaceholder')}
                 disabled={isSubmitting}
               />
               <Button

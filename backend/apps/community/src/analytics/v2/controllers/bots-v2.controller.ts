@@ -46,7 +46,7 @@ export class BotsV2Controller {
   @Auth(true, true)
   @ApiKeyAccess('analytics:read', 'params', 'pid')
   @CacheableAnalytics()
-  @ApiOperation({ summary: 'Bot request totals by AI and blocking status' })
+  @ApiOperation({ summary: 'Totals for tracked, ignored and AI bot requests' })
   async getSummary(
     @Param() { pid }: V2ProjectParamsDto,
     @Query() query: V2BotsQueryDto,
@@ -67,7 +67,7 @@ export class BotsV2Controller {
   @ApiKeyAccess('analytics:read', 'params', 'pid')
   @CacheableAnalytics()
   @ApiOperation({
-    summary: 'Bot requests by time bucket, blocking status and AI purpose',
+    summary: 'Tracked and ignored bot requests by time bucket and AI purpose',
   })
   async getTimeseries(
     @Param() { pid }: V2ProjectParamsDto,

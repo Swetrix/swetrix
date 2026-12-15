@@ -130,7 +130,7 @@ const InvitationSignup = () => {
             type='email'
             label={t('auth.common.email')}
             error={getFieldError('email')}
-            placeholder='name@company.com'
+            placeholder={t('auth.common.emailPlaceholder')}
             readOnly
             defaultValue={invitation.email}
           />

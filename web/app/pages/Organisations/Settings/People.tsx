@@ -526,7 +526,7 @@ const People = ({ organisation }: PeopleProps) => {
               type='email'
               label={t('auth.common.email')}
               value={form.email}
-              placeholder='you@example.com'
+              placeholder={t('common.emailPlaceholder')}
               className='mt-4'
               onChange={handleInput}
               error={beenSubmitted ? errors.email : null}

@@ -188,6 +188,7 @@ const FeatureVisualization = ({
   deviceInfo?: { browser: string | null; os: string | null }
   country?: string | null
 }) => {
+  const { t } = useTranslation('common')
   const { theme } = useTheme()
 
   const browserLogo =
@@ -245,13 +246,13 @@ const FeatureVisualization = ({
           <div />
           <div className='flex justify-center pt-0'>
             <IconNode label={deviceInfo?.browser || 'Chrome'}>
-              <img src={browserLogo} alt='Browser' className='size-7' />
+              <img src={browserLogo} alt='' className='size-7' />
             </IconNode>
           </div>
         </div>
 
         <div className='relative mt-4 flex justify-center'>
-          <IconNode label='Visitor'>
+          <IconNode label={t('onboarding.features.traffic.visitor')}>
             <UserIcon
               className='size-8 text-indigo-600 dark:text-indigo-200'
               weight='duotone'
@@ -262,7 +263,7 @@ const FeatureVisualization = ({
         <div className='relative mt-4 grid grid-cols-3 gap-4'>
           <div className='flex justify-center'>
             <IconNode label={deviceInfo?.os || 'Windows'}>
-              <img src={osLogo} alt='OS' className='size-7' />
+              <img src={osLogo} alt='' className='size-7' />
             </IconNode>
           </div>
           <div />
@@ -327,7 +328,7 @@ const FeatureVisualization = ({
             <div className='min-w-0 flex-1'>
               <div className='flex items-baseline gap-2'>
                 <Text as='span' size='sm' weight='medium' colour='secondary'>
-                  Event
+                  {t('project.sessionReplay.timelineEvents.event')}
                 </Text>
                 <Text as='span' size='sm' weight='semibold'>
                   SIGNUP_CLICK
@@ -336,7 +337,7 @@ const FeatureVisualization = ({
               <div className='mt-0.5 flex items-center gap-1.5'>
                 <ClockIcon className='size-3.5 text-gray-700 dark:text-gray-200' />
                 <Text as='span' size='xs' colour='secondary'>
-                  1s
+                  {t('common.secondsShort', { amount: 1 })}
                 </Text>
               </div>
             </div>
@@ -350,7 +351,7 @@ const FeatureVisualization = ({
             <div className='min-w-0 flex-1'>
               <div className='flex items-baseline gap-2'>
                 <Text as='span' size='sm' weight='medium' colour='secondary'>
-                  Pageview
+                  {t('project.sessionReplay.timelineEvents.pageview')}
                 </Text>
                 <Text as='span' size='sm' weight='semibold'>
                   /pricing
@@ -359,7 +360,7 @@ const FeatureVisualization = ({
               <div className='mt-0.5 flex items-center gap-1.5'>
                 <ClockIcon className='size-3.5 text-gray-700 dark:text-gray-200' />
                 <Text as='span' size='xs' colour='secondary'>
-                  12s
+                  {t('common.secondsShort', { amount: 12 })}
                 </Text>
               </div>
             </div>
@@ -373,7 +374,7 @@ const FeatureVisualization = ({
             <div className='min-w-0 flex-1'>
               <div className='flex items-baseline gap-2'>
                 <Text as='span' size='sm' weight='medium' colour='secondary'>
-                  Pageview
+                  {t('project.sessionReplay.timelineEvents.pageview')}
                 </Text>
                 <Text as='span' size='sm' weight='semibold'>
                   /checkout
@@ -382,7 +383,7 @@ const FeatureVisualization = ({
               <div className='mt-0.5 flex items-center gap-1.5'>
                 <ClockIcon className='size-3.5 text-gray-700 dark:text-gray-200' />
                 <Text as='span' size='xs' colour='secondary'>
-                  5s
+                  {t('common.secondsShort', { amount: 5 })}
                 </Text>
               </div>
             </div>
@@ -778,7 +779,9 @@ const Onboarding = () => {
                                         ? '/assets/screenshot_dark.png'
                                         : '/assets/screenshot_light.png'
                                     }
-                                    alt='Swetrix Dashboard'
+                                    alt={t(
+                                      'checkout.features.cards.traffic.alt',
+                                    )}
                                     className='w-full'
                                   />
                                 </div>
@@ -860,7 +863,7 @@ const Onboarding = () => {
                             className='w-full'
                             width='100%'
                             height='auto'
-                            alt='Swetrix Error Tracking dashboard'
+                            alt={t('checkout.features.cards.errors.alt')}
                           />
                         </div>
                       </div>

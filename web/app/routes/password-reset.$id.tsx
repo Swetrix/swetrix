@@ -8,6 +8,7 @@ import { data, redirect } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl } from '~/lib/constants'
 import CreateNewPassword from '~/pages/Auth/CreateNewPassword'
 import { getDescription, getPreviewImage, getTitle } from '~/utils/seo'
@@ -49,7 +50,8 @@ export interface CreateNewPasswordActionData {
   timestamp?: number
 }
 
-export async function action({ request, params }: ActionFunctionArgs) {
+export async function action({ context, request, params }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   const { id } = params
   const formData = await request.formData()
   const password = formData.get('password')?.toString() || ''
@@ -58,15 +60,19 @@ export async function action({ request, params }: ActionFunctionArgs) {
   const fieldErrors: CreateNewPasswordActionData['fieldErrors'] = {}
 
   if (!isValidPassword(password)) {
-    fieldErrors.password = `Password must be at least ${MIN_PASSWORD_CHARS} characters`
+    fieldErrors.password = t('auth.common.xCharsError', {
+      amount: MIN_PASSWORD_CHARS,
+    })
   }
 
   if (password.length > MAX_PASSWORD_CHARS) {
-    fieldErrors.password = `Password must be at most ${MAX_PASSWORD_CHARS} characters`
+    fieldErrors.password = t('auth.common.passwordTooLong', {
+      amount: MAX_PASSWORD_CHARS,
+    })
   }
 
   if (password !== repeat) {
-    fieldErrors.repeat = 'Passwords do not match'
+    fieldErrors.repeat = t('auth.common.noMatchError')
   }
 
   if (fieldErrors.password || fieldErrors.repeat) {

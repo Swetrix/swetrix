@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { init } from 'i18next'
 import { askAI } from '../../app/api/index.ts'
+import en from '../../public/locales/en.json' with { type: 'json' }
 
 const event = (data) => `data: ${JSON.stringify(data)}\n\n`
 const encoder = new TextEncoder()
@@ -60,12 +62,13 @@ test('a stream error is terminal and preserves text already delivered', async (t
 })
 
 test('a disconnected stream is not treated as a successful answer', async (t) => {
+  await init({ lng: 'en', resources: { en: { translation: en } } })
   const calls = await runStream(t, [
     event({ type: 'tool-call', toolName: 'getProjectInfo', args: {} }),
   ])
   assert.deepEqual(calls.tools, ['getProjectInfo'])
   assert.equal(calls.complete, 0)
-  assert.equal(calls.errors.length, 1)
+  assert.deepEqual(calls.errors, [en.project.askAi.interrupted])
 })
 
 test('stopping does not call completion or error handlers', async (t) => {

@@ -645,6 +645,7 @@ const HoverTooltip = ({
   rect,
   wrapperEl,
 }: HoverTooltipProps) => {
+  const { t } = useTranslation('common')
   if (!wrapperEl) return null
   const wrapperRect = wrapperEl.getBoundingClientRect()
   const top = rect.top - wrapperRect.top - 8
@@ -670,7 +671,7 @@ const HoverTooltip = ({
         colour='inherit'
         className='mt-0.5 max-w-64 leading-snug'
       >
-        {description || 'Unknown variable'}
+        {description || t('alert.template.unknownVariable')}
       </Text>
     </div>
   )

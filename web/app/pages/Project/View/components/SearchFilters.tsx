@@ -1,15 +1,21 @@
 import { SlidersHorizontalIcon } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
 
 import { V2Filter } from '~/api/v2/types'
+import { botBreakdownOptions, getBotScope } from '~/hooks/v2/useBotQueries'
+import { useV2CommonParams } from '~/hooks/v2/useV2Queries'
+import { BOT_FILTERS } from '~/lib/v2Dimensions'
 import Modal from '~/ui/Modal'
 import {
   filterToUrlKey,
   filterToUrlValue,
-  isFilterUrlKey,
+  removeFiltersFromUrl,
 } from '~/utils/analyticsUrl'
+
+import { useViewProjectContext } from '../ViewProject'
 
 import FilterRowsEditor from './FilterRowsEditor'
 
@@ -19,7 +25,6 @@ export const getFiltersUrlParams = (
   override: boolean,
   searchParams: URLSearchParams,
 ) => {
-  const currentUrlParams = new URLSearchParams(searchParams.toString())
   const resultingFilters: V2Filter[] = []
 
   if (override) {
@@ -44,16 +49,13 @@ export const getFiltersUrlParams = (
     resultingFilters.push(...Array.from(finalUniqueFiltersMap.values()))
   }
 
-  const newUrlParams = new URLSearchParams()
-
-  for (const [key, value] of currentUrlParams.entries()) {
-    if (!isFilterUrlKey(key)) {
-      newUrlParams.append(key, value)
-    }
-  }
+  const newUrlParams = removeFiltersFromUrl(searchParams)
 
   resultingFilters.forEach((filter) => {
-    newUrlParams.append(filterToUrlKey(filter), filterToUrlValue(filter))
+    newUrlParams.append(
+      filterToUrlKey(filter, searchParams),
+      filterToUrlValue(filter),
+    )
   })
 
   return newUrlParams
@@ -64,7 +66,7 @@ interface SearchFiltersProps {
   setShowModal: (show: boolean) => void
   tnMapping: Record<string, string>
   filters: V2Filter[]
-  type: 'traffic' | 'errors'
+  type: 'traffic' | 'errors' | 'bots'
   filterOptions?: string[]
 }
 
@@ -80,6 +82,29 @@ const SearchFilters = ({
   const [draftFilters, setDraftFilters] = useState<V2Filter[]>([])
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { timeBucket } = useViewProjectContext()
+  const { pid, common } = useV2CommonParams(type)
+  const scope = getBotScope(searchParams)
+
+  const loadBotFilterValues = useCallback(
+    async (dimension: string) => {
+      const filter = BOT_FILTERS.find((item) => item.dimension === dimension)
+      if (!filter) return []
+
+      const { data } = await queryClient.ensureQueryData(
+        botBreakdownOptions(pid, {
+          ...common,
+          scope,
+          timeBucket,
+          dimension: filter.breakdown,
+          filters: [],
+        }),
+      )
+      return data.map(({ name }) => name)
+    },
+    [pid, common, queryClient, scope, timeBucket],
+  )
 
   const closeModal = () => {
     setShowModal(false)
@@ -115,11 +140,13 @@ const SearchFilters = ({
       message={
         <div className='min-h-[280px] space-y-4'>
           <FilterRowsEditor
+            key={type === 'bots' ? searchParams.toString() : type}
             active={showModal}
             tnMapping={tnMapping}
             currentFilters={filters}
             type={type}
             filterOptions={filterOptions}
+            loadFilterValues={type === 'bots' ? loadBotFilterValues : undefined}
             onChange={setDraftFilters}
             prefetchOnOpen
             showCurrentFilters

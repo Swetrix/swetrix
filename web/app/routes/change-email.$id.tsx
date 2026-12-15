@@ -8,6 +8,7 @@ import { useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl } from '~/lib/constants'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
@@ -41,13 +42,15 @@ export interface ChangeEmailLoaderData {
 }
 
 export async function loader({
+  context,
   request,
   params,
 }: LoaderFunctionArgs): Promise<ChangeEmailLoaderData> {
+  const { t } = getInstance(context)
   const { id } = params
 
   if (!id) {
-    return { success: false, error: 'Invalid verification link' }
+    return { success: false, error: t('auth.verification.invalidLink') }
   }
 
   const result = await serverFetch(
@@ -60,7 +63,9 @@ export async function loader({
 
   if (result.error) {
     const errorMessage =
-      typeof result.error === 'string' ? result.error : 'Verification failed'
+      typeof result.error === 'string'
+        ? result.error
+        : t('auth.verification.failed')
     return { success: false, error: errorMessage }
   }
 
@@ -68,6 +73,7 @@ export async function loader({
 }
 
 export default function ChangeEmailRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<ChangeEmailLoaderData>()
 
   if (data.error) {
@@ -76,8 +82,8 @@ export default function ChangeEmailRoute() {
         type='error'
         title={data.error}
         actions={[
-          { label: 'Dashboard', to: routes.dashboard, primary: true },
-          { label: 'Support', to: routes.contact },
+          { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+          { label: t('footer.support'), to: routes.contact },
         ]}
       />
     )
@@ -86,8 +92,10 @@ export default function ChangeEmailRoute() {
   return (
     <StatusPage
       type='success'
-      title='Email changed successfully'
-      actions={[{ label: 'Dashboard', to: routes.dashboard, primary: true }]}
+      title={t('auth.verification.emailChanged')}
+      actions={[
+        { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+      ]}
     />
   )
 }

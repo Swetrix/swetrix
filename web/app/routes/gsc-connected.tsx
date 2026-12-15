@@ -1,6 +1,7 @@
+import { useTranslation } from 'react-i18next'
 import _replace from 'lodash/replace'
 import { useEffect, useState } from 'react'
-import type { LoaderFunctionArgs, MetaFunction } from 'react-router'
+import type { LoaderFunctionArgs } from 'react-router'
 import { redirect, useLoaderData, useNavigate } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
@@ -8,16 +9,13 @@ import { serverFetch } from '~/api/api.server'
 import { useAuthProxy } from '~/hooks/useAuthProxy'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
-import { getTitle } from '~/utils/seo'
+import { createNoIndexMeta } from '~/utils/seo'
 
 export const sitemap: SitemapFunction = () => ({
   exclude: true,
 })
 
-export const meta: MetaFunction = () => [
-  ...getTitle('Google Search Console Connected'),
-  { name: 'robots', content: 'noindex' },
-]
+export const meta = createNoIndexMeta('titles.searchConsoleConnected')
 
 export interface GscConnectedLoaderData {
   error?: string
@@ -66,6 +64,7 @@ export async function loader({
 }
 
 export default function GscConnectedRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<GscConnectedLoaderData>()
 
   // Always use client-side handler when loader indicates fallback
@@ -77,14 +76,15 @@ export default function GscConnectedRoute() {
   return (
     <StatusPage
       type='error'
-      title='Failed to connect Google Search Console'
-      description={data.error || 'Unknown error'}
-      actions={[{ label: 'Support', to: routes.contact }]}
+      title={t('apiNotifications.searchConsoleFailed')}
+      description={data.error || t('errorBoundary.unknownError')}
+      actions={[{ label: t('footer.support'), to: routes.contact }]}
     />
   )
 }
 
 function GscHashHandler() {
+  const { t } = useTranslation('common')
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const { processGSCToken } = useAuthProxy()
@@ -133,9 +133,9 @@ function GscHashHandler() {
     return (
       <StatusPage
         type='error'
-        title='Failed to connect Google Search Console'
-        description='Invalid callback parameters'
-        actions={[{ label: 'Support', to: routes.contact }]}
+        title={t('apiNotifications.searchConsoleFailed')}
+        description={t('apiNotifications.invalidCallback')}
+        actions={[{ label: t('footer.support'), to: routes.contact }]}
       />
     )
   }
@@ -144,9 +144,9 @@ function GscHashHandler() {
     return (
       <StatusPage
         type='error'
-        title='Failed to connect Google Search Console'
+        title={t('apiNotifications.searchConsoleFailed')}
         description={error}
-        actions={[{ label: 'Support', to: routes.contact }]}
+        actions={[{ label: t('footer.support'), to: routes.contact }]}
       />
     )
   }

@@ -7,6 +7,7 @@ import type {
 import { data, redirect, useLoaderData, useParams } from 'react-router'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { TwoFactorRequiredPage } from '~/components/TwoFactorRequiredNotice'
 import { useProjectAccessRevalidation } from '~/hooks/useProjectAccessRevalidation'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
@@ -27,7 +28,8 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData: data }) => {
   if (data && 'twoFactorRequiredBy' in data && data.twoFactorRequiredBy) {
     return getTitle(t('dashboard.twoFactorRequired'))
   }
-  const projectName = data?.project?.name || 'Project'
+  const projectName =
+    data?.project?.name || t('profileSettings.sharedTable.project')
   const title = `${t('project.settings.settings')} ${projectName}`
 
   return [
@@ -37,13 +39,14 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData: data }) => {
   ]
 }
 
-export async function loader({ request, params }: LoaderFunctionArgs) {
+export async function loader({ context, request, params }: LoaderFunctionArgs) {
+  const { t } = getInstance(context)
   redirectIfNotAuthenticated(request)
 
   const { id } = params
 
   if (!id) {
-    throw new Response('Project ID is required', { status: 400 })
+    throw new Response(t('apiNotifications.projectIdRequired'), { status: 400 })
   }
 
   const result = await serverFetch<Project>(request, `project/${id}`)
@@ -122,7 +125,8 @@ export interface ProjectSettingsActionData {
   warehouseConnection?: DataWarehouseConnection | null
 }
 
-export async function action({ request, params }: ActionFunctionArgs) {
+export async function action({ context, request, params }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   redirectIfNotAuthenticated(request)
 
   const { id } = params
@@ -139,7 +143,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
         return data<ProjectSettingsActionData>(
           {
             intent,
-            error: 'Data warehouse connections are available on Swetrix Cloud.',
+            error: t('project.settings.warehouse.cloudOnly'),
           },
           { status: 404 },
         )
@@ -147,7 +151,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!id) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Project ID is required' },
+          { intent, error: t('apiNotifications.projectIdRequired') },
           { status: 400 },
         )
       }
@@ -247,7 +251,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
       const fieldErrors: ProjectSettingsActionData['fieldErrors'] = {}
 
       if (name && name.length > 50) {
-        fieldErrors.name = 'Project name must be 50 characters or less'
+        fieldErrors.name = t('project.settings.pxCharsError', { amount: 50 })
       }
 
       if (
@@ -256,7 +260,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
         !isValidAnalyticsRetentionDays(analyticsRetentionDays)
       ) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Choose a valid analytics retention period' },
+          { intent, error: t('project.settings.dataRetention.invalid') },
           { status: 400 },
         )
       }
@@ -264,8 +268,9 @@ export async function action({ request, params }: ActionFunctionArgs) {
       if (sessionReplayRetentionDays !== undefined) {
         const retention = Number(sessionReplayRetentionDays)
         if (![30, 90, 365, 1825].includes(retention)) {
-          fieldErrors.sessionReplayRetentionDays =
-            'Choose a valid session replay retention period'
+          fieldErrors.sessionReplayRetentionDays = t(
+            'project.settings.sessionReplays.invalidRetention',
+          )
         }
       }
 
@@ -399,7 +404,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
           {
             intent,
             fieldErrors: {
-              transferEmail: 'Please enter a valid email address',
+              transferEmail: t('auth.common.badEmailError'),
             },
           },
           { status: 400 },
@@ -506,7 +511,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!email) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Email is required' },
+          { intent, error: t('apiNotifications.emailRequired') },
           { status: 400 },
         )
       }
@@ -539,7 +544,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!subscriberId) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Subscriber ID is required' },
+          { intent, error: t('apiNotifications.subscriberIdRequired') },
           { status: 400 },
         )
       }
@@ -571,7 +576,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!subscriberId) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Subscriber ID is required' },
+          { intent, error: t('apiNotifications.subscriberIdRequired') },
           { status: 400 },
         )
       }
@@ -603,7 +608,10 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!email) {
         return data<ProjectSettingsActionData>(
-          { intent, fieldErrors: { email: 'Email is required' } },
+          {
+            intent,
+            fieldErrors: { email: t('apiNotifications.emailRequired') },
+          },
           { status: 400 },
         )
       }
@@ -635,7 +643,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!shareId) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Share ID is required' },
+          { intent, error: t('apiNotifications.shareIdRequired') },
           { status: 400 },
         )
       }
@@ -663,7 +671,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!shareId) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Share ID is required' },
+          { intent, error: t('apiNotifications.shareIdRequired') },
           { status: 400 },
         )
       }
@@ -712,7 +720,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!provider || !apiKey) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Provider and API key are required' },
+          { intent, error: t('apiNotifications.providerApiKeyRequired') },
           { status: 400 },
         )
       }
@@ -767,7 +775,11 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!currency) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Currency is required', revenueCurrencyRequestId },
+          {
+            intent,
+            error: t('apiNotifications.currencyRequired'),
+            revenueCurrencyRequestId,
+          },
           { status: 400 },
         )
       }
@@ -864,7 +876,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!propertyUri) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Property URI is required' },
+          { intent, error: t('apiNotifications.propertyUriRequired') },
           { status: 400 },
         )
       }
@@ -942,7 +954,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!file || !provider) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'File and provider are required' },
+          { intent, error: t('apiNotifications.fileProviderRequired') },
           { status: 400 },
         )
       }
@@ -975,7 +987,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!importId) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Import ID is required' },
+          { intent, error: t('apiNotifications.importIdRequired') },
           { status: 400 },
         )
       }
@@ -1008,7 +1020,12 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (result.error || !result.data?.url) {
         return data<ProjectSettingsActionData>(
-          { intent, error: (result.error as string) || 'Failed to connect' },
+          {
+            intent,
+            error:
+              (result.error as string) ||
+              t('apiNotifications.connectionFailed'),
+          },
           { status: result.status || 400 },
         )
       }
@@ -1048,7 +1065,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!propertyId) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Property ID is required' },
+          { intent, error: t('apiNotifications.propertyIdRequired') },
           { status: 400 },
         )
       }
@@ -1099,7 +1116,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
       const proxyDomainId = formData.get('id')?.toString()
       if (!proxyDomainId) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Proxy domain ID is required' },
+          { intent, error: t('apiNotifications.proxyDomainIdRequired') },
           { status: 400 },
         )
       }
@@ -1131,7 +1148,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!hostname) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Hostname is required' },
+          { intent, error: t('apiNotifications.hostnameRequired') },
           { status: 400 },
         )
       }
@@ -1167,7 +1184,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!proxyDomainId) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Proxy domain ID is required' },
+          { intent, error: t('apiNotifications.proxyDomainIdRequired') },
           { status: 400 },
         )
       }
@@ -1196,7 +1213,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!proxyDomainId) {
         return data<ProjectSettingsActionData>(
-          { intent, error: 'Proxy domain ID is required' },
+          { intent, error: t('apiNotifications.proxyDomainIdRequired') },
           { status: 400 },
         )
       }
@@ -1226,7 +1243,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
     default:
       return data<ProjectSettingsActionData>(
-        { error: 'Unknown action' },
+        { error: t('apiNotifications.unknownAction') },
         { status: 400 },
       )
   }

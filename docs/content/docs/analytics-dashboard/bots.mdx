@@ -3,15 +3,20 @@ title: Bot analytics
 description: "See which bots and AI crawlers reach your site, what pages they request, and which tracking requests Shields filters."
 ---
 
-Open **Security → Bots** in your project dashboard. Choose **All bots** for overall activity, **AI traffic** to investigate AI operators, or **Blocked** to review Shields decisions. The date picker and chart interval control the report.
+Open **Security → Bots** in your project dashboard. Choose **All bots** for overall activity, **AI traffic** to investigate AI operators, or **Ignored** to see which requests Shields excluded from your analytics and why. The date picker and chart interval control the report.
 
 ## Reading the numbers
 
-The timeline counts accepted bot events and tracking requests blocked by Shields. Accepted events include pageviews, custom events, outbound clicks, and errors. Shields can also block supporting requests such as heartbeats and replay uploads. Each block contributes once even when several detection rules could apply. Your website controls whether a crawler can access the page.
+The timeline shows how Swetrix handled requests from bots. Your website controls whether a crawler can access a page.
 
-Select a provider to see which of its agents requested your pages and where those requests came from. Select a purpose to narrow the timeline and rankings further. Older Shields records contribute to the totals, reasons, and countries. Provider and page rankings begin when those fields are first collected. Blocked records expire after 90 days unless you set a shorter [retention period](/data-retention).
+- **Tracked** requests appear in your regular analytics as pageviews, custom events, outbound clicks or errors.
+- **Ignored** requests appear in the Bots report but stay out of regular analytics and your event quota. They can include heartbeats and replay uploads. Each ignored request counts once, even if it matches several detection rules.
 
-Select a path in **Requested pages** to see activity for that exact page. For example, `/pricing` includes requests to `/pricing?plan=team` and excludes `/pricing/compare`. Select a country in **Countries** to see requests originating there. You can combine country, page, provider, and purpose filters and remove them individually above the chart.
+Select a provider to see which of its agents requested your pages and where those requests came from. Select a purpose to narrow the timeline and rankings further. Older Shields records contribute to totals, detection reasons and countries. Provider and page rankings begin when those fields are first collected. Records of ignored requests expire after 90 days unless you set a shorter [retention period](/data-retention).
+
+Select a path in **Requested pages** to see activity for that exact page. For example, `/pricing` includes requests to `/pricing?plan=team` and excludes `/pricing/compare`. To include both, click **is** in the filter above the chart until it reads **contains**.
+
+Use the search button to combine operator, purpose, page and country filters. You can remove a single filter or clear the whole bar without changing the date range or bot scope.
 
 ## AI traffic
 

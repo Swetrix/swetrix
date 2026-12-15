@@ -210,9 +210,7 @@ const Signup = ({ site = null, oidcOnlyAuth }: SignupProps) => {
 
           // Check if linking is required - redirect to sign in
           if ('linkingRequired' in response && response.linkingRequired) {
-            toast.error(
-              'An account with this email already exists. Please sign in to link your account.',
-            )
+            toast.error(t('auth.linkAccount.signInRequired'))
             setIsSsoLoading(false)
             navigate(localiseTo(routes.signin, i18n.language))
             return
@@ -338,7 +336,7 @@ const Signup = ({ site = null, oidcOnlyAuth }: SignupProps) => {
                     size='sm'
                     className='inline-flex items-center gap-2 bg-gray-50 px-4 dark:bg-slate-950'
                   >
-                    {t('auth.common.orContinueWith')} email
+                    {t('auth.common.orContinueWithEmail')}
                     {lastAuthMethod === 'email' ? <AuthLastUsedBadge /> : null}
                   </Text>
                 </div>
@@ -355,7 +353,7 @@ const Signup = ({ site = null, oidcOnlyAuth }: SignupProps) => {
                   autoComplete='email'
                   label={t('auth.common.email')}
                   error={getFieldError('email')}
-                  placeholder='name@company.com'
+                  placeholder={t('auth.common.emailPlaceholder')}
                   disabled={isLoading}
                   onChange={() => clearFieldError('email')}
                 />
@@ -544,7 +542,7 @@ const Signup = ({ site = null, oidcOnlyAuth }: SignupProps) => {
                     ? '/assets/screenshot_dark.png'
                     : '/assets/screenshot_light.png'
                 }
-                alt='Swetrix Dashboard'
+                alt={t('checkout.features.cards.traffic.alt')}
                 className='w-full'
               />
             </div>
@@ -560,15 +558,15 @@ const Signup = ({ site = null, oidcOnlyAuth }: SignupProps) => {
             <footer className='mt-3 flex items-center gap-3'>
               <img
                 src='/assets/users/alper-phalcode.jpg'
-                alt='Alper Alkan'
+                alt=''
                 className='size-8 rounded-full ring-2 ring-white/20'
               />
               <div>
                 <Text as='p' size='sm' weight='medium' className='text-white'>
-                  Alper Alkan
+                  {t('checkout.testimonials.items.alper.name')}
                 </Text>
                 <Text as='p' size='xs' className='text-slate-400'>
-                  Co-founder of Phalcode
+                  {t('checkout.testimonials.items.alper.role')}
                 </Text>
               </div>
             </footer>

@@ -4,6 +4,7 @@ export type V2DataType =
   | 'errors'
   | 'captcha'
   | 'seo'
+  | 'bots'
 
 export type V2FilterOperator = 'is' | 'is_not' | 'contains' | 'contains_not'
 
@@ -68,17 +69,9 @@ export type BotDimension =
   | 'pages'
   | 'reasons'
 
-export type BotParams = {
+export type BotParams = V2CommonParams & {
   scope: BotScope
-  timezone: string
   timeBucket: string
-  period?: string
-  from?: string
-  to?: string
-  provider?: string
-  purpose?: string
-  page?: string
-  country?: string
 }
 
 export interface BotSummaryData {

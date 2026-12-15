@@ -330,11 +330,13 @@ curl 'https://api.swetrix.com/v2/projects/YOUR_PROJECT_ID/performance/breakdown?
 
 Scoped keys need `analytics:read`. All four endpoints accept the usual date range and `timezone`. Use the same `timeBucket` across requests to keep the date boundaries aligned. For `period=all`, only the timeseries includes `meta.from`.
 
-Bot endpoints have fixed metrics and use dedicated query parameters for filtering. Omit the generic `metrics` and `filters` parameters.
+Bot endpoints have fixed metrics. Omit `metrics`. All four endpoints accept the standard [`filters` array](#filters) for `provider`, `purpose`, `page` and `country`. For example, `[{"dimension":"page","operator":"contains","value":"/docs"}]` matches requests whose page path contains `/docs`.
+
+You can also pass the following query parameters. They apply alongside any conditions in `filters`.
 
 | Parameter | Description |
 | --- | --- |
-| `scope` | `all` (default), `ai` (purposes starting with `ai_`), or `blocked`. |
+| `scope` | `all` (default), `ai` (purposes starting with `ai_`), or `blocked` (the **Ignored** tab). |
 | `provider` | Exact provider name. |
 | `purpose` | Exact bot purpose. |
 | `page` | Page path such as `/pricing`, without the domain, query string or fragment. |
@@ -342,7 +344,7 @@ Bot endpoints have fixed metrics and use dedicated query parameters for filterin
 
 ### GET /v2/projects/:pid/bots/summary
 
-`data` contains `total`, `allowed`, `blocked` and `ai` request counts. `total` equals `allowed + blocked`. The `ai` count includes both allowed and blocked AI requests.
+`data` contains `total`, `allowed`, `blocked` and `ai` request counts. The dashboard labels `allowed` as **Tracked** and `blocked` as **Ignored**. `total` equals `allowed + blocked`. The `ai` count includes both tracked and ignored AI requests.
 
 ### GET /v2/projects/:pid/bots/timeseries
 
@@ -361,7 +363,7 @@ curl 'https://api.swetrix.com/v2/projects/YOUR_PROJECT_ID/bots/breakdown?period=
 
 ### GET /v2/projects/:pid/bots/referrals
 
-Set `scope=ai` and omit `purpose`. Other combinations return an empty array. Each `{ provider, sessions }` row counts distinct human sessions referred by a recognized AI service. The `provider`, `page` and `country` filters apply to the referred pageviews.
+Set `scope=ai` and omit `purpose` from both the query parameters and the `filters` array. Other combinations return an empty array. Each `{ provider, sessions }` row counts distinct human sessions referred by a recognized AI service. The `provider`, `page` and `country` filters apply to the referred pageviews.
 
 ## Captcha endpoints
 

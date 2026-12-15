@@ -4,6 +4,7 @@ import { useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl } from '~/lib/constants'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
@@ -32,13 +33,15 @@ export interface OrganisationInviteLoaderData {
 }
 
 export async function loader({
+  context,
   request,
   params,
 }: LoaderFunctionArgs): Promise<OrganisationInviteLoaderData> {
+  const { t } = getInstance(context)
   const { id } = params
 
   if (!id) {
-    return { success: false, error: 'Invalid invitation link' }
+    return { success: false, error: t('auth.invitation.invalidLink') }
   }
 
   const result = await serverFetch(request, `/user/organisation/${id}`, {
@@ -49,7 +52,7 @@ export async function loader({
     const errorMessage =
       typeof result.error === 'string'
         ? result.error
-        : 'Failed to accept invitation'
+        : t('auth.invitation.acceptFailed')
     return { success: false, error: errorMessage }
   }
 
@@ -57,6 +60,7 @@ export async function loader({
 }
 
 export default function OrganisationInviteRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<OrganisationInviteLoaderData>()
 
   if (data.error) {
@@ -65,8 +69,8 @@ export default function OrganisationInviteRoute() {
         type='error'
         title={data.error}
         actions={[
-          { label: 'Dashboard', to: routes.dashboard, primary: true },
-          { label: 'Support', to: routes.contact },
+          { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+          { label: t('footer.support'), to: routes.contact },
         ]}
       />
     )
@@ -75,8 +79,10 @@ export default function OrganisationInviteRoute() {
   return (
     <StatusPage
       type='success'
-      title='Organisation invitation accepted'
-      actions={[{ label: 'Dashboard', to: routes.dashboard, primary: true }]}
+      title={t('apiNotifications.acceptOrganisationInvitation')}
+      actions={[
+        { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+      ]}
     />
   )
 }

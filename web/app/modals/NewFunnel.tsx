@@ -152,7 +152,11 @@ const NewFunnel = ({
               <Input
                 className='!ml-0 w-full'
                 value={step.value}
-                placeholder={step.type === 'page' ? '/pricing' : 'Registration'}
+                placeholder={
+                  step.type === 'page'
+                    ? '/pricing'
+                    : t('modals.funnels.eventPlaceholder')
+                }
                 onChange={(e) => {
                   const newSteps = [...steps]
                   newSteps[index] = {
@@ -171,7 +175,9 @@ const NewFunnel = ({
                     newSteps.splice(index, 1)
                     setSteps(newSteps)
                   }}
-                  aria-label='Remove step'
+                  aria-label={t('modals.funnels.removeStep', {
+                    step: index + 1,
+                  })}
                 >
                   <TrashIcon className='size-5' />
                 </Button>

@@ -4,6 +4,7 @@ import { useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl } from '~/lib/constants'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
@@ -32,13 +33,18 @@ export interface TransferCancelLoaderData {
 }
 
 export async function loader({
+  context,
   request,
 }: LoaderFunctionArgs): Promise<TransferCancelLoaderData> {
+  const { t } = getInstance(context)
   const url = new URL(request.url)
   const token = url.searchParams.get('token')
 
   if (!token) {
-    return { success: false, error: 'Invalid or expired token' }
+    return {
+      success: false,
+      error: t('apiNotifications.invalidOrExpiredToken'),
+    }
   }
 
   const result = await serverFetch(request, `project/transfer?token=${token}`, {
@@ -49,7 +55,7 @@ export async function loader({
     const errorMessage =
       typeof result.error === 'string'
         ? result.error
-        : 'Invalid or expired token'
+        : t('apiNotifications.invalidOrExpiredToken')
     return { success: false, error: errorMessage }
   }
 
@@ -57,6 +63,7 @@ export async function loader({
 }
 
 export default function TransferCancelRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<TransferCancelLoaderData>()
 
   if (data.error) {
@@ -65,8 +72,8 @@ export default function TransferCancelRoute() {
         type='error'
         title={data.error}
         actions={[
-          { label: 'Dashboard', to: routes.dashboard, primary: true },
-          { label: 'Support', to: routes.contact },
+          { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+          { label: t('footer.support'), to: routes.contact },
         ]}
       />
     )
@@ -75,8 +82,10 @@ export default function TransferCancelRoute() {
   return (
     <StatusPage
       type='info'
-      title='Project transfer rejected'
-      actions={[{ label: 'Dashboard', to: routes.dashboard, primary: true }]}
+      title={t('apiNotifications.transferRejected')}
+      actions={[
+        { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+      ]}
     />
   )
 }

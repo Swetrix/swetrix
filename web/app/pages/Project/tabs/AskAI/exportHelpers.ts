@@ -36,25 +36,30 @@ const TOOL_LABEL_KEYS: Record<string, string> = {
   getProfilesOverview: 'project.askAi.tools.getProfilesOverview',
 }
 
-const getToolLabel = (toolName: string, t?: TFunction): string => {
+const getToolLabel = (toolName: string, t: TFunction): string => {
   const key = TOOL_LABEL_KEYS[toolName]
-  if (!key || !t) return toolName
+  if (!key) return toolName
   return t(key, { defaultValue: toolName })
 }
 
-const getChartLabel = (chart: any): string => {
+const getChartLabel = (chart: any, t: TFunction): string => {
   if (chart && typeof chart === 'object') {
     if (typeof chart.title === 'string' && chart.title.trim()) {
-      return chart.title.trim()
+      return t('project.askAi.markdown.chartLabel', {
+        label: chart.title.trim(),
+      })
     }
     if (typeof chart.chartType === 'string' && chart.chartType.trim()) {
-      return chart.chartType.trim()
+      const type = chart.chartType.trim()
+      return t('project.askAi.markdown.chartLabel', {
+        label: t(`project.askAi.chart.types.${type}`, { defaultValue: type }),
+      })
     }
   }
-  return 'chart'
+  return t('project.askAi.markdown.chart')
 }
 
-const renderTextWithCharts = (text: string): string => {
+const renderTextWithCharts = (text: string, t: TFunction): string => {
   const segments = parseSegments(text)
   if (segments.length === 0) return text.trim()
 
@@ -65,7 +70,7 @@ const renderTextWithCharts = (text: string): string => {
       if (trimmed) out.push(trimmed)
     } else if (segment.kind === 'chart') {
       if (segment.chart) {
-        const label = getChartLabel(segment.chart)
+        const label = getChartLabel(segment.chart, t)
         const json = JSON.stringify(segment.chart, null, 2)
         // Use a code fence longer than any backtick run inside the JSON so the
         // closing fence cannot be terminated prematurely by the content.
@@ -74,9 +79,9 @@ const renderTextWithCharts = (text: string): string => {
           0,
         )
         const fence = '`'.repeat(Math.max(3, longestBacktickRun + 1))
-        out.push(`_[Chart: ${label}]_\n\n${fence}json\n${json}\n${fence}`)
+        out.push(`_[${label}]_\n\n${fence}json\n${json}\n${fence}`)
       } else {
-        out.push('_[Chart: pending]_')
+        out.push(`_[${t('project.askAi.markdown.chartPending')}]_`)
       }
     }
   }
@@ -85,29 +90,31 @@ const renderTextWithCharts = (text: string): string => {
 
 const renderAssistantMessage = (
   message: ExportMessage,
-  t?: TFunction,
+  t: TFunction,
 ): string => {
   const blocks: string[] = []
 
   if (message.parts && message.parts.length > 0) {
     for (const part of message.parts) {
       if (part.type === 'text' && part.text) {
-        const rendered = renderTextWithCharts(part.text)
+        const rendered = renderTextWithCharts(part.text, t)
         if (rendered) blocks.push(rendered)
       } else if (part.type === 'toolCall' && part.toolName) {
-        blocks.push(`_[Used: ${getToolLabel(part.toolName, t)}]_`)
+        blocks.push(
+          `_[${t('project.askAi.markdown.used', { tool: getToolLabel(part.toolName, t) })}]_`,
+        )
       }
     }
   } else {
     if (message.content) {
-      const rendered = renderTextWithCharts(message.content)
+      const rendered = renderTextWithCharts(message.content, t)
       if (rendered) blocks.push(rendered)
     }
     if (message.toolCalls && message.toolCalls.length > 0) {
       const list = message.toolCalls
         .map((tc) => `- ${getToolLabel(tc.toolName, t)}`)
         .join('\n')
-      blocks.push(`**Tools used:**\n${list}`)
+      blocks.push(`**${t('project.askAi.markdown.toolsUsed')}**\n${list}`)
     }
   }
 
@@ -122,14 +129,19 @@ export const chatToMarkdown = (
   messages: ExportMessage[],
   chatTitle: string | null,
   projectId: string,
-  t?: TFunction,
+  t: TFunction,
 ): string => {
-  const title = chatTitle?.trim() || 'Untitled chat'
+  const title = chatTitle?.trim() || t('project.askAi.untitledChat')
   const exportedAt = new Date().toISOString()
 
   const lines: string[] = []
   lines.push(`# ${title}`)
-  lines.push(`Project: ${projectId} · Exported: ${exportedAt}`)
+  lines.push(
+    t('project.askAi.markdown.metadata', {
+      project: projectId,
+      date: exportedAt,
+    }),
+  )
 
   for (const message of messages) {
     const body =
@@ -142,7 +154,9 @@ export const chatToMarkdown = (
     lines.push('')
     lines.push('---')
     lines.push('')
-    lines.push(message.role === 'user' ? '## You' : '## Assistant')
+    lines.push(
+      `## ${t(message.role === 'user' ? 'project.askAi.markdown.you' : 'project.askAi.markdown.assistant')}`,
+    )
     lines.push('')
     lines.push(body)
   }

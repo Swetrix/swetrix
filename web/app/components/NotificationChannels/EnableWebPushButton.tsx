@@ -150,7 +150,14 @@ const EnableWebPushButton = ({
 
       const formData = new FormData()
       formData.set('intent', 'webpush-subscribe')
-      formData.set('name', `Browser (${navigator.platform || 'web'})`)
+      formData.set(
+        'name',
+        navigator.platform
+          ? t('notificationChannels.webpush.browserName', {
+              platform: navigator.platform,
+            })
+          : t('project.mapping.br'),
+      )
       formData.set('endpoint', endpoint)
       formData.set('keys', JSON.stringify({ p256dh, auth }))
       formData.set('userAgent', navigator.userAgent || '')

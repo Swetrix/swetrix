@@ -251,14 +251,19 @@ export function buildMainChartOptions(
         const tooltipFormatMap: Record<string, string> = {
           hour: '%b %d, %Y %H:%M',
           day: '%a, %d %b',
-          week: 'Week of %b %d, %Y',
           month: '%B %Y',
           quarter: '%B %Y',
           year: '%Y',
         }
-        const tooltipFmt = tooltipFormatMap[timeBucket] || '%b %d, %Y'
+        const formatDate = d3.timeFormat(
+          tooltipFormatMap[timeBucket] || '%b %d, %Y',
+        )
+        const dateLabel = (date: Date) =>
+          timeBucket === 'week'
+            ? escapeHtml(t('project.seo.weekOf', { date: formatDate(date) }))
+            : formatDate(date)
         const firstIndex = items[0].index ?? 0
-        const headerLabel = d3.timeFormat(tooltipFmt)(items[0].x)
+        const headerLabel = dateLabel(items[0].x)
         const compareDate = hasCompareSeries
           ? compareSeries?.[firstIndex]?.date
           : null
@@ -266,7 +271,7 @@ export function buildMainChartOptions(
           ? d3.timeParse(xFormat)(compareDate)
           : null
         const compareHeaderLabel = parsedCompareDate
-          ? d3.timeFormat(tooltipFmt)(parsedCompareDate)
+          ? dateLabel(parsedCompareDate)
           : ''
         const currentItems = items.filter(
           (el: any) => !String(el.id).endsWith('Compare'),

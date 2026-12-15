@@ -83,8 +83,8 @@ const TABS: SettingsTabConfig<AdminTab>[] = [
   },
   {
     id: 'bot-blocks',
-    label: 'Bot blocks',
-    description: 'Why events get dropped',
+    label: 'Ignored bot traffic',
+    description: 'Why Shields ignores requests',
     icon: RobotIcon,
     iconColor: 'text-orange-500',
     visible: true,

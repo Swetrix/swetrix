@@ -13,6 +13,7 @@ import {
   getOidcOnlyAuth,
   registerUser,
 } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import {
   getOgImageUrl,
   isSelfhosted,
@@ -112,7 +113,8 @@ export interface SignupActionData {
   timestamp?: number
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ context, request }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   const formData = await request.formData()
 
   const email = formData.get('email')?.toString() || ''
@@ -123,19 +125,21 @@ export async function action({ request }: ActionFunctionArgs) {
   const fieldErrors: SignupActionData['fieldErrors'] = {}
 
   if (!email || !email.includes('@')) {
-    fieldErrors.email = 'Please enter a valid email address'
+    fieldErrors.email = t('auth.common.badEmailError')
   }
 
   if (!password || password.length < 8) {
-    fieldErrors.password = 'Password must be at least 8 characters'
+    fieldErrors.password = t('auth.common.xCharsError', { amount: 8 })
   }
 
   if (password.length > MAX_PASSWORD_CHARS) {
-    fieldErrors.password = `Password must be at most ${MAX_PASSWORD_CHARS} characters`
+    fieldErrors.password = t('auth.common.passwordTooLong', {
+      amount: MAX_PASSWORD_CHARS,
+    })
   }
 
   if (!tos && !isSelfhosted) {
-    fieldErrors.tos = 'You must accept the Terms of Service'
+    fieldErrors.tos = t('auth.signup.termsRequired')
   }
 
   if (fieldErrors.email || fieldErrors.password || fieldErrors.tos) {

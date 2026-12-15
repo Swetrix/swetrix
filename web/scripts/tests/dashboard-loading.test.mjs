@@ -58,7 +58,6 @@ const overrides = {
     MainChart: ({ chartId }) => chartId,
   },
   'pages/Project/View/components/DashboardHeader': () => 'dashboard-header',
-  'pages/Project/View/components/Filters': empty,
   'pages/Project/View/components/ProjectViewHeaderActions': empty,
   'pages/Project/View/components/ChartContextMenu': { ChartContextMenu: empty },
   'pages/Project/View/components/ChartTypeSwitcher': {
@@ -69,7 +68,12 @@ const overrides = {
   'ui/Modal': empty,
   'ui/Tooltip': empty,
   'ui/Dropdown': empty,
-  'ui/Link': { Link: ({ children }) => children },
+  'ui/Link': {
+    Link: ({ children, to, 'aria-label': label }) => {
+      if (label) context.links.push({ label, to })
+      return children
+    },
+  },
   'ui/BillboardChart': empty,
 }
 
@@ -103,6 +107,15 @@ function load(id, base = app) {
 function dashboard(name, search = '') {
   context.activeTab = name.toLowerCase()
   context.params = new URLSearchParams(search)
+  context.params.set('tab', context.activeTab)
+  const { parseFiltersFromUrl, toggleFilterInUrl } = load(
+    '~/utils/analyticsUrl',
+  )
+  context.filters = parseFiltersFromUrl(context.params)
+  context.getFilterLink = (dimension, value) => ({
+    search: toggleFilterInUrl(context.params, dimension, value).toString(),
+  })
+  context.links = []
   const Tab = load(`~/pages/Project/tabs/${name}/${name}View`).default
   const client = new QueryClient({
     defaultOptions: { queries: { retryOnMount: false, staleTime: 60_000 } },
@@ -208,7 +221,7 @@ test('CAPTCHA summary can finish before its chart, with real zero counts and una
   const summaryOnly = render()
   assert.ok(summaryOnly.includes('>137<'))
   assert.ok(summaryOnly.includes('>0<'))
-  assert.ok(summaryOnly.includes('N/A'))
+  assert.ok(summaryOnly.includes('common.notAvailable'))
   assert.ok(summaryOnly.includes('common.loading'))
   set('timeseries', [{ timestamp: '2026-01-01T00:00:00Z', generated: 137 }])
   assert.ok(render().includes('captcha-chart'))
@@ -244,6 +257,80 @@ test('AI referrals are still visible with no bot activity', () => {
   assert.ok(markup.includes('project.bots.referrals'))
   assert.ok(markup.includes('OpenAI'))
   assert.ok(!markup.includes('project.bots.panels.pages'))
+})
+
+test('Bots uses the dashboard filter bar and keeps Traffic filters separate', () => {
+  const { render, queries, query, set } = dashboard(
+    'Bots',
+    'botScope=ai&botProvider=Apple&botPage=/uk/demo&botCountry=US&botPurpose=ai_search&page=/other',
+  )
+  const markup = render()
+  for (const value of [
+    'Apple',
+    '/uk/demo',
+    'United States',
+    'project.bots.purposes.ai_search',
+  ]) {
+    assert.ok(markup.includes(value), value)
+  }
+  assert.ok(!markup.includes('project.segmentUnsupportedFilters'))
+  const expected = [
+    { dimension: 'provider', operator: 'is', value: 'Apple' },
+    { dimension: 'page', operator: 'is', value: '/uk/demo' },
+    { dimension: 'country', operator: 'is', value: 'US' },
+    { dimension: 'purpose', operator: 'is', value: 'ai_search' },
+  ]
+  for (const { queryKey } of queries()) {
+    assert.deepEqual(queryKey[4].filters, expected)
+  }
+  assert.equal(query('referrals').options.enabled, false)
+  const target = (key) =>
+    new URLSearchParams(
+      context.links.find(({ label }) => label === 'project.' + key).to.search,
+    )
+  const toggled = target('toggleFilterToIsNot')
+  assert.equal(toggled.get('!botProvider'), 'Apple')
+  assert.equal(toggled.has('botProvider'), false)
+  const removed = target('removeFilter')
+  assert.equal(removed.has('botProvider'), false)
+  assert.equal(removed.get('botPage'), '/uk/demo')
+  assert.deepEqual(Object.fromEntries(target('resetFilters')), {
+    tab: 'bots',
+    botScope: 'ai',
+    page: '/other',
+  })
+  set('summary', { total: 0 })
+  assert.ok(render().includes('project.bots.emptyState.clearFilters'))
+})
+
+test('search and panel links round-trip repeated bot filters without changing Traffic', () => {
+  const { getFiltersUrlParams } = load(
+    '~/pages/Project/View/components/SearchFilters',
+  )
+  const { parseFiltersFromUrl, removeFiltersFromUrl, toggleFilterInUrl } = load(
+    '~/utils/analyticsUrl',
+  )
+  const original = new URLSearchParams(
+    'tab=bots&botScope=blocked&botCountry=GB&~page=/traffic&period=4w',
+  )
+  const filters = [
+    { dimension: 'country', operator: 'is_not', value: 'US' },
+    { dimension: 'page', operator: 'contains', value: '/help & docs' },
+    { dimension: 'provider', operator: 'contains_not', value: 'Apple' },
+  ]
+  const applied = getFiltersUrlParams([], filters, true, original)
+  assert.deepEqual(parseFiltersFromUrl(applied), filters)
+  const added = toggleFilterInUrl(applied, 'page', '/pricing')
+  assert.equal(added.get('botPage'), '/pricing')
+  assert.equal(added.get('~botPage'), '/help & docs')
+  const removed = toggleFilterInUrl(added, 'page', '/help & docs')
+  assert.equal(removed.has('~botPage'), false)
+  assert.equal(removed.get('botPage'), '/pricing')
+  removed.set('tab', 'traffic')
+  assert.deepEqual(parseFiltersFromUrl(removed), [
+    { dimension: 'page', operator: 'contains', value: '/traffic' },
+  ])
+  assert.equal(removeFiltersFromUrl(removed).get('botPage'), '/pricing')
 })
 
 test('SEO waits for connection status before starting queries and handles a disconnected project', () => {

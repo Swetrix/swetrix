@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -19,6 +20,7 @@ import { Text } from '~/ui/Text'
 import Tooltip from '~/ui/Tooltip'
 
 const requestKeys = async <T,>(
+  t: TFunction,
   operation?: string,
   id?: string,
   input?: ApiKeyInput,
@@ -38,7 +40,7 @@ const requestKeys = async <T,>(
     throw new Error(
       Array.isArray(result?.error)
         ? result.error.join(', ')
-        : result?.error || 'Request failed',
+        : result?.error || t('apiNotifications.somethingWentWrong'),
     )
   return result
 }
@@ -71,6 +73,7 @@ export default function ApiKeys({ projectId }: { projectId?: string }) {
   const load = useCallback(async () => {
     try {
       const result = await requestKeys<ApiKeyList>(
+        t,
         undefined,
         undefined,
         undefined,
@@ -83,7 +86,7 @@ export default function ApiKeys({ projectId }: { projectId?: string }) {
     } catch (reason) {
       if (mounted.current) setError((reason as Error).message)
     }
-  }, [projectId])
+  }, [projectId, t])
 
   useEffect(() => {
     mounted.current = true
@@ -139,6 +142,7 @@ export default function ApiKeys({ projectId }: { projectId?: string }) {
     setError('')
     try {
       const result = await requestKeys<{ secret?: string; key?: ApiKey }>(
+        t,
         operation,
         key?.id,
         ['create', 'update'].includes(operation) ? input : undefined,
@@ -171,7 +175,11 @@ export default function ApiKeys({ projectId }: { projectId?: string }) {
     }
     setBusy(true)
     try {
-      const { secret } = await requestKeys<{ secret: string }>('reveal', key.id)
+      const { secret } = await requestKeys<{ secret: string }>(
+        t,
+        'reveal',
+        key.id,
+      )
       setSecrets((current) => ({ ...current, [key.id]: secret }))
     } catch (reason) {
       setError((reason as Error).message)

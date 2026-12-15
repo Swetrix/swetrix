@@ -44,19 +44,8 @@ import Select from '~/ui/Select'
 import { Text } from '~/ui/Text'
 import Textarea from '~/ui/Textarea'
 
-const FLAG_TYPES = [
-  { value: 'boolean', label: 'Boolean (On/Off)' },
-  { value: 'rollout', label: 'Rollout (Percentage)' },
-]
-
-const TARGETING_COLUMNS = [
-  { value: 'cc', label: 'Country' },
-  { value: 'rg', label: 'Region' },
-  { value: 'ct', label: 'City' },
-  { value: 'dv', label: 'Device' },
-  { value: 'br', label: 'Browser' },
-  { value: 'os', label: 'OS' },
-]
+const FLAG_TYPES = ['boolean', 'rollout'] as const
+const TARGETING_COLUMNS = ['cc', 'rg', 'ct', 'dv', 'br', 'os']
 
 const toDateTimeLocal = (value?: string | Date | null) => {
   if (!value) return ''
@@ -84,6 +73,10 @@ const FeatureFlagSettingsModal = ({
     t,
     i18n: { language },
   } = useTranslation()
+  const flagTypeLabel = (type: (typeof FLAG_TYPES)[number]) =>
+    type === 'boolean'
+      ? t('featureFlags.typeBoolean')
+      : t('featureFlags.typeRollout')
   const { theme } = useTheme()
   const isNew = !flagId
   const fetcher = useFetcher<ProjectViewActionData>()
@@ -154,7 +147,7 @@ const FeatureFlagSettingsModal = ({
   // Pre-fetch filter values when modal opens
   useEffect(() => {
     if (isOpen) {
-      TARGETING_COLUMNS.forEach(({ value: column }) => {
+      TARGETING_COLUMNS.forEach((column) => {
         const cacheKey = `${projectId}-${column}`
         if (!filterValuesCache[cacheKey] && !loadingColumns.has(column)) {
           fetchFilterValues(column)
@@ -419,18 +412,11 @@ const flags = await swetrix.getFeatureFlags(undefined, true)`
                       </label>
                       <Select
                         items={FLAG_TYPES}
-                        onSelect={(item) =>
-                          setFlagType(item.value as 'boolean' | 'rollout')
-                        }
-                        title={
-                          FLAG_TYPES.find((t) => t.value === flagType)?.label ||
-                          ''
-                        }
-                        labelExtractor={(item) => item.label}
-                        keyExtractor={(item) => item.value}
-                        selectedItem={FLAG_TYPES.find(
-                          (t) => t.value === flagType,
-                        )}
+                        onSelect={setFlagType}
+                        title={flagTypeLabel(flagType)}
+                        labelExtractor={flagTypeLabel}
+                        keyExtractor={String}
+                        selectedItem={flagType}
                         capitalise
                       />
                     </div>
@@ -496,9 +482,9 @@ const flags = await swetrix.getFeatureFlags(undefined, true)`
                                         {rule.column
                                           ? filterCategoryIcons[rule.column]
                                           : null}
-                                        {TARGETING_COLUMNS.find(
-                                          (c) => c.value === rule.column,
-                                        )?.label || t('common.select')}
+                                        {TARGETING_COLUMNS.includes(rule.column)
+                                          ? t(`project.mapping.${rule.column}`)
+                                          : t('common.select')}
                                       </span>
                                       <span className='pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2'>
                                         <CaretUpDownIcon className='h-4 w-4 text-gray-400' />
@@ -520,8 +506,8 @@ const flags = await swetrix.getFeatureFlags(undefined, true)`
                                       >
                                         {TARGETING_COLUMNS.map((col) => (
                                           <ListboxOption
-                                            key={col.value}
-                                            value={col.value}
+                                            key={col}
+                                            value={col}
                                             className={({ focus }) =>
                                               cx(
                                                 'relative cursor-pointer py-2 pr-4 pl-3 select-none',
@@ -544,14 +530,10 @@ const flags = await swetrix.getFeatureFlags(undefined, true)`
                                                 )}
                                               >
                                                 <span className='shrink-0 text-gray-500 dark:text-gray-400'>
-                                                  {
-                                                    filterCategoryIcons[
-                                                      col.value
-                                                    ]
-                                                  }
+                                                  {filterCategoryIcons[col]}
                                                 </span>
                                                 <span className='truncate'>
-                                                  {col.label}
+                                                  {t(`project.mapping.${col}`)}
                                                 </span>
                                                 {selected ? (
                                                   <CheckIcon className='ml-auto h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400' />

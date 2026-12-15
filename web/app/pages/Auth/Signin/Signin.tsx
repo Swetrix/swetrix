@@ -564,7 +564,7 @@ const Signin = ({ oidcOnlyAuth }: { oidcOnlyAuth: boolean }) => {
                         size='sm'
                         className='inline-flex items-center gap-2 bg-gray-50 px-4 dark:bg-slate-950'
                       >
-                        {t('auth.common.orContinueWith')} email
+                        {t('auth.common.orContinueWithEmail')}
                         {lastAuthMethod === 'email' ? (
                           <AuthLastUsedBadge />
                         ) : null}
@@ -583,7 +583,7 @@ const Signin = ({ oidcOnlyAuth }: { oidcOnlyAuth: boolean }) => {
                       autoComplete='email'
                       label={t('auth.common.email')}
                       error={getFieldError('email')}
-                      placeholder='name@company.com'
+                      placeholder={t('auth.common.emailPlaceholder')}
                       disabled={isLoading}
                       onChange={() => clearFieldError('email')}
                     />
@@ -683,7 +683,7 @@ const Signin = ({ oidcOnlyAuth }: { oidcOnlyAuth: boolean }) => {
                     ? '/assets/screenshot_dark.png'
                     : '/assets/screenshot_light.png'
                 }
-                alt='Swetrix Dashboard'
+                alt={t('checkout.features.cards.traffic.alt')}
                 className='w-full'
               />
             </div>
@@ -699,15 +699,15 @@ const Signin = ({ oidcOnlyAuth }: { oidcOnlyAuth: boolean }) => {
             <footer className='mt-3 flex items-center gap-3'>
               <img
                 src='/assets/users/alex-casterlabs.jpg'
-                alt='Alex Bowles'
+                alt=''
                 className='size-8 rounded-full ring-2 ring-white/20'
               />
               <div>
                 <Text as='p' size='sm' weight='medium' className='text-white'>
-                  Alex Bowles
+                  {t('checkout.testimonials.items.alex.name')}
                 </Text>
                 <Text as='p' size='xs' className='text-slate-400'>
-                  Co-founder of Casterlabs
+                  {t('checkout.testimonials.items.alex.role')}
                 </Text>
               </div>
             </footer>

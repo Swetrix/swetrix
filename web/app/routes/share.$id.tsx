@@ -4,6 +4,7 @@ import { useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl } from '~/lib/constants'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
@@ -32,13 +33,15 @@ export interface ShareLoaderData {
 }
 
 export async function loader({
+  context,
   request,
   params,
 }: LoaderFunctionArgs): Promise<ShareLoaderData> {
+  const { t } = getInstance(context)
   const { id } = params
 
   if (!id) {
-    return { success: false, error: 'Invalid share link' }
+    return { success: false, error: t('auth.invitation.invalidLink') }
   }
 
   const result = await serverFetch(request, `/project/share/${id}`)
@@ -47,7 +50,7 @@ export async function loader({
     const errorMessage =
       typeof result.error === 'string'
         ? result.error
-        : 'Failed to accept invitation'
+        : t('auth.invitation.acceptFailed')
     return { success: false, error: errorMessage }
   }
 
@@ -55,6 +58,7 @@ export async function loader({
 }
 
 export default function ShareRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<ShareLoaderData>()
 
   if (data.error) {
@@ -63,8 +67,8 @@ export default function ShareRoute() {
         type='error'
         title={data.error}
         actions={[
-          { label: 'Dashboard', to: routes.dashboard, primary: true },
-          { label: 'Support', to: routes.contact },
+          { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+          { label: t('footer.support'), to: routes.contact },
         ]}
       />
     )
@@ -73,8 +77,10 @@ export default function ShareRoute() {
   return (
     <StatusPage
       type='success'
-      title='Invitation accepted'
-      actions={[{ label: 'Dashboard', to: routes.dashboard, primary: true }]}
+      title={t('auth.invitation.accepted')}
+      actions={[
+        { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+      ]}
     />
   )
 }

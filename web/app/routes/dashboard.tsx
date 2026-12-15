@@ -8,6 +8,7 @@ import { data, redirect } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { getAuthenticatedUser, serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
 import type { DashboardProject, Project } from '~/lib/models/Project'
 import Dashboard from '~/pages/Dashboard'
@@ -17,9 +18,6 @@ import {
   createHeadersWithCookies,
 } from '~/utils/session.server'
 import { isValidHttpUrl } from '~/utils/url'
-
-const INVALID_WEBSITE_URL_ERROR =
-  'Please enter a valid URL (e.g., https://example.com)'
 
 export const meta: MetaFunction = () => {
   // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -61,7 +59,8 @@ export interface DashboardActionData {
   isPinned?: boolean
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ context, request }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   redirectIfNotAuthenticated(request)
 
   const formData = await request.formData()
@@ -76,15 +75,15 @@ export async function action({ request }: ActionFunctionArgs) {
       const fieldErrors: DashboardActionData['fieldErrors'] = {}
 
       if (!trimmedName) {
-        fieldErrors.name = 'Project name is required'
+        fieldErrors.name = t('project.settings.noNameError')
       }
 
       if (trimmedName.length > 50) {
-        fieldErrors.name = 'Project name must be 50 characters or less'
+        fieldErrors.name = t('project.settings.pxCharsError', { amount: 50 })
       }
 
       if (websiteUrl && !isValidHttpUrl(websiteUrl)) {
-        fieldErrors.websiteUrl = INVALID_WEBSITE_URL_ERROR
+        fieldErrors.websiteUrl = t('project.settings.invalidUrl')
       }
 
       if (fieldErrors.name || fieldErrors.websiteUrl) {
@@ -127,7 +126,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!projectId) {
         return data<DashboardActionData>(
-          { intent, error: 'Project ID is required' },
+          { intent, error: t('apiNotifications.projectIdRequired') },
           { status: 400 },
         )
       }
@@ -154,7 +153,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!projectId) {
         return data<DashboardActionData>(
-          { intent, error: 'Project ID is required' },
+          { intent, error: t('apiNotifications.projectIdRequired') },
           { status: 400 },
         )
       }
@@ -181,7 +180,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!shareId) {
         return data<DashboardActionData>(
-          { intent, error: 'Share ID is required' },
+          { intent, error: t('apiNotifications.shareIdRequired') },
           { status: 400 },
         )
       }
@@ -205,7 +204,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
     default:
       return data<DashboardActionData>(
-        { error: 'Unknown action' },
+        { error: t('apiNotifications.unknownAction') },
         { status: 400 },
       )
   }

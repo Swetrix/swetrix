@@ -654,7 +654,7 @@ const Dashboard = () => {
               name='project-name-input'
               label={t('project.settings.name')}
               value={newProjectForm.name}
-              placeholder='My awesome website'
+              placeholder={t('onboarding.createProject.placeholder')}
               onChange={(e) => updateNewProjectForm('name', e.target.value)}
               error={newProjectBeenSubmitted ? newProjectErrors.name : null}
             />

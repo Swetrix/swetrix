@@ -2156,6 +2156,8 @@ const getSettingsPerf = (
 }
 
 const typeNameMapping = (t: typeof i18next.t) => ({
+  provider: t('project.bots.dimensions.providers'),
+  purpose: t('project.bots.dimensions.purposes'),
   country: t('project.mapping.cc'),
   host: t('project.mapping.host'),
   region: t('project.mapping.rg'),
@@ -2199,7 +2201,7 @@ const typeNameMapping = (t: typeof i18next.t) => ({
   location: t('project.location'),
   devices: t('project.devices'),
   network: t('project.network'),
-  map: t('project.map'),
+  map: t('project.mapping.map'),
 })
 
 const iconClassName = 'w-5 h-5'

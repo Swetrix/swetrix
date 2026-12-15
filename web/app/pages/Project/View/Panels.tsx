@@ -223,7 +223,7 @@ const PanelDocsEmptyState = ({
             href={PANEL_EMPTY_STATE_DOCS[variant]}
             target='_blank'
             rel='noopener noreferrer'
-            aria-label={`${linkLabel} (opens in a new tab)`}
+            aria-label={t('ariaLabels.opensInNewTab', { label: linkLabel })}
             className='inline-flex items-center gap-1 font-medium underline decoration-dashed hover:decoration-solid'
           >
             {linkLabel}
@@ -2356,8 +2356,8 @@ const Panel = ({
                             className='mr-1 rounded p-0.5 hover:bg-gray-200 dark:hover:bg-slate-700/80'
                             aria-label={
                               isExpanded
-                                ? 'Collapse versions'
-                                : 'Expand versions'
+                                ? t('project.collapseVersions')
+                                : t('project.expandVersions')
                             }
                           >
                             <CaretRightIcon

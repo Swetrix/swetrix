@@ -1,6 +1,8 @@
 import { V2Filter, V2FilterOperator } from '~/api/v2/types'
+import { PROJECT_TABS } from '~/lib/constants'
 import {
   ALL_VALID_DIMENSIONS,
+  BOT_FILTERS,
   KEYED_DIMENSIONS,
   V1_KEYED_PREFIX_TO_V2,
   V1_TO_V2_DIMENSION,
@@ -25,7 +27,10 @@ interface ParsedFilterKey {
   operator: V2FilterOperator
 }
 
-export const parseFilterKey = (rawKey: string): ParsedFilterKey | null => {
+const parseFilterKey = (
+  rawKey: string,
+  searchParams: URLSearchParams,
+): ParsedFilterKey | null => {
   let operator: V2FilterOperator = 'is'
   let key = rawKey
 
@@ -33,6 +38,11 @@ export const parseFilterKey = (rawKey: string): ParsedFilterKey | null => {
   if (prefixOperator) {
     operator = prefixOperator
     key = key.substring(1)
+  }
+
+  if (searchParams.get('tab') === PROJECT_TABS.bots) {
+    const bot = BOT_FILTERS.find(({ param }) => param === key)
+    return bot ? { dimension: bot.dimension, operator } : null
   }
 
   for (const [prefix, dimension] of Object.entries(V1_KEYED_PREFIX_TO_V2)) {
@@ -65,8 +75,15 @@ export const parseFilterKey = (rawKey: string): ParsedFilterKey | null => {
 
 export const filterToUrlKey = (
   filter: Pick<V2Filter, 'dimension' | 'operator' | 'key'>,
+  searchParams?: URLSearchParams,
 ): string => {
   const prefix = PREFIX_BY_OPERATOR[filter.operator]
+  if (searchParams?.get('tab') === PROJECT_TABS.bots) {
+    const bot = BOT_FILTERS.find(
+      ({ dimension }) => dimension === filter.dimension,
+    )
+    if (bot) return `${prefix}${bot.param}`
+  }
   const dimension = filter.key
     ? `${filter.dimension}:${filter.key}`
     : filter.dimension
@@ -86,7 +103,7 @@ export const parseFiltersFromUrl = (
   const filters: V2Filter[] = []
 
   for (const [rawKey, rawValue] of searchParams.entries()) {
-    const parsed = parseFilterKey(rawKey)
+    const parsed = parseFilterKey(rawKey, searchParams)
 
     if (!parsed) {
       continue
@@ -103,8 +120,46 @@ export const parseFiltersFromUrl = (
   return filters
 }
 
-export const isFilterUrlKey = (rawKey: string): boolean =>
-  parseFilterKey(rawKey) !== null
+export const toggleFilterInUrl = (
+  searchParams: URLSearchParams,
+  dimension: string,
+  value: string | null,
+) => {
+  const next = new URLSearchParams(searchParams)
+  const param = filterToUrlKey({ dimension, operator: 'is' }, searchParams)
+  const urlValue = value ?? 'null'
+  const variants = Object.values(PREFIX_BY_OPERATOR).map(
+    (prefix) => prefix + param,
+  )
+  if (variants.some((key) => next.has(key, urlValue))) {
+    for (const key of variants) next.delete(key, urlValue)
+  } else {
+    next.append(param, urlValue)
+  }
+  return next
+}
+
+export const removeFiltersFromUrl = (
+  searchParams: URLSearchParams,
+  filter?: V2Filter,
+) => {
+  const next = new URLSearchParams()
+  for (const [key, value] of searchParams) {
+    const parsed = parseFilterKey(key, searchParams)
+    if (
+      parsed &&
+      (!filter ||
+        (parsed.dimension === filter.dimension &&
+          parsed.key === filter.key &&
+          parsed.operator === filter.operator &&
+          (value || 'null') === filterToUrlValue(filter)))
+    ) {
+      continue
+    }
+    next.append(key, value)
+  }
+  return next
+}
 
 export interface LegacyFilter {
   column: string

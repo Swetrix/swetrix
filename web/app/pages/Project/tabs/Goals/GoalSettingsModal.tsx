@@ -27,25 +27,15 @@ import type { V2Filter, V2FilterOperator } from '~/api/v2/types'
 import { ALL_VALID_DIMENSIONS, V1_TO_V2_DIMENSION } from '~/lib/v2Dimensions'
 import FilterRowsEditor from '../../View/components/FilterRowsEditor'
 
-const GOAL_TYPES = [
-  { value: 'pageview', label: 'Pageview' },
-  { value: 'custom_event', label: 'Custom Event' },
-]
-
-const GOAL_MATCH_TYPES = [
-  { value: 'exact', label: 'Exact match' },
-  { value: 'contains', label: 'Contains' },
-]
+const GOAL_TYPES = ['pageview', 'custom_event'] as const
+const GOAL_MATCH_TYPES = ['exact', 'contains'] as const
 
 const DEFINITION_MODES = [
   { value: 'simple', labelKey: 'goals.simpleGoal' },
   { value: 'conditions', labelKey: 'goals.multiConditionGoal' },
 ] as const
 
-const CONDITION_RELATIONS: { value: GoalConditionRelation; label: string }[] = [
-  { value: 'AND', label: 'AND' },
-  { value: 'OR', label: 'OR' },
-]
+const CONDITION_RELATIONS: GoalConditionRelation[] = ['AND', 'OR']
 
 const GOAL_CONDITION_FILTER_OPTIONS = [
   'page',
@@ -209,6 +199,12 @@ const GoalSettingsModal = ({
   tnMapping,
 }: GoalSettingsModalProps) => {
   const { t } = useTranslation()
+  const typeLabel = (type: (typeof GOAL_TYPES)[number]) =>
+    type === 'pageview' ? t('goals.typePageview') : t('goals.typeCustomEvent')
+  const matchLabel = (match: (typeof GOAL_MATCH_TYPES)[number]) =>
+    match === 'exact' ? t('goals.exactMatch') : t('project.contains.is')
+  const relationLabel = (relation: GoalConditionRelation) =>
+    t(`goals.relation.${relation}`)
   const fetcher = useFetcher<ProjectViewActionData>()
   const processedRef = useRef<ProjectViewActionData | null>(null)
   const goalProxy = useGoalProxy()
@@ -262,7 +258,7 @@ const GoalSettingsModal = ({
     try {
       const goal = await goalProxy.fetchGoal(goalId, projectId)
       if (!goal) {
-        throw new Error('Failed to load goal')
+        throw new Error(t('goals.loadError'))
       }
       setName(goal.name)
       setType(goal.type)
@@ -295,7 +291,7 @@ const GoalSettingsModal = ({
       setUnmappedConditions(nextUnmappedConditions)
       setConditionResetKey(createConditionId())
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to load goal')
+      toast.error(err?.message || t('goals.loadError'))
       onClose()
     } finally {
       setIsLoading(false)
@@ -468,18 +464,11 @@ const GoalSettingsModal = ({
                           </label>
                           <Select
                             items={GOAL_TYPES}
-                            onSelect={(item) =>
-                              setType(item.value as 'pageview' | 'custom_event')
-                            }
-                            title={
-                              GOAL_TYPES.find((t) => t.value === type)?.label ||
-                              ''
-                            }
-                            labelExtractor={(item) => item.label}
-                            keyExtractor={(item) => item.value}
-                            selectedItem={GOAL_TYPES.find(
-                              (t) => t.value === type,
-                            )}
+                            onSelect={setType}
+                            title={typeLabel(type)}
+                            labelExtractor={typeLabel}
+                            keyExtractor={String}
+                            selectedItem={type}
                             capitalise
                           />
                           <Text
@@ -500,19 +489,11 @@ const GoalSettingsModal = ({
                           </label>
                           <Select
                             items={GOAL_MATCH_TYPES}
-                            onSelect={(item) =>
-                              setMatchType(item.value as 'exact' | 'contains')
-                            }
-                            title={
-                              GOAL_MATCH_TYPES.find(
-                                (t) => t.value === matchType,
-                              )?.label || ''
-                            }
-                            labelExtractor={(item) => item.label}
-                            keyExtractor={(item) => item.value}
-                            selectedItem={GOAL_MATCH_TYPES.find(
-                              (t) => t.value === matchType,
-                            )}
+                            onSelect={setMatchType}
+                            title={matchLabel(matchType)}
+                            labelExtractor={matchLabel}
+                            keyExtractor={String}
+                            selectedItem={matchType}
                             capitalise
                           />
                         </div>
@@ -606,16 +587,12 @@ const GoalSettingsModal = ({
                         <div className='max-w-44'>
                           <Select
                             items={CONDITION_RELATIONS}
-                            onSelect={(item) =>
-                              setConditionsRelation(item.value)
-                            }
-                            title={conditionsRelation}
+                            onSelect={setConditionsRelation}
+                            title={relationLabel(conditionsRelation)}
                             label={t('goals.matchConditionsWith')}
-                            labelExtractor={(item) => item.label}
-                            keyExtractor={(item) => item.value}
-                            selectedItem={CONDITION_RELATIONS.find(
-                              (item) => item.value === conditionsRelation,
-                            )}
+                            labelExtractor={relationLabel}
+                            keyExtractor={String}
+                            selectedItem={conditionsRelation}
                           />
                         </div>
 

@@ -58,6 +58,8 @@ import countries from '~/utils/isoCountries'
 const ITEM_HEIGHT = 36
 
 export const filterCategoryIcons: Record<string, ReactNode> = {
+  provider: <BuildingIcon className='size-4' />,
+  purpose: <TagIcon className='size-4' />,
   country: <MapPinIcon className='size-4' />,
   region: <MapTrifoldIcon className='size-4' />,
   city: <BuildingIcon className='size-4' />,
@@ -172,6 +174,9 @@ const FilterValueInput = ({
     (item: string) => {
       if (column === 'country') {
         return countries.getName(item, language) || item
+      }
+      if (column === 'purpose') {
+        return t(`project.bots.purposes.${item}`, { defaultValue: item })
       }
       if (column === 'device' && item === 'xr') {
         return t('project.deviceLabels.xr')

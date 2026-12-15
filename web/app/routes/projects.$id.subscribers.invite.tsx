@@ -4,6 +4,7 @@ import { useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl } from '~/lib/constants'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
@@ -32,15 +33,17 @@ export interface SubscriberInviteLoaderData {
 }
 
 export async function loader({
+  context,
   request,
   params,
 }: LoaderFunctionArgs): Promise<SubscriberInviteLoaderData> {
+  const { t } = getInstance(context)
   const { id } = params
   const url = new URL(request.url)
   const token = url.searchParams.get('token')
 
   if (!id || !token) {
-    return { success: false, error: 'Invalid invitation link' }
+    return { success: false, error: t('auth.invitation.invalidLink') }
   }
 
   const result = await serverFetch(
@@ -55,7 +58,7 @@ export async function loader({
     const errorMessage =
       typeof result.error === 'string'
         ? result.error
-        : 'Invalid or expired token'
+        : t('apiNotifications.invalidOrExpiredToken')
     return { success: false, error: errorMessage }
   }
 
@@ -63,6 +66,7 @@ export async function loader({
 }
 
 export default function SubscriberInviteRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<SubscriberInviteLoaderData>()
 
   if (data.error) {
@@ -71,8 +75,8 @@ export default function SubscriberInviteRoute() {
         type='error'
         title={data.error}
         actions={[
-          { label: 'Dashboard', to: routes.dashboard, primary: true },
-          { label: 'Support', to: routes.contact },
+          { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+          { label: t('footer.support'), to: routes.contact },
         ]}
       />
     )
@@ -81,8 +85,10 @@ export default function SubscriberInviteRoute() {
   return (
     <StatusPage
       type='success'
-      title='Invitation accepted'
-      actions={[{ label: 'Dashboard', to: routes.dashboard, primary: true }]}
+      title={t('auth.invitation.accepted')}
+      actions={[
+        { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+      ]}
     />
   )
 }

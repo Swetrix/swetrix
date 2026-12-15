@@ -4,6 +4,7 @@ import { redirect, useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
@@ -32,9 +33,11 @@ export interface VerifyEmailLoaderData {
 }
 
 export async function loader({
+  context,
   request,
   params,
 }: LoaderFunctionArgs): Promise<VerifyEmailLoaderData | Response> {
+  const { t } = getInstance(context)
   if (isSelfhosted) {
     return redirect('/login', 302)
   }
@@ -42,7 +45,7 @@ export async function loader({
   const { id } = params
 
   if (!id) {
-    return { success: false, error: 'Invalid verification link' }
+    return { success: false, error: t('auth.verification.invalidLink') }
   }
 
   const result = await serverFetch(request, `v1/auth/verify-email/${id}`, {
@@ -51,7 +54,9 @@ export async function loader({
 
   if (result.error) {
     const errorMessage =
-      typeof result.error === 'string' ? result.error : 'Verification failed'
+      typeof result.error === 'string'
+        ? result.error
+        : t('auth.verification.failed')
     return { success: false, error: errorMessage }
   }
 
@@ -59,6 +64,7 @@ export async function loader({
 }
 
 export default function VerifyEmailRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<VerifyEmailLoaderData>()
 
   if (data.error) {
@@ -67,8 +73,8 @@ export default function VerifyEmailRoute() {
         type='error'
         title={data.error}
         actions={[
-          { label: 'Dashboard', to: routes.dashboard, primary: true },
-          { label: 'Support', to: routes.contact },
+          { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+          { label: t('footer.support'), to: routes.contact },
         ]}
       />
     )
@@ -77,10 +83,10 @@ export default function VerifyEmailRoute() {
   return (
     <StatusPage
       type='success'
-      title='Email verified successfully'
+      title={t('auth.verification.success')}
       actions={[
         {
-          label: 'Continue to Onboarding',
+          label: t('auth.verification.continueToOnboarding'),
           to: routes.onboarding,
           primary: true,
         },

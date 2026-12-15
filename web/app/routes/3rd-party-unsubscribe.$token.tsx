@@ -1,21 +1,20 @@
-import type { LoaderFunctionArgs, MetaFunction } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import type { LoaderFunctionArgs } from 'react-router'
 import { redirect, useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { isSelfhosted } from '~/lib/constants'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
-import { getTitle } from '~/utils/seo'
+import { createNoIndexMeta } from '~/utils/seo'
 
 export const sitemap: SitemapFunction = () => ({
   exclude: true,
 })
 
-export const meta: MetaFunction = () => [
-  ...getTitle('Unsubscribe'),
-  { name: 'robots', content: 'noindex' },
-]
+export const meta = createNoIndexMeta('titles.unsubscribe')
 
 export interface UnsubscribeLoaderData {
   success: boolean
@@ -23,9 +22,11 @@ export interface UnsubscribeLoaderData {
 }
 
 export async function loader({
+  context,
   request,
   params,
 }: LoaderFunctionArgs): Promise<UnsubscribeLoaderData | Response> {
+  const { t } = getInstance(context)
   if (isSelfhosted) {
     return redirect('/login', 302)
   }
@@ -33,7 +34,7 @@ export async function loader({
   const { token } = params
 
   if (!token) {
-    return { success: false, error: 'Invalid token' }
+    return { success: false, error: t('apiNotifications.invalidToken') }
   }
 
   const result = await serverFetch(request, `project/unsubscribe/${token}`, {
@@ -42,7 +43,9 @@ export async function loader({
 
   if (result.error) {
     const errorMessage =
-      typeof result.error === 'string' ? result.error : 'Failed to unsubscribe'
+      typeof result.error === 'string'
+        ? result.error
+        : t('apiNotifications.unsubscribeFailed')
     return { success: false, error: errorMessage }
   }
 
@@ -50,6 +53,7 @@ export async function loader({
 }
 
 export default function ThirdPartyUnsubscribeRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<UnsubscribeLoaderData>()
 
   if (data.error) {
@@ -58,8 +62,8 @@ export default function ThirdPartyUnsubscribeRoute() {
         type='error'
         title={data.error}
         actions={[
-          { label: 'Sign In', to: routes.signin, primary: true },
-          { label: 'Support', to: routes.contact },
+          { label: t('auth.signin.button'), to: routes.signin, primary: true },
+          { label: t('footer.support'), to: routes.contact },
         ]}
       />
     )
@@ -68,8 +72,10 @@ export default function ThirdPartyUnsubscribeRoute() {
   return (
     <StatusPage
       type='success'
-      title='Successfully unsubscribed from email reports'
-      actions={[{ label: 'Sign In', to: routes.signin, primary: true }]}
+      title={t('apiNotifications.reportsUnsubscribed')}
+      actions={[
+        { label: t('auth.signin.button'), to: routes.signin, primary: true },
+      ]}
     />
   )
 }

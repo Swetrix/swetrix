@@ -13,6 +13,7 @@ import {
   loginUser,
   serverFetch,
 } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl } from '~/lib/constants'
 import Signin from '~/pages/Auth/Signin'
 import { decidePostAuthRedirect } from '~/utils/auth'
@@ -64,7 +65,8 @@ export interface LoginActionData {
   timestamp?: number
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ context, request }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   const formData = await request.formData()
   const intent = formData.get('intent')?.toString()
 
@@ -82,7 +84,7 @@ export async function action({ request }: ActionFunctionArgs) {
       return data<LoginActionData>(
         {
           fieldErrors: {
-            twoFACode: 'Please enter a valid 2FA or recovery code',
+            twoFACode: t('auth.signin.invalidCode'),
           },
           timestamp: Date.now(),
         },
@@ -106,7 +108,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (result.error) {
       return data<LoginActionData>(
         {
-          fieldErrors: { twoFACode: 'Invalid 2FA code' },
+          fieldErrors: { twoFACode: t('profileSettings.invalid2fa') },
           timestamp: Date.now(),
         },
         { status: 400 },
@@ -136,11 +138,11 @@ export async function action({ request }: ActionFunctionArgs) {
   const fieldErrors: LoginActionData['fieldErrors'] = {}
 
   if (!email || !email.includes('@')) {
-    fieldErrors.email = 'Please enter a valid email address'
+    fieldErrors.email = t('auth.common.badEmailError')
   }
 
   if (!password || password.length < 8) {
-    fieldErrors.password = 'Password must be at least 8 characters'
+    fieldErrors.password = t('auth.common.xCharsError', { amount: 8 })
   }
 
   if (fieldErrors.email || fieldErrors.password) {

@@ -1,20 +1,18 @@
-import type { LoaderFunctionArgs, MetaFunction } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import type { LoaderFunctionArgs } from 'react-router'
 import { redirect } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
-import { getTitle } from '~/utils/seo'
+import { createNoIndexMeta } from '~/utils/seo'
 
 export const sitemap: SitemapFunction = () => ({
   exclude: true,
 })
 
-export const meta: MetaFunction = () => [
-  ...getTitle('Confirm notification channel'),
-  { name: 'robots', content: 'noindex' },
-]
+export const meta = createNoIndexMeta('titles.confirmChannel')
 
 export async function loader({
   request,
@@ -38,13 +36,14 @@ export async function loader({
 }
 
 export default function NotificationChannelVerificationRoute() {
+  const { t } = useTranslation('common')
   return (
     <StatusPage
       type='error'
-      title='This confirmation link is invalid or has expired'
+      title={t('notificationChannels.invalidConfirmation')}
       actions={[
-        { label: 'Dashboard', to: routes.dashboard, primary: true },
-        { label: 'Support', to: routes.contact },
+        { label: t('common.dashboard'), to: routes.dashboard, primary: true },
+        { label: t('footer.support'), to: routes.contact },
       ]}
     />
   )

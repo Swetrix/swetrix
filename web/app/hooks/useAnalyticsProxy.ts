@@ -1,3 +1,4 @@
+import { t } from 'i18next'
 import { useCallback, useState } from 'react'
 
 import type {
@@ -39,6 +40,9 @@ interface ProxyResponse<T> {
   error: string | null
 }
 
+const proxyErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : t('errorBoundary.unknownError')
+
 // Pass the project password as a header: the swx_pp_* cookie is not sent by
 // browsers when the dashboard is embedded in a cross-site iframe.
 const withPasswordHeader = (
@@ -73,13 +77,16 @@ async function postAnalytics<T>(
     result = (await response.json()) as ProxyResponse<T>
   } catch {
     throw new Error(
-      `Invalid JSON from /api/analytics (status ${response.status})`,
+      t('apiNotifications.invalidResponse', { status: response.status }),
     )
   }
 
   if (!response.ok) {
     throw new Error(
-      result.error || `Request failed (status ${response.status})`,
+      result.error ||
+        t('apiNotifications.requestFailedWithStatus', {
+          status: response.status,
+        }),
     )
   }
   return result
@@ -105,7 +112,7 @@ export function useSessionReplaysProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)
@@ -139,8 +146,7 @@ export function useSessionReplayProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error'
-        setError(message)
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)
@@ -172,8 +178,7 @@ export function useDeleteSessionReplayProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error'
-        setError(message)
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)
@@ -194,13 +199,16 @@ async function parseExportProxyResponse(
       (await response.json()) as ProxyResponse<SessionReplayExportResponse>
   } catch {
     throw new Error(
-      `Invalid JSON from /api/session-replay-export (status ${response.status})`,
+      t('apiNotifications.invalidResponse', { status: response.status }),
     )
   }
 
   if (!response.ok || !result.data) {
     throw new Error(
-      result.error || `Request failed (status ${response.status})`,
+      result.error ||
+        t('apiNotifications.requestFailedWithStatus', {
+          status: response.status,
+        }),
     )
   }
 
@@ -282,7 +290,7 @@ export function useFeatureFlagStatsProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)
@@ -314,7 +322,7 @@ export function useFeatureFlagProfilesProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)
@@ -346,7 +354,7 @@ export function useGoalStatsProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)
@@ -378,7 +386,7 @@ export function useGoalChartProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)
@@ -415,7 +423,7 @@ export function useExperimentResultsProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)
@@ -448,7 +456,7 @@ export function useExperimentProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)
@@ -480,7 +488,7 @@ export function useGoalProxy() {
       setError(result.error)
       return result.data
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error')
+      setError(proxyErrorMessage(err))
       return null
     } finally {
       setIsLoading(false)
@@ -510,7 +518,7 @@ export function useProjectGoalsProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)
@@ -542,7 +550,7 @@ export function useProjectFeatureFlagsProxy() {
         setError(result.error)
         return result.data
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error')
+        setError(proxyErrorMessage(err))
         return null
       } finally {
         setIsLoading(false)

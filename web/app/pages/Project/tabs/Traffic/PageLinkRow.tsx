@@ -1,5 +1,6 @@
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 
 interface PageLinkRowProps {
   pagePath: string | null
@@ -11,6 +12,7 @@ interface PageLinkRowProps {
  * When hovered, shows an external link icon that opens the full page URL.
  */
 const PageLinkRow = ({ pagePath, websiteUrl }: PageLinkRowProps) => {
+  const { t } = useTranslation('common')
   const fullUrl = useMemo(() => {
     if (!pagePath || !websiteUrl) return null
 
@@ -41,7 +43,7 @@ const PageLinkRow = ({ pagePath, websiteUrl }: PageLinkRowProps) => {
             e.stopPropagation()
             window.open(fullUrl, '_blank', 'noopener,noreferrer')
           }}
-          aria-label={`Open ${pagePath} (opens in a new tab)`}
+          aria-label={t('ariaLabels.openInNewTab', { label: pagePath })}
           className='ml-1 shrink-0 rounded-md p-1 text-gray-800 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-slate-800'
         >
           <ArrowSquareOutIcon className='size-3.5 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100' />

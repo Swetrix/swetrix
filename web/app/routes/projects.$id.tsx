@@ -20,6 +20,7 @@ import {
   type FeatureFlagsResponse,
   type GoalsResponse,
 } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { TwoFactorRequiredPage } from '~/components/TwoFactorRequiredNotice'
 import { parseFiltersFromUrl } from '~/utils/analyticsUrl'
 import { useRequiredParams } from '~/hooks/useRequiredParams'
@@ -132,7 +133,13 @@ const parseJsonFormField = (
       value: JSON.parse(formData.get(field)?.toString() || fallback),
     }
   } catch {
-    return { ok: false, error: `Invalid JSON in ${field}` }
+    return {
+      ok: false,
+      error:
+        field === 'metadataFilters'
+          ? 'apiNotifications.invalidGoalFilters'
+          : 'apiNotifications.invalidGoalConditions',
+    }
   }
 }
 
@@ -213,7 +220,7 @@ const parseGoalJsonFields = (formData: FormData): GoalJsonFieldsResult => {
   }
 
   if (!isGoalMetadataFilters(metadataFilters.value)) {
-    return { ok: false, error: 'Invalid metadataFilters' }
+    return { ok: false, error: 'apiNotifications.invalidGoalFilters' }
   }
 
   const conditions = parseJsonFormField(formData, 'conditions', 'null')
@@ -222,7 +229,7 @@ const parseGoalJsonFields = (formData: FormData): GoalJsonFieldsResult => {
   }
 
   if (!isGoalConditions(conditions.value)) {
-    return { ok: false, error: 'Invalid conditions' }
+    return { ok: false, error: 'apiNotifications.invalidGoalConditions' }
   }
 
   return {
@@ -289,7 +296,8 @@ export const meta: MetaFunction<typeof loader> = ({
     ]
   }
 
-  const projectName = data?.project?.name || 'Untitled Project'
+  const projectName =
+    data?.project?.name || t('project.settings.untitledProject')
   const searchParams = new URLSearchParams(location.search)
   const tab = (searchParams.get('tab') || PROJECT_TABS.traffic) as
     | keyof typeof PROJECT_TABS
@@ -484,7 +492,8 @@ export interface ProjectViewActionData {
   data?: unknown
 }
 
-export async function action({ request, params }: ActionFunctionArgs) {
+export async function action({ context, request, params }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   const { id: projectId } = params
   const formData = await request.formData()
   const intent = formData.get('intent')?.toString()
@@ -544,7 +553,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!goalJson.ok) {
         return data<ProjectViewActionData>(
-          { intent, error: goalJson.error },
+          { intent, error: t(goalJson.error) },
           { status: 400 },
         )
       }
@@ -585,7 +594,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (!goalJson.ok) {
         return data<ProjectViewActionData>(
-          { intent, error: goalJson.error },
+          { intent, error: t(goalJson.error) },
           { status: 400 },
         )
       }
@@ -1216,7 +1225,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
           body.tags = JSON.parse(tagsRaw)
         } catch {
           return data<ProjectViewActionData>(
-            { intent, error: 'Malformed tags payload' },
+            { intent, error: t('apiNotifications.invalidTags') },
             { status: 400 },
           )
         }
@@ -1302,7 +1311,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (rawRating !== 'good' && rawRating !== 'bad') {
         return data<ProjectViewActionData>(
-          { intent, error: 'Invalid rating value' },
+          { intent, error: t('apiNotifications.invalidRating') },
           { status: 400 },
         )
       }
@@ -1408,7 +1417,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
           scheduledChange = JSON.parse(scheduledChangeRaw)
         } catch {
           return data<ProjectViewActionData>(
-            { intent, error: 'Invalid JSON in scheduledChange' },
+            { intent, error: t('apiNotifications.invalidScheduledChange') },
             { status: 400 },
           )
         }
@@ -1467,7 +1476,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
             scheduledChange = JSON.parse(scheduledChangeRaw || '')
           } catch {
             return data<ProjectViewActionData>(
-              { intent, error: 'Invalid JSON in scheduledChange' },
+              { intent, error: t('apiNotifications.invalidScheduledChange') },
               { status: 400 },
             )
           }
@@ -1508,7 +1517,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
       if (rawKillSwitch !== 'true' && rawKillSwitch !== 'false') {
         return data<ProjectViewActionData>(
-          { intent, error: 'Invalid killSwitchValue' },
+          { intent, error: t('apiNotifications.invalidKillSwitchValue') },
           { status: 400 },
         )
       }
@@ -2348,7 +2357,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
     default:
       return data<ProjectViewActionData>(
-        { error: 'Unknown action' },
+        { error: t('apiNotifications.unknownAction') },
         { status: 400 },
       )
   }

@@ -9,6 +9,7 @@ import { data, redirect } from 'react-router'
 import { SitemapFunction } from 'remix-sitemap'
 
 import { getAuthenticatedUser, serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl } from '~/lib/constants'
 import ForgotPassword from '~/pages/Auth/ForgotPassword'
 import routes from '~/utils/routes'
@@ -56,14 +57,15 @@ export interface ForgotPasswordActionData {
   timestamp?: number
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ context, request }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   const formData = await request.formData()
   const email = formData.get('email')?.toString() || ''
 
   if (!isValidEmail(email)) {
     return data<ForgotPasswordActionData>(
       {
-        fieldErrors: { email: 'Please enter a valid email address' },
+        fieldErrors: { email: t('auth.common.badEmailError') },
         timestamp: Date.now(),
       },
       { status: 400 },

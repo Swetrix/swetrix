@@ -610,7 +610,10 @@ const AuthedHeader = ({
           colourBackground,
       })}
     >
-      <nav className='mx-auto max-w-7xl px-4 sm:px-6 lg:px-8' aria-label='Top'>
+      <nav
+        className='mx-auto max-w-7xl px-4 sm:px-6 lg:px-8'
+        aria-label={t('ariaLabels.topNavigation')}
+      >
         <div className='flex w-full items-center justify-between py-4'>
           <div className='flex items-center'>
             {/* Logo */}
@@ -693,7 +696,10 @@ const NotAuthedHeader = ({
           colourBackground,
       })}
     >
-      <nav className='mx-auto max-w-7xl px-4 sm:px-6 lg:px-8' aria-label='Top'>
+      <nav
+        className='mx-auto max-w-7xl px-4 sm:px-6 lg:px-8'
+        aria-label={t('ariaLabels.topNavigation')}
+      >
         <div className='flex w-full items-center justify-between py-4'>
           <div className='flex items-center'>
             {/* Logo */}

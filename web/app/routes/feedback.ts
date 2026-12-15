@@ -2,6 +2,7 @@ import type { ActionFunctionArgs } from 'react-router'
 import { data } from 'react-router'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { isSelfhosted } from '~/lib/constants'
 import {
   createHeadersWithCookies,
@@ -17,17 +18,13 @@ export async function loader() {
   return data(null, { status: 404 })
 }
 
-const getErrorMessage = (error: string | string[] | null) => {
-  if (Array.isArray(error)) {
-    return error.join(', ')
-  }
-
-  return error || 'Something went wrong, please try again'
-}
-
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ context, request }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   if (isSelfhosted) {
-    return data<FeedbackActionData>({ error: 'Not found' }, { status: 404 })
+    return data<FeedbackActionData>(
+      { error: t('notFoundPage.title') },
+      { status: 404 },
+    )
   }
 
   redirectIfNotAuthenticated(request)
@@ -37,7 +34,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
   if (!message) {
     return data<FeedbackActionData>(
-      { error: 'Please enter your feedback' },
+      { error: t('feedback.errors.messageRequired') },
       { status: 400 },
     )
   }
@@ -51,7 +48,11 @@ export async function action({ request }: ActionFunctionArgs) {
 
   if (result.error) {
     return data<FeedbackActionData>(
-      { error: getErrorMessage(result.error) },
+      {
+        error: Array.isArray(result.error)
+          ? result.error.join(', ')
+          : result.error,
+      },
       {
         status: result.status,
         headers: createHeadersWithCookies(result.cookies),

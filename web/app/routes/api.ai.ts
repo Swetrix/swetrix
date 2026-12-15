@@ -5,8 +5,10 @@ import {
 } from 'react-router'
 
 import { streamingServerFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ request, context }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   const body = await request.json()
   const { pid, messages, timezone } = body
 
@@ -24,7 +26,11 @@ export async function action({ request }: ActionFunctionArgs) {
       const errorData = await response.json().catch(() => ({}))
       return data(
         {
-          error: errorData.message || `HTTP error! status: ${response.status}`,
+          error:
+            errorData.message ||
+            t('apiNotifications.requestFailedWithStatus', {
+              status: response.status,
+            }),
         },
         { status: response.status },
       )
@@ -41,7 +47,12 @@ export async function action({ request }: ActionFunctionArgs) {
   } catch (error) {
     console.error('[api.ai] Proxy request failed:', error)
     return data(
-      { error: error instanceof Error ? error.message : 'Unknown error' },
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : t('errorBoundary.unknownError'),
+      },
       { status: 500 },
     )
   }

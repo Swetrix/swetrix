@@ -4,6 +4,7 @@ import { redirect, useLoaderData } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
@@ -14,7 +15,7 @@ export const meta: MetaFunction = () => {
   const { t } = useTranslation('common')
 
   return [
-    ...getTitle('Unsubscribe from email reports'),
+    ...getTitle(t('titles.unsubscribe')),
     ...getDescription(t('description.default')),
     ...getPreviewImage(
       getOgImageUrl(t('titles.unsubscribe'), t('description.default')),
@@ -32,9 +33,11 @@ export interface UnsubscribeLoaderData {
 }
 
 export async function loader({
+  context,
   request,
   params,
 }: LoaderFunctionArgs): Promise<UnsubscribeLoaderData | Response> {
+  const { t } = getInstance(context)
   if (isSelfhosted) {
     return redirect('/login', 302)
   }
@@ -42,7 +45,7 @@ export async function loader({
   const { token } = params
 
   if (!token) {
-    return { success: false, error: 'Invalid token' }
+    return { success: false, error: t('apiNotifications.invalidToken') }
   }
 
   const result = await serverFetch(request, `user/unsubscribe/${token}`, {
@@ -51,7 +54,9 @@ export async function loader({
 
   if (result.error) {
     const errorMessage =
-      typeof result.error === 'string' ? result.error : 'Failed to unsubscribe'
+      typeof result.error === 'string'
+        ? result.error
+        : t('apiNotifications.unsubscribeFailed')
     return { success: false, error: errorMessage }
   }
 
@@ -59,6 +64,7 @@ export async function loader({
 }
 
 export default function ReportsUnsubscribeRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<UnsubscribeLoaderData>()
 
   if (data.error) {
@@ -67,8 +73,8 @@ export default function ReportsUnsubscribeRoute() {
         type='error'
         title={data.error}
         actions={[
-          { label: 'Sign In', to: routes.signin, primary: true },
-          { label: 'Support', to: routes.contact },
+          { label: t('auth.signin.button'), to: routes.signin, primary: true },
+          { label: t('footer.support'), to: routes.contact },
         ]}
       />
     )
@@ -77,8 +83,10 @@ export default function ReportsUnsubscribeRoute() {
   return (
     <StatusPage
       type='success'
-      title='Successfully unsubscribed from email reports'
-      actions={[{ label: 'Sign In', to: routes.signin, primary: true }]}
+      title={t('apiNotifications.reportsUnsubscribed')}
+      actions={[
+        { label: t('auth.signin.button'), to: routes.signin, primary: true },
+      ]}
     />
   )
 }

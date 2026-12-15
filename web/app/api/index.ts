@@ -1,3 +1,5 @@
+import { t } from 'i18next'
+
 interface AIChatMessage {
   role: 'user' | 'assistant'
   content: string
@@ -35,13 +37,15 @@ export const askAI = async (
       throw new Error(
         errorData.message ||
           errorData.error ||
-          `HTTP error! status: ${response.status}`,
+          t('apiNotifications.requestFailedWithStatus', {
+            status: response.status,
+          }),
       )
     }
 
     const reader = response.body?.getReader()
     if (!reader) {
-      throw new Error('No response body')
+      throw new Error(t('project.askAi.interrupted'))
     }
 
     const decoder = new TextDecoder()
@@ -52,7 +56,7 @@ export const askAI = async (
         const { done, value } = await reader.read()
         if (signal?.aborted) return
         if (done) {
-          throw new Error('The response was interrupted. Please try again.')
+          throw new Error(t('project.askAi.interrupted'))
         }
 
         buffer += decoder.decode(value, { stream: true })

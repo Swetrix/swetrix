@@ -121,7 +121,7 @@ const TableUserRow = ({
   return (
     <tr className='bg-white hover:bg-gray-50 dark:bg-slate-950 dark:hover:bg-slate-900/50'>
       <td className='px-4 py-3 text-sm whitespace-nowrap text-gray-900 dark:text-gray-100'>
-        {user?.email || 'N/A'}
+        {user?.email || t('common.notAvailable')}
       </td>
       <td className='px-4 py-3 text-sm whitespace-nowrap text-gray-900 dark:text-gray-100'>
         {language === 'en'
@@ -512,7 +512,7 @@ const People = ({ project }: PeopleProps) => {
               type='email'
               label={t('auth.common.email')}
               value={form.email}
-              placeholder='you@example.com'
+              placeholder={t('common.emailPlaceholder')}
               className='mt-4'
               onChange={handleInput}
               error={beenSubmitted ? errors.email : null}

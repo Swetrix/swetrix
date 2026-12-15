@@ -87,9 +87,7 @@ const PasswordStrength = ({ password, className }: PasswordStrengthProps) => {
         className='sr-only'
         max={totalSegments}
         value={currentConfig.segments}
-        aria-label={t('auth.passwordStrength.label', {
-          defaultValue: 'Password strength',
-        })}
+        aria-label={t('auth.passwordStrength.label')}
       >
         {currentConfig.label}
       </progress>

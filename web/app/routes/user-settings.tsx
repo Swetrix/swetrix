@@ -8,6 +8,7 @@ import { data } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
 import { getOidcOnlyAuth, serverFetch } from '~/api/api.server'
+import { getInstance } from '~/i18next.server'
 import { getOgImageUrl, isSelfhosted } from '~/lib/constants'
 import { Metainfo } from '~/lib/models/Metainfo'
 import { UsageInfo } from '~/lib/models/Usageinfo'
@@ -230,7 +231,8 @@ const resolveRevenueAttribution = (formData: FormData) => {
   }
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ context, request }: ActionFunctionArgs) {
+  const { t } = getInstance(context)
   redirectIfNotAuthenticated(request)
 
   const formData = await request.formData()
@@ -271,21 +273,27 @@ export async function action({ request }: ActionFunctionArgs) {
       const fieldErrors: UserSettingsActionData['fieldErrors'] = {}
 
       if (email && !isValidEmail(email)) {
-        fieldErrors.email = 'Please enter a valid email address'
+        fieldErrors.email = t('auth.common.badEmailError')
       }
 
       if (password) {
         if (!currentPassword) {
-          fieldErrors.currentPassword = 'Current password is required'
+          fieldErrors.currentPassword = t(
+            'profileSettings.currentPasswordRequired',
+          )
         }
         if (!isValidPassword(password)) {
-          fieldErrors.password = `Password must be at least ${MIN_PASSWORD_CHARS} characters`
+          fieldErrors.password = t('auth.common.xCharsError', {
+            amount: MIN_PASSWORD_CHARS,
+          })
         }
         if (password.length > MAX_PASSWORD_CHARS) {
-          fieldErrors.password = `Password must be at most ${MAX_PASSWORD_CHARS} characters`
+          fieldErrors.password = t('auth.common.passwordTooLong', {
+            amount: MAX_PASSWORD_CHARS,
+          })
         }
         if (password !== repeat) {
-          fieldErrors.repeat = 'Passwords do not match'
+          fieldErrors.repeat = t('auth.common.noMatchError')
         }
       }
 
@@ -405,7 +413,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!password) {
         return data<UserSettingsActionData>(
-          { intent, error: 'Password is required' },
+          { intent, error: t('apiNotifications.enterPassword') },
           { status: 400 },
         )
       }
@@ -609,7 +617,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!shareId) {
         return data<UserSettingsActionData>(
-          { intent, error: 'Share ID is required' },
+          { intent, error: t('apiNotifications.shareIdRequired') },
           { status: 400 },
         )
       }
@@ -636,7 +644,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!shareId) {
         return data<UserSettingsActionData>(
-          { intent, error: 'Share ID is required' },
+          { intent, error: t('apiNotifications.shareIdRequired') },
           { status: 400 },
         )
       }
@@ -663,7 +671,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!provider) {
         return data<UserSettingsActionData>(
-          { intent, error: 'Provider is required' },
+          { intent, error: t('apiNotifications.providerRequired') },
           { status: 400 },
         )
       }
@@ -691,7 +699,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!tgID) {
         return data<UserSettingsActionData>(
-          { intent, error: 'Telegram ID is required' },
+          { intent, error: t('apiNotifications.telegramIdRequired') },
           { status: 400 },
         )
       }
@@ -844,7 +852,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!membershipId) {
         return data<UserSettingsActionData>(
-          { intent, error: 'Membership ID is required' },
+          { intent, error: t('apiNotifications.membershipIdRequired') },
           { status: 400 },
         )
       }
@@ -875,7 +883,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
       if (!membershipId) {
         return data<UserSettingsActionData>(
-          { intent, error: 'Membership ID is required' },
+          { intent, error: t('apiNotifications.membershipIdRequired') },
           { status: 400 },
         )
       }
@@ -924,7 +932,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
     default:
       return data<UserSettingsActionData>(
-        { error: 'Unknown action' },
+        { error: t('apiNotifications.unknownAction') },
         { status: 400 },
       )
   }

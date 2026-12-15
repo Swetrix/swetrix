@@ -90,8 +90,6 @@ interface Form extends Partial<Omit<Project, 'brandKeywords'>> {
   brandKeywords?: string
 }
 
-const DEFAULT_PROJECT_NAME = 'Untitled Project'
-
 const PROJECT_TEXT_AUTOSAVE_TOASTS = {
   name: 'project.settings.autosave.name',
   origins: 'project.settings.autosave.origins',
@@ -1719,7 +1717,7 @@ const ProjectSettings = () => {
             </Text>
             <Text as='p' colour='secondary' className='mt-2'>
               {t('project.settings.transferHint', {
-                name: form.name || DEFAULT_PROJECT_NAME,
+                name: form.name || t('project.settings.untitledProject'),
               })}
             </Text>
             <Input
@@ -1727,7 +1725,7 @@ const ProjectSettings = () => {
               type='email'
               label={t('project.settings.transfereeEmail')}
               value={transferEmail}
-              placeholder='you@example.com'
+              placeholder={t('common.emailPlaceholder')}
               className='mt-4'
               onChange={(e) => setTransferEmail(e.target.value)}
             />

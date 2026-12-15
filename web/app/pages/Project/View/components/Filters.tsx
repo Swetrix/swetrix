@@ -11,8 +11,7 @@ import { V2Filter, V2FilterOperator } from '~/api/v2/types'
 import {
   filterToUrlKey,
   filterToUrlValue,
-  isFilterUrlKey,
-  parseFilterKey,
+  removeFiltersFromUrl,
 } from '~/utils/analyticsUrl'
 import { getLocaleDisplayName, cn } from '~/utils/generic'
 import countries from '~/utils/isoCountries'
@@ -47,28 +46,6 @@ const operatorLabel = (
   }
 
   return t(`common.${operator === 'is_not' ? 'isNot' : 'is'}`)
-}
-
-const isFilterUrlEntry = (
-  filter: V2Filter,
-  rawKey: string,
-  rawValue: string,
-) => {
-  const parsed = parseFilterKey(rawKey)
-
-  if (
-    !parsed ||
-    parsed.dimension !== filter.dimension ||
-    parsed.key !== filter.key ||
-    parsed.operator !== filter.operator
-  ) {
-    return false
-  }
-
-  const normalisedValue =
-    rawValue === '' || rawValue === 'null' ? null : rawValue
-
-  return normalisedValue === (filter.value ?? null)
 }
 
 interface FilterProps {
@@ -107,6 +84,10 @@ const Filter = ({
     displayFilter = countries.getName(value, language) || value
   }
 
+  if (dimension === 'purpose' && value) {
+    displayFilter = t(`project.bots.purposes.${value}`, { defaultValue: value })
+  }
+
   if (dimension === 'page') {
     displayFilter = value || t('common.notSet')
   }
@@ -137,38 +118,17 @@ const Filter = ({
 
   const truncatedFilter = _truncate(displayFilter)
 
-  const createRemoveFilterPath = () => {
-    const newSearchParams = new URLSearchParams()
-
-    for (const [rawKey, rawValue] of searchParams.entries()) {
-      if (isFilterUrlEntry(filter, rawKey, rawValue)) {
-        continue
-      }
-
-      newSearchParams.append(rawKey, rawValue)
-    }
-
-    return { search: newSearchParams.toString() }
-  }
+  const withoutFilter = removeFiltersFromUrl(searchParams, filter)
 
   const createToggleExclusivePath = () => {
-    const newSearchParams = new URLSearchParams()
-
-    for (const [rawKey, rawValue] of searchParams.entries()) {
-      if (isFilterUrlEntry(filter, rawKey, rawValue)) {
-        continue
-      }
-
-      newSearchParams.append(rawKey, rawValue)
-    }
-
+    const newSearchParams = new URLSearchParams(withoutFilter)
     const nextFilter: V2Filter = {
       ...filter,
       operator: OPERATOR_CYCLE[operator],
     }
 
     newSearchParams.append(
-      filterToUrlKey(nextFilter),
+      filterToUrlKey(nextFilter, searchParams),
       filterToUrlValue(nextFilter),
     )
 
@@ -223,7 +183,7 @@ const Filter = ({
       </span>
       {removable ? (
         <Link
-          to={createRemoveFilterPath()}
+          to={{ search: withoutFilter.toString() }}
           className={cn(
             'ml-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:bg-gray-100 focus:text-gray-700 focus:outline-hidden dark:text-gray-400 dark:hover:bg-slate-800 dark:hover:text-gray-200 dark:focus:bg-slate-700 dark:focus:text-gray-200',
             {
@@ -275,22 +235,6 @@ const Filters = ({ tnMapping, className }: FiltersProps) => {
     [activeTab, filters],
   )
 
-  const filterlessSearch = useMemo(() => {
-    const newSearchParams = new URLSearchParams(searchParams.toString())
-
-    const entries = Array.from(searchParams.entries())
-
-    for (const [key] of entries) {
-      if (!isFilterUrlKey(key)) {
-        continue
-      }
-
-      newSearchParams.delete(key)
-    }
-
-    return newSearchParams.toString()
-  }, [searchParams])
-
   if (_isEmpty(filters)) {
     return null
   }
@@ -336,7 +280,7 @@ const Filters = ({ tnMapping, className }: FiltersProps) => {
         title={t('project.resetFilters')}
         aria-label={t('project.resetFilters')}
         to={{
-          search: filterlessSearch,
+          search: removeFiltersFromUrl(searchParams).toString(),
         }}
         className={cn('shrink-0', {
           'cursor-wait': dataLoading,

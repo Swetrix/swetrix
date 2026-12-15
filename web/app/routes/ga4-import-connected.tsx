@@ -1,6 +1,7 @@
+import { useTranslation } from 'react-i18next'
 import _replace from 'lodash/replace'
 import { useEffect, useState } from 'react'
-import type { LoaderFunctionArgs, MetaFunction } from 'react-router'
+import type { LoaderFunctionArgs } from 'react-router'
 import { redirect, useLoaderData, useNavigate } from 'react-router'
 import type { SitemapFunction } from 'remix-sitemap'
 
@@ -8,16 +9,13 @@ import { processGA4ImportTokenServer } from '~/api/api.server'
 import { useAuthProxy } from '~/hooks/useAuthProxy'
 import StatusPage from '~/ui/StatusPage'
 import routes from '~/utils/routes'
-import { getTitle } from '~/utils/seo'
+import { createNoIndexMeta } from '~/utils/seo'
 
 export const sitemap: SitemapFunction = () => ({
   exclude: true,
 })
 
-export const meta: MetaFunction = () => [
-  ...getTitle('Google Analytics Import Connected'),
-  { name: 'robots', content: 'noindex' },
-]
+export const meta = createNoIndexMeta('titles.googleAnalyticsImportConnected')
 
 export interface Ga4ImportConnectedLoaderData {
   error?: string
@@ -53,6 +51,7 @@ export async function loader({
 }
 
 export default function Ga4ImportConnectedRoute() {
+  const { t } = useTranslation('common')
   const data = useLoaderData<Ga4ImportConnectedLoaderData>()
 
   if (data.useClientFallback) {
@@ -62,14 +61,15 @@ export default function Ga4ImportConnectedRoute() {
   return (
     <StatusPage
       type='error'
-      title='Failed to connect Google Analytics'
-      description={data.error || 'Unknown error'}
-      actions={[{ label: 'Support', to: routes.contact }]}
+      title={t('apiNotifications.googleAnalyticsFailed')}
+      description={data.error || t('errorBoundary.unknownError')}
+      actions={[{ label: t('footer.support'), to: routes.contact }]}
     />
   )
 }
 
 function Ga4HashHandler() {
+  const { t } = useTranslation('common')
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const { processGA4ImportToken } = useAuthProxy()
@@ -119,9 +119,9 @@ function Ga4HashHandler() {
     return (
       <StatusPage
         type='error'
-        title='Failed to connect Google Analytics'
-        description='Invalid callback parameters'
-        actions={[{ label: 'Support', to: routes.contact }]}
+        title={t('apiNotifications.googleAnalyticsFailed')}
+        description={t('apiNotifications.invalidCallback')}
+        actions={[{ label: t('footer.support'), to: routes.contact }]}
       />
     )
   }
@@ -130,9 +130,9 @@ function Ga4HashHandler() {
     return (
       <StatusPage
         type='error'
-        title='Failed to connect Google Analytics'
+        title={t('apiNotifications.googleAnalyticsFailed')}
         description={error}
-        actions={[{ label: 'Support', to: routes.contact }]}
+        actions={[{ label: t('footer.support'), to: routes.contact }]}
       />
     )
   }
