@@ -126,6 +126,11 @@
   "resolutions": {
     "string-width": "4.2.3"
   },
+  "overrides": {
+    "rrvideo": {
+      "playwright": "1.66.0"
+    }
+  },
   "devEngines": {
     "runtime": {
       "name": "node",
