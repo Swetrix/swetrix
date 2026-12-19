@@ -13,7 +13,7 @@ The script uses `gemini-4-hydrogen` by default with thinking set to `low`.
 still applies; Crowdin is no longer involved.
 
 The script translates new or changed English strings, removes obsolete keys,
-and writes the French, German, Polish, Ukrainian and Brazilian Portuguese JSON
+and writes the French, German, Polish, Ukrainian, Brazilian Portuguese and Swedish JSON
 files directly. Brazilian Portuguese remains in `pt.json`. Existing translations
 are preserved unless their English source changes or validation finds invalid
 placeholders or markup. Arrays, nested objects and language-specific i18next
