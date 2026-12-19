@@ -3,6 +3,7 @@ import _includes from 'lodash/includes'
 import _startsWith from 'lodash/startsWith'
 import { useEffect } from 'react'
 import { useLocation, Outlet } from 'react-router'
+import 'dayjs/locale/sv'
 import 'dayjs/locale/uk'
 import { Toaster } from 'sonner'
 

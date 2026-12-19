@@ -4,6 +4,7 @@ import countriesEn from 'i18n-iso-countries/langs/en.json'
 import countriesFr from 'i18n-iso-countries/langs/fr.json'
 import countriesPl from 'i18n-iso-countries/langs/pl.json'
 import countriesPt from 'i18n-iso-countries/langs/pt.json'
+import countriesSv from 'i18n-iso-countries/langs/sv.json'
 import countriesUk from 'i18n-iso-countries/langs/uk.json'
 
 countries.registerLocale({
@@ -33,5 +34,6 @@ countries.registerLocale({
 })
 countries.registerLocale(countriesFr)
 countries.registerLocale(countriesPt)
+countries.registerLocale(countriesSv)
 
 export default countries
