@@ -1377,8 +1377,9 @@
       "placeholder": "alerts@example.com"
     },
     "telegram": {
-      "chatId": "Telegram chat ID",
-      "hint": "Open {{bot}} on Telegram and send /start. The bot will reply with your numeric chat ID — paste it here.",
+      "code": "Telegram verification code",
+      "codeHint": "Send /connect in a private chat with @swetrixbot and paste the one-time code here within 10 minutes.",
+      "keepChat": "Leave this field blank to keep the current chat.",
       "openBot": "Open bot",
       "chat": "Chat {{id}}"
     },

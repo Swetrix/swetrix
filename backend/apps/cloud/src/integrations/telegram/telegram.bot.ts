@@ -5,6 +5,7 @@ import {
   UNLINK_ACCOUNT_SCENE_ID,
 } from './telegram.constants'
 import { Scenes, session, Telegraf } from 'telegraf'
+import { issueTelegramChannelCode } from './telegram-channel-code'
 import type { Context } from './interface/context.interface'
 import type { TelegramUpdate } from './telegram.update'
 import type { StartScene } from './scene/start.scene'
@@ -51,6 +52,14 @@ export function registerTelegramHandlers(
     unlinkAccount,
   ])
   bot.use(session())
+  bot.command('connect', async (ctx) => {
+    if (ctx.chat.type !== 'private' || ctx.chat.id !== ctx.from.id) return
+
+    const code = await issueTelegramChannelCode(ctx.chat.id)
+    await ctx.replyWithHTML(
+      `Paste this code into your Telegram notification channel in Swetrix.\n\n<code>${code}</code>\n\nIt works once and expires in 10 minutes. Don’t share it with anyone.`,
+    )
+  })
   bot.use(stage.middleware())
   bot.start((ctx) => handlers.updates.onStart(ctx))
   bot.action(/link-account:confirm:(.+)/, (ctx) =>

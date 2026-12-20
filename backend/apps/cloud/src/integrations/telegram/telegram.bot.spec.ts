@@ -1,12 +1,17 @@
-import { Telegraf } from 'telegraf'
+import { Telegraf, Telegram } from 'telegraf'
 import type { Context } from './interface/context.interface'
 import { registerTelegramHandlers } from './telegram.bot'
+import { issueTelegramChannelCode } from './telegram-channel-code'
 import {
   START_SCENE_ID,
   PROJECTS_SCENE_ID,
   SETTINGS_SCENE_ID,
   UNLINK_ACCOUNT_SCENE_ID,
 } from './telegram.constants'
+
+jest.mock('./telegram-channel-code', () => ({
+  issueTelegramChannelCode: jest.fn(),
+}))
 
 describe('Telegram handler registration', () => {
   let bot: Telegraf<Context>
@@ -51,6 +56,8 @@ describe('Telegram handler registration', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    jest.spyOn(Telegram.prototype, 'callApi').mockResolvedValue(true)
+    jest.mocked(issueTelegramChannelCode).mockResolvedValue('test-code')
     updateId = 0
     bot = new Telegraf<Context>('test-token')
     bot.botInfo = {
@@ -68,25 +75,61 @@ describe('Telegram handler registration', () => {
     )
   })
 
-  async function sendText(text: string) {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  async function sendText(
+    text: string,
+    destination: Context['message']['chat'] = chat,
+  ) {
     await bot.handleUpdate({
       update_id: ++updateId,
       message: {
         message_id: updateId,
         date: 0,
         from,
-        chat,
+        chat: destination,
         text,
-        ...(text === '/start'
+        ...(text.startsWith('/')
           ? {
               entities: [
-                { type: 'bot_command' as const, offset: 0, length: 6 },
+                {
+                  type: 'bot_command' as const,
+                  offset: 0,
+                  length: text.length,
+                },
               ],
             }
           : {}),
       },
     })
   }
+
+  it('issues a private channel code even during project selection', async () => {
+    await sendText('/start')
+    await sendText('📂 Projects')
+    await sendText('/connect')
+
+    expect(handlers.projects.onText).not.toHaveBeenCalled()
+    expect(issueTelegramChannelCode).toHaveBeenCalledTimes(1)
+    expect(issueTelegramChannelCode).toHaveBeenCalledWith(from.id)
+    expect(Telegram.prototype.callApi).toHaveBeenCalledWith(
+      'sendMessage',
+      expect.objectContaining({
+        chat_id: from.id,
+        text: expect.stringContaining('<code>test-code</code>'),
+      }),
+    )
+  })
+
+  it('never issues or sends a channel code to a group or another chat', async () => {
+    await sendText('/connect', { id: -123, type: 'group', title: 'Group' })
+    await sendText('/connect', { ...chat, id: 789 })
+
+    expect(issueTelegramChannelCode).not.toHaveBeenCalled()
+    expect(Telegram.prototype.callApi).not.toHaveBeenCalled()
+  })
 
   it('keeps scene sessions and routes project selection and back navigation', async () => {
     await sendText('/start')

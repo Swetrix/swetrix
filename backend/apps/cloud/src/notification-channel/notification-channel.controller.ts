@@ -350,6 +350,9 @@ export class NotificationChannelController {
 
   private redactConfig(channel: NotificationChannel) {
     // Don't leak secrets / endpoints back to the dashboard.
+    if (channel.type === NotificationChannelType.TELEGRAM) {
+      return { chatId: (channel.config as { chatId: string }).chatId }
+    }
     if (channel.type === NotificationChannelType.WEBHOOK) {
       const cfg = channel.config as { url: string; secret?: string | null }
       return { url: cfg.url, hasSecret: !!cfg.secret }

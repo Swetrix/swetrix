@@ -26,7 +26,7 @@ export enum NotificationChannelType {
 // Discriminated config payload by type. Persisted as JSON.
 export type NotificationChannelConfig =
   | { address: string; unsubscribed?: boolean } // email
-  | { chatId: string } // telegram
+  | { chatId: string; verifiedByBot?: true } // telegram
   | { url: string; secret?: string | null } // discord | slack | webhook
   | {
       endpoint: string

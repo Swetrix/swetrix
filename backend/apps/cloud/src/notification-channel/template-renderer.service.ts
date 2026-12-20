@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common'
-import handlebars from 'handlebars'
+import { Injectable } from '@nestjs/common'
 import { QueryMetric } from '../alert/dto/alert.dto'
+
+const MAX_RENDERED_LENGTH = 10_000
 
 const COMMON_VARIABLES = [
   'alert_name',
@@ -48,12 +49,6 @@ export const DEFAULT_EMAIL_SUBJECT_TEMPLATE = `[Swetrix] {{alert_name}} triggere
 
 @Injectable()
 export class TemplateRendererService {
-  private readonly logger = new Logger(TemplateRendererService.name)
-
-  // Compiled-template cache keyed by raw template string. Bounded — alerts re-use
-  // the same template per fire so this stays small in practice.
-  private readonly cache = new Map<string, HandlebarsTemplateDelegate>()
-
   getVariablesForMetric(metric: QueryMetric): string[] {
     const extras = METRIC_VARIABLES[metric] ?? []
     return [...COMMON_VARIABLES, ...extras]
@@ -71,17 +66,25 @@ export class TemplateRendererService {
     context: Record<string, unknown>,
   ): string {
     if (!template) return ''
-    try {
-      let compiled = this.cache.get(template)
-      if (!compiled) {
-        compiled = handlebars.compile(template, { noEscape: true })
-        if (this.cache.size > 256) this.cache.clear()
-        this.cache.set(template, compiled)
-      }
-      return compiled(context)
-    } catch (reason) {
-      this.logger.error(`Failed to render alert template: ${reason}`)
-      return template
-    }
+
+    let remainingExpansion = MAX_RENDERED_LENGTH
+    const rendered = template.replace(
+      /\{\{\s*(\w+)\s*\}\}/g,
+      (_, key: string) => {
+        if (!remainingExpansion || !Object.hasOwn(context, key)) return ''
+        const value = context[key]
+        if (
+          typeof value !== 'string' &&
+          typeof value !== 'number' &&
+          typeof value !== 'boolean'
+        ) {
+          return ''
+        }
+        const text = String(value).slice(0, remainingExpansion)
+        remainingExpansion -= text.length
+        return text
+      },
+    )
+    return rendered.slice(0, MAX_RENDERED_LENGTH)
   }
 }

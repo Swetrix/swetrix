@@ -19,6 +19,7 @@ import { OrganisationService } from '../organisation/organisation.service'
 import { Organisation } from '../organisation/entity/organisation.entity'
 import { Project } from '../project/entity/project.entity'
 import { User } from '../user/entities/user.entity'
+import { consumeTelegramChannelCode } from '../integrations/telegram/telegram-channel-code'
 import {
   CreateChannelDTO,
   UpdateChannelDTO,
@@ -80,6 +81,28 @@ const isAllowedWebPushEndpoint = (endpoint: string) => {
   )
 }
 
+const hasTelegramCodeProof = (config: NotificationChannelConfig) =>
+  'verifiedByBot' in config && config.verifiedByBot === true
+
+const applyConfig = (
+  channel: Partial<NotificationChannel>,
+  config: NotificationChannelConfig,
+) => {
+  channel.config = config
+  channel.disabledReason = null
+  channel.isVerified =
+    channel.type === NotificationChannelType.SLACK ||
+    channel.type === NotificationChannelType.DISCORD ||
+    channel.type === NotificationChannelType.WEBPUSH ||
+    (channel.type === NotificationChannelType.TELEGRAM &&
+      hasTelegramCodeProof(config))
+  channel.verificationToken =
+    channel.type === NotificationChannelType.EMAIL ||
+    channel.type === NotificationChannelType.WEBHOOK
+      ? randomBytes(24).toString('hex')
+      : null
+}
+
 @Injectable()
 export class NotificationChannelService {
   constructor(
@@ -91,14 +114,48 @@ export class NotificationChannelService {
 
   // --- Scope helpers --------------------------------------------------------
 
-  private findChannels(where: FindOptionsWhere<NotificationChannel>) {
-    return this.channelRepository.find({
+  private async findChannels(where: FindOptionsWhere<NotificationChannel>) {
+    const channels = await this.channelRepository.find({
       where,
       loadRelationIds: {
         relations: ['user', 'organisation', 'project'],
         disableMixedMap: true,
       },
     })
+    await this.refreshTelegramVerification(channels)
+    return channels
+  }
+
+  async refreshTelegramVerification(channels: NotificationChannel[]) {
+    const legacy = channels.filter(
+      (channel) =>
+        channel.type === NotificationChannelType.TELEGRAM &&
+        channel.isVerified &&
+        !hasTelegramCodeProof(channel.config),
+    )
+    if (!legacy.length) return
+
+    // Older channels were auto-verified. Only an exact, confirmed account link proves ownership.
+    const confirmed = await this.channelRepository.find({
+      where: {
+        id: In(legacy.map((channel) => channel.id)),
+        type: NotificationChannelType.TELEGRAM,
+        isVerified: true,
+        user: { isTelegramChatIdConfirmed: true },
+      },
+      relations: { user: true },
+      select: { id: true, user: { telegramChatId: true } },
+    })
+    const chatIds = new Map(
+      confirmed.map((c) => [c.id, c.user?.telegramChatId]),
+    )
+    for (const channel of legacy) {
+      const chatId = chatIds.get(channel.id)
+      channel.isVerified =
+        !!chatId &&
+        'chatId' in channel.config &&
+        channel.config.chatId === chatId
+    }
   }
 
   /** All channel ids manageable by the caller across user/orgs/projects. */
@@ -263,8 +320,6 @@ export class NotificationChannelService {
     const partial: Partial<NotificationChannel> = {
       name: dto.name,
       type: dto.type,
-      config: this.normaliseConfig(dto.type, dto.config || {}),
-      isVerified: false,
     }
 
     if (scope === 'user') {
@@ -291,23 +346,7 @@ export class NotificationChannelService {
       partial.project = { id: dto.projectId! } as any
     }
 
-    // Default verification for channel types where the address itself is the proof
-    // (Slack/Discord use validated hooks; webhook still requires explicit ping).
-    if (
-      dto.type === NotificationChannelType.SLACK ||
-      dto.type === NotificationChannelType.DISCORD ||
-      dto.type === NotificationChannelType.TELEGRAM ||
-      dto.type === NotificationChannelType.WEBPUSH
-    ) {
-      partial.isVerified = true
-    }
-
-    if (dto.type === NotificationChannelType.EMAIL) {
-      partial.verificationToken = randomBytes(24).toString('hex')
-    }
-    if (dto.type === NotificationChannelType.WEBHOOK) {
-      partial.verificationToken = randomBytes(24).toString('hex')
-    }
+    applyConfig(partial, await this.normaliseConfig(dto.type, dto.config || {}))
 
     return this.saveWithinScopeLimit(
       scope,
@@ -379,10 +418,10 @@ export class NotificationChannelService {
     if (!parent) throw new NotFoundException('Scope not found')
   }
 
-  normaliseConfig(
+  private async normaliseConfig(
     type: NotificationChannelType,
     raw: Record<string, unknown>,
-  ): NotificationChannelConfig {
+  ): Promise<NotificationChannelConfig> {
     switch (type) {
       case NotificationChannelType.EMAIL: {
         const address = String(raw.address || '')
@@ -394,9 +433,13 @@ export class NotificationChannelService {
         return { address, unsubscribed: false }
       }
       case NotificationChannelType.TELEGRAM: {
-        const chatId = String(raw.chatId || '').trim()
-        if (!chatId) throw new BadRequestException('chatId is required')
-        return { chatId }
+        const chatId = await consumeTelegramChannelCode(raw.code)
+        if (!chatId) {
+          throw new BadRequestException(
+            'Send /connect to @swetrixbot in a private chat and enter a valid one-time code.',
+          )
+        }
+        return { chatId, verifiedByBot: true }
       }
       case NotificationChannelType.SLACK: {
         const url = String(raw.url || '').trim()
@@ -465,31 +508,18 @@ export class NotificationChannelService {
             }
           : dto.config
 
-      const normalizedConfig = this.normaliseConfig(channel.type, config)
+      const normalizedConfig = await this.normaliseConfig(channel.type, config)
 
-      if (!isDeepStrictEqual(normalizedConfig, channel.config)) {
-        channel.config = normalizedConfig
-        // Re-set isVerified based on type rules
-        if (
-          channel.type === NotificationChannelType.SLACK ||
-          channel.type === NotificationChannelType.DISCORD ||
-          channel.type === NotificationChannelType.TELEGRAM ||
-          channel.type === NotificationChannelType.WEBPUSH
-        ) {
-          channel.isVerified = true
-          channel.disabledReason = null
-        } else if (channel.type === NotificationChannelType.EMAIL) {
-          channel.isVerified = false
-          channel.verificationToken = randomBytes(24).toString('hex')
-          channel.disabledReason = null
-        } else if (channel.type === NotificationChannelType.WEBHOOK) {
-          channel.isVerified = false
-          channel.verificationToken = randomBytes(24).toString('hex')
-          channel.disabledReason = null
-        }
+      if (
+        channel.type === NotificationChannelType.TELEGRAM ||
+        !isDeepStrictEqual(normalizedConfig, channel.config)
+      ) {
+        applyConfig(channel, normalizedConfig)
       }
     }
-    return this.channelRepository.save(channel)
+    const updated = await this.channelRepository.save(channel)
+    await this.refreshTelegramVerification([updated])
+    return updated
   }
 
   async delete(id: string, userId: string): Promise<void> {
@@ -525,26 +555,30 @@ export class NotificationChannelService {
 
   /** Used by Telegram bot start scene to upsert a channel after linking. */
   async upsertTelegramChannel(userId: string, chatId: string) {
-    const existing = await this.channelRepository.findOne({
+    const channels = await this.channelRepository.find({
       where: {
         type: NotificationChannelType.TELEGRAM,
         user: { id: userId },
       },
     })
+    const existing = channels.find(
+      ({ config }) => 'chatId' in config && config.chatId === chatId,
+    )
     if (existing) {
-      existing.config = { chatId }
       existing.isVerified = true
       existing.disabledReason = null
       return this.channelRepository.save(existing)
     }
-    return this.channelRepository.save(
-      this.channelRepository.create({
+    return this.saveWithinScopeLimit(
+      'user',
+      { userId },
+      {
         name: 'Telegram',
         type: NotificationChannelType.TELEGRAM,
         config: { chatId },
         isVerified: true,
-        user: { id: userId } as any,
-      }),
+        user: { id: userId } as User,
+      },
     )
   }
 

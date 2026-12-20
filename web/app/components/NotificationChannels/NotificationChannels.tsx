@@ -59,7 +59,7 @@ interface ChannelFormState {
   name: string
   type: NotificationChannelType
   email: string
-  chatId: string
+  telegramCode: string
   url: string
   secret: string
 }
@@ -70,7 +70,7 @@ const blankForm = (
   name: '',
   type,
   email: '',
-  chatId: '',
+  telegramCode: '',
   url: '',
   secret: '',
 })
@@ -82,7 +82,7 @@ const buildConfig = (form: ChannelFormState) => {
     case 'email':
       return { address: form.email.trim() }
     case 'telegram':
-      return { chatId: form.chatId.trim() }
+      return form.telegramCode.trim() ? { code: form.telegramCode.trim() } : {}
     case 'slack':
     case 'discord':
       return form.url.trim() && !isRedactedUrl(form.url.trim())
@@ -256,14 +256,9 @@ const NotificationChannels = ({
     formData.set('intent', 'update-channel')
     formData.set('channelId', editing.id)
     formData.set('name', name)
-    if (editing.type !== 'webpush') {
-      const config = buildConfig(form)
-      if (
-        (editing.type !== 'slack' && editing.type !== 'discord') ||
-        Object.prototype.hasOwnProperty.call(config, 'url')
-      ) {
-        formData.set('config', JSON.stringify(config))
-      }
+    const config = buildConfig(form)
+    if (Object.keys(config).length > 0) {
+      formData.set('config', JSON.stringify(config))
     }
     submitMutate(formData)
   }
@@ -297,7 +292,7 @@ const NotificationChannels = ({
       name: channel.name,
       type: channel.type,
       email: cfg.address || '',
-      chatId: cfg.chatId || '',
+      telegramCode: '',
       url: cfg.url || '',
       secret: '',
     })
@@ -319,6 +314,7 @@ const NotificationChannels = ({
   const isMutating = mutateFetcher.state !== 'idle'
   const isFormOpen = creating || !!editing
   const canSubmitForm = !!editing || form.type !== 'webpush'
+  const needsTelegramCode = form.type === 'telegram' && !editing?.isVerified
 
   return (
     <section>
@@ -393,6 +389,8 @@ const NotificationChannels = ({
         <ul className='mt-4 space-y-2'>
           {_map(channels, (channel) => {
             const summary = summariseConfig(channel, t)
+            const pendingTelegram =
+              channel.type === 'telegram' && !channel.isVerified
             const canVerify =
               !channel.isVerified &&
               (channel.type === 'email' || channel.type === 'webhook')
@@ -429,11 +427,13 @@ const NotificationChannels = ({
                   </div>
                 </div>
                 <div className='flex shrink-0 flex-wrap items-center gap-1.5'>
-                  {canVerify ? (
+                  {canVerify || pendingTelegram ? (
                     <Button
                       variant='secondary'
                       size='xs'
-                      onClick={() => onVerify(channel)}
+                      onClick={() =>
+                        pendingTelegram ? onEdit(channel) : onVerify(channel)
+                      }
                       disabled={isMutating}
                     >
                       {t('notificationChannels.verify')}
@@ -447,7 +447,7 @@ const NotificationChannels = ({
                       <button
                         type='button'
                         onClick={() => onTest(channel)}
-                        disabled={isMutating}
+                        disabled={isMutating || pendingTelegram}
                         className='inline-flex size-8 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 disabled:opacity-50 dark:text-gray-400 dark:hover:bg-slate-800 dark:hover:text-gray-100'
                       >
                         <PaperPlaneTiltIcon className='size-4' aria-hidden />
@@ -573,16 +573,26 @@ const NotificationChannels = ({
               {form.type === 'telegram' ? (
                 <div className='space-y-2'>
                   <Input
-                    label={t('notificationChannels.telegram.chatId')}
-                    value={form.chatId}
-                    inputMode='numeric'
-                    placeholder='123456789'
+                    label={t('notificationChannels.telegram.code')}
+                    value={form.telegramCode}
+                    autoComplete='one-time-code'
+                    autoCapitalize='none'
+                    spellCheck={false}
+                    required={needsTelegramCode}
                     onChange={(e) =>
-                      setForm((prev) => ({ ...prev, chatId: e.target.value }))
+                      setForm((prev) => ({
+                        ...prev,
+                        telegramCode: e.target.value,
+                      }))
                     }
-                    hint={t('notificationChannels.telegram.hint', {
-                      bot: TG_BOT_URL,
-                    })}
+                    hint={
+                      <>
+                        {t('notificationChannels.telegram.codeHint')}
+                        {editing?.isVerified ? (
+                          <> {t('notificationChannels.telegram.keepChat')}</>
+                        ) : null}
+                      </>
+                    }
                   />
                   <a
                     href={TG_BOT_URL}
@@ -654,7 +664,9 @@ const NotificationChannels = ({
         }
         onSubmit={canSubmitForm ? (editing ? onUpdate : onCreate) : undefined}
         isLoading={isMutating}
-        submitDisabled={isMutating}
+        submitDisabled={
+          isMutating || (needsTelegramCode && !form.telegramCode.trim())
+        }
       />
 
       <Modal

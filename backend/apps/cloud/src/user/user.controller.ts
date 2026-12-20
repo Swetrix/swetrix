@@ -714,43 +714,43 @@ export class UserController {
         )
       }
 
+      const { telegramChatId } = userDTO
       if (
-        userDTO.telegramChatId &&
-        user.telegramChatId !== userDTO.telegramChatId
+        telegramChatId !== undefined &&
+        telegramChatId !== user.telegramChatId
       ) {
-        const userWithByTelegramChatId = await this.userService.findOne({
-          where: { telegramChatId: userDTO.telegramChatId },
-        })
-
-        if (userWithByTelegramChatId) {
+        if (
+          telegramChatId &&
+          (await this.userService.findOne({ where: { telegramChatId } }))
+        ) {
           throw new BadRequestException(
             'User with this Telegram chat ID already exists',
           )
         }
 
         await this.userService.update(id, {
+          telegramChatId,
           isTelegramChatIdConfirmed: false,
         })
 
-        await this.telegramService.addMessage(
-          userDTO.telegramChatId,
-          'Please confirm your Telegram chat ID',
-          Markup.inlineKeyboard([
-            [
-              Markup.button.callback(
-                '✅ Confirm',
-                `link-account:confirm:${id}`,
-              ),
-              Markup.button.callback('❌ Cancel', `link-account:cancel:${id}`),
-            ],
-          ]),
-        )
-      }
-
-      if (userDTO.timeFormat && user.timeFormat !== userDTO.timeFormat) {
-        await this.userService.update(id, {
-          timeFormat: userDTO.timeFormat,
-        })
+        if (telegramChatId) {
+          await this.telegramService.addMessage(
+            telegramChatId,
+            'Please confirm your Telegram chat ID',
+            Markup.inlineKeyboard([
+              [
+                Markup.button.callback(
+                  '✅ Confirm',
+                  `link-account:confirm:${id}`,
+                ),
+                Markup.button.callback(
+                  '❌ Cancel',
+                  `link-account:cancel:${id}`,
+                ),
+              ],
+            ]),
+          )
+        }
       }
 
       const userToUpdate = _pick(userDTO, [
@@ -758,11 +758,12 @@ export class UserController {
         'reportFrequency',
         'timezone',
         'showLiveVisitorsInTitle',
-        'telegramChatId',
         'receiveLoginNotifications',
         'timeFormat',
       ])
-      await this.userService.update(id, userToUpdate)
+      if (!_isEmpty(userToUpdate)) {
+        await this.userService.update(id, userToUpdate)
+      }
 
       if (shouldUpdatePassword) {
         await Promise.all([

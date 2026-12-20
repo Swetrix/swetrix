@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger'
-import { IsEmail, IsOptional, IsString } from 'class-validator'
+import { IsEmail, IsOptional, IsString, Matches } from 'class-validator'
 import { TimeFormat } from '../entities/user.entity'
 
 export class UpdateUserProfileDTO {
@@ -21,8 +21,10 @@ export class UpdateUserProfileDTO {
   @ApiProperty({ example: 'Europe/Kiev' })
   timezone: string
 
-  @ApiProperty({ example: '1234567890' })
-  telegramChatId: string | null
+  @ApiProperty({ example: '1234567890', required: false })
+  @IsOptional()
+  @Matches(/^[1-9]\d{0,15}$/)
+  telegramChatId?: string | null
 
   @ApiProperty({ example: '24-hour', enum: TimeFormat })
   timeFormat: string

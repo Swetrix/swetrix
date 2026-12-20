@@ -2627,7 +2627,10 @@ export class UserService {
 
   async getUserByTelegramId(telegramId: string | number) {
     return this.usersRepository.findOne({
-      where: { telegramChatId: telegramId.toString() },
+      where: {
+        telegramChatId: telegramId.toString(),
+        isTelegramChatIdConfirmed: true,
+      },
     })
   }
 

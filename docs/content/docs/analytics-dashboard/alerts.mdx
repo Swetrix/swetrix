@@ -26,7 +26,7 @@ Before you can create an alert, you need at least one notification channel. Chan
 | Channel                                                                                                          | What it does                                                                             | Verification           |
 | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------- |
 | <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><EmailChannelIcon /> **Email**</span>       | Delivers a rich HTML email with a one-click unsubscribe link.                            | Confirmation email     |
-| <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><TelegramChannelIcon /> **Telegram**</span> | Sends messages via the [@swetrixbot](https://t.me/swetrixbot) bot to your private chat.  | Linked through the bot |
+| <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><TelegramChannelIcon /> **Telegram**</span> | Sends messages via the [@swetrixbot](https://t.me/swetrixbot) bot to your private chat.  | One-time code from bot |
 | <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><DiscordChannelIcon /> **Discord**</span>   | Posts to a Discord channel via an incoming webhook URL.                                  | Validated on save      |
 | <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><SlackChannelIcon /> **Slack**</span>       | Posts to a Slack channel via an incoming webhook URL.                                    | Validated on save      |
 | <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><WebhookChannelIcon /> **Webhook**</span>   | Sends a JSON `POST` to a URL of your choice with an optional HMAC-SHA256 signature.      | Webhook ping           |
@@ -82,11 +82,13 @@ Every alert email includes a one-click **Unsubscribe** link in the footer. If a 
 
 <TabsContent value="telegram">
 
-1. Open [@swetrixbot](https://t.me/swetrixbot) on Telegram.
-2. Send `/start`. The bot replies with your numeric chat ID.
-3. Paste that chat ID into the **Telegram chat ID** field.
+1. Open a private chat with [@swetrixbot](https://t.me/swetrixbot) on Telegram.
+2. Send `/connect` to get a one-time verification code.
+3. Paste the code into **Telegram verification code** and save the channel within 10 minutes.
 
-The channel is verified automatically once linked through the bot.
+Each code works once. If it expires or you've already used it, send `/connect` again. Keep the code private. Anyone with the code can use it to send Swetrix alerts to your chat.
+
+To change the destination, edit the channel and enter a code from the new chat. Leave the field blank when renaming a verified channel to keep its current chat.
 
 </TabsContent>
 
@@ -148,11 +150,22 @@ Give it a descriptive name (e.g. "Engineering Slack" or "On-call email") and cli
 
 ### Send a test message (optional)
 
-Use the **Send test** button (paper-plane icon) on the channel row to dispatch a sample message right away — it works even before verification, so you can confirm the destination is wired up correctly.
+Click **Send test** (the paper-plane icon) on the channel row to send a sample message. Telegram channels must be verified before you can send a test.
 
 </Step>
 
 </Steps>
+
+### Verifying an existing Telegram channel
+
+If you set up Telegram with a numeric chat ID, check the channel's status in **Notification channels**. Personal channels that match the Telegram account you confirmed through the bot stay **Verified**.
+
+If the channel shows **Pending verification**, Swetrix pauses alerts and test messages for that channel. You can restore delivery without recreating your alerts.
+
+1. Open the personal, organisation or project settings where you created the channel and click **Verify** next to it.
+2. Send `/connect` in a private chat with [@swetrixbot](https://t.me/swetrixbot).
+3. Paste the code into **Telegram verification code** and click **Save** within 10 minutes.
+4. Click **Send test** to check that the message reaches your chat.
 
 ### Webhook payload
 
@@ -244,7 +257,7 @@ If no channels are connected yet, the picker links straight to **Project Setting
 
 ### Customise the message (optional)
 
-Decide _what_ Swetrix says when the alert fires. Leave the message blank to use the sensible default for the chosen metric, or write your own using **Markdown** and **Handlebars** variables — see the next section.
+Leave the message blank to use the default for the chosen metric, or write your own using **Markdown** and placeholders like `{{project_name}}`.
 
 </Step>
 
@@ -255,6 +268,8 @@ Decide _what_ Swetrix says when the alert fires. Leave the message blank to use 
 ## Message templates
 
 Type `{` in the editor (or click any chip below it) to insert a variable. The body supports a common subset of Markdown — bold, italics, links, inline `code`, lists, and line breaks. Use the **Preview** button to see exactly how the message will render with sample values.
+
+The message body and email subject support simple `{{variable}}` placeholders. Swetrix substitutes each value once. Loops, conditionals and other Handlebars expressions are treated as plain text.
 
 <Callout type="info">
 

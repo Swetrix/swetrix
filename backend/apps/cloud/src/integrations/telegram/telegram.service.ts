@@ -25,36 +25,13 @@ export class TelegramService {
       telegramId.toString(),
     )
 
-    let text = ''
-    let extra: Convenience.ExtraReplyMessage = {}
-
-    if (!user) {
-      text =
-        'Welcome to the Swetrix Bot!' +
-        '\n\n' +
-        'Your Telegram ID is: ' +
-        `<code>${telegramId.toString()}</code>` +
-        '\n\n' +
-        'You can use this ID to link your Telegram account with your Swetrix account.' +
-        '\n\n' +
-        'To do this, go to your <a href="https://swetrix.com/settings">Swetrix account settings</a> and enter this ID in the Telegram field.' +
-        '\n\n' +
-        'After that, you can use the bot to manage your projects.'
-      extra = {
-        // @ts-expect-error It's not typed
-        disable_web_page_preview: true,
-        reply_markup: { remove_keyboard: true },
-      }
-    }
-
-    if (user) {
-      text = 'Welcome to the Swetrix Bot!'
-      extra = {
-        ...Markup.keyboard([['📂 Projects', '⚙️ Settings']])
+    const text =
+      'Welcome to the Swetrix Bot!\n\nTo receive alerts, send /connect in a private chat with this bot. Then paste the code into your Telegram notification channel in Swetrix.'
+    const extra = user
+      ? Markup.keyboard([['📂 Projects', '⚙️ Settings']])
           .oneTime()
-          .resize(),
-      }
-    }
+          .resize()
+      : Markup.removeKeyboard()
 
     return { text, extra }
   }

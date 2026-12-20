@@ -52,7 +52,9 @@ You can connect channels at three different scopes:
 - **Organisation** — Shared with everyone in an organisation (configured by owners and admins from the organisation's settings page).
 - **Project** — Scoped to a single project, configured under **Project Settings → Notification channels**.
 
-Supported channel types: **Email**, **Telegram** (via [@swetrixbot](https://t.me/swetrixbot)), **Discord** (incoming webhook), **Slack** (incoming webhook), **custom Webhook** (with optional HMAC signature), and **browser Web push** notifications.
+Swetrix supports **Email**, **Telegram**, **Discord** and **Slack** (via incoming webhooks), **custom webhooks** (with optional HMAC signatures), and **browser push** notifications.
+
+To connect Telegram, send `/connect` in a private chat with [@swetrixbot](https://t.me/swetrixbot) and enter the one-time code in Swetrix within 10 minutes. If an existing channel shows **Pending verification**, [verify it to resume alerts](/analytics-dashboard/alerts#verifying-an-existing-telegram-channel).
 
 For the full setup walkthrough, payload format, message-template variables, and per-alert channel selection, see the [Alerts & Notifications](/analytics-dashboard/alerts) guide.
 
