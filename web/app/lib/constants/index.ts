@@ -396,13 +396,14 @@ export const MIN_FUNNEL_STEPS = 2
 export const MAX_FUNNEL_STEPS = 10
 
 // List of languages with translations available
-export const whitelist = ['de', 'en', 'fr', 'pl', 'pt', 'uk']
+export const whitelist = ['de', 'en', 'fr', 'pl', 'pt', 'sv', 'uk']
 export const whitelistWithCC = {
   de: 'de-DE',
   en: 'en-GB',
   fr: 'fr-FR',
   pl: 'pl-PL',
   pt: 'pt-BR',
+  sv: 'sv-SE',
   uk: 'uk-UA',
 } as Record<string, string>
 export const defaultLanguage = 'en'
@@ -412,6 +413,7 @@ export const languages = {
   fr: 'Français',
   pl: 'Polski',
   pt: 'Português (Brasil)',
+  sv: 'Svenska',
   uk: 'Українська',
 } as Record<string, string>
 
@@ -421,6 +423,7 @@ export const languageFlag = {
   fr: 'FR',
   pl: 'PL',
   pt: 'BR',
+  sv: 'SE',
   uk: 'UA',
 } as Record<string, string>
 
