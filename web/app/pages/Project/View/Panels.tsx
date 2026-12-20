@@ -2892,7 +2892,6 @@ export {
   PanelContainer,
   PanelEmptyState,
   PanelErrorState,
-  PanelLoadingState,
   PanelMemo as Panel,
   CustomEventsMemo as CustomEvents,
   CombinedMetadataPanelMemo as CombinedMetadataPanel,

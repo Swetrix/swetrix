@@ -1,9 +1,6 @@
-FROM mcr.microsoft.com/playwright:v1.61.1-noble AS base
+FROM mcr.microsoft.com/playwright:v1.66.1-noble AS base
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends nodejs=24.22.2-1nodesource1 && \
-    apt-mark hold nodejs && \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --with-new-pkgs --no-install-recommends && \
-    apt-mark unhold nodejs && \
     rm -rf /var/lib/apt/lists/*
 
 #Stage 1: Build
@@ -12,11 +9,11 @@ WORKDIR /build
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 COPY package*.json ./
 COPY scripts/patch-rrvideo.js ./scripts/patch-rrvideo.js
-RUN npm ci --force
+RUN npm ci
 COPY . .
 RUN npm run deploy:community
 RUN node ./meta/dbip-free-sync.js
-RUN npm prune --omit=dev --force
+RUN npm prune --omit=dev
 
 #Stage 2: Runtime
 FROM base AS run
