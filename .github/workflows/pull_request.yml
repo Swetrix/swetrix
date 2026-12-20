@@ -14,10 +14,10 @@ jobs:
     name: MCP Server Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: packages/mcp-server/package-lock.json
       - run: npm ci
@@ -50,13 +50,13 @@ jobs:
         ports: ['8123:8123']
         options: --health-cmd="clickhouse-client --password test -q 'SELECT 1'" --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '^24.12.0'
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - run: npm ci --force
+      - run: npm ci
       - name: Test retry-safe Admin API creates
         run: npm run test:idempotency -- --runInBand
         env:
@@ -67,20 +67,16 @@ jobs:
   backend-checks:
     name: Backend Checks
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [22.x.x]
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Setup NodeJS ${{ matrix.node-version }}
-        uses: actions/setup-node@v1
+      - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
       - name: Install Backend Dependencies
-        run: npm install --force
+        run: npm ci
         working-directory: backend
       - name: Backend Lint Validation
         run: npm run lint
@@ -101,20 +97,16 @@ jobs:
   web-checks:
     name: Web Checks
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [22.x.x]
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Setup NodeJS ${{ matrix.node-version }}
-        uses: actions/setup-node@v1
+      - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
       - name: Install Web Dependencies
-        run: npm install --force
+        run: npm ci
         working-directory: web
       - name: Web Lint Validation
         run: npm run lint
@@ -135,20 +127,16 @@ jobs:
   docs-checks:
     name: Documentation Checks
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [22.x.x]
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Setup NodeJS ${{ matrix.node-version }}
-        uses: actions/setup-node@v1
+      - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
       - name: Install Documentation Dependencies
-        run: npm install --force
+        run: npm ci
         working-directory: docs
       - name: Documentation Code Formatting Validation
         run: npm run format:check
@@ -157,16 +145,12 @@ jobs:
   tracker-js-checks:
     name: Tracker JS Checks
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [22.x.x]
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
-      - name: Setup NodeJS ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: 'npm'
           cache-dependency-path: packages/tracker-js/package-lock.json
       - name: Install dependencies
@@ -182,16 +166,12 @@ jobs:
   tracker-node-checks:
     name: Tracker Node Checks
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [22.x.x]
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
-      - name: Setup NodeJS ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: 'npm'
           cache-dependency-path: packages/tracker-node/package-lock.json
       - name: Install dependencies
@@ -204,16 +184,12 @@ jobs:
   captcha-checks:
     name: Captcha Checks
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [22.x.x]
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
-      - name: Setup NodeJS ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: 'npm'
           cache-dependency-path: packages/captcha/package-lock.json
       - name: Install dependencies
@@ -226,16 +202,12 @@ jobs:
   captcha-validator-checks:
     name: Captcha Validator Checks
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [22.x.x]
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
-      - name: Setup NodeJS ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: 'npm'
           cache-dependency-path: packages/captcha-validator/package-lock.json
       - name: Install dependencies

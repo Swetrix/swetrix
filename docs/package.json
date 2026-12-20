@@ -34,5 +34,15 @@
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^26.15.1",
+      "onFail": "error"
+    }
+  },
+  "engines": {
+    "node": "^26.15.1"
   }
 }

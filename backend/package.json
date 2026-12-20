@@ -128,17 +128,17 @@
   },
   "overrides": {
     "rrvideo": {
-      "playwright": "1.66.0"
+      "playwright": "1.66.1"
     }
   },
   "devEngines": {
     "runtime": {
       "name": "node",
       "onFail": "error",
-      "version": ">=22"
+      "version": "^26.15.1"
     }
   },
   "engines": {
-    "node": ">=22"
+    "node": "^26.15.1"
   }
 }

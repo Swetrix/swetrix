@@ -9,7 +9,7 @@ Ask your AI assistant questions about your Swetrix analytics. The server connect
 
 ## Quick start
 
-You'll need Node.js 22 or newer and a Swetrix API key.
+You'll need Node.js 26.15.1 or newer and a Swetrix API key.
 
 1. In Swetrix, open **Account Settings → Account → API keys** and create a key for the projects you want to explore.
 2. Grant **Analytics → Read only** for traffic reports and **Project settings → Read only** to find projects by name.

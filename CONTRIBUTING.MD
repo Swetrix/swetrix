@@ -2,6 +2,8 @@
 We are happy for anyone to contribute to Swetrix. This file will contain instrucitons on how to set up a development environment, find a task, and submit a pull request.
 
 ## Setting up a development environment
+Use Node.js 26 LTS (26.15.1 or later in the 26.x series). If you use nvm, run `nvm install` from the repository root to select the version in `.nvmrc`.
+
 The easiest way to get started with Swetrix API is by using [Docker](https://docs.docker.com/get-docker/) and use it to run all the databases and other dependencies.
 
 ### 1. Fork and clone the repository

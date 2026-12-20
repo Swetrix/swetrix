@@ -32,12 +32,12 @@
     "tsc": "tsc -p tsconfig.esnext.json"
   },
   "dependencies": {
-    "@types/node": "^18.15.3",
     "tslib": "^2.5.0"
   },
   "devDependencies": {
     "@rollup/plugin-commonjs": "^24.0.1",
     "@rollup/plugin-node-resolve": "^15.0.1",
+    "@types/node": "^26.6.12",
     "rimraf": "^4.4.0",
     "rollup": "^2.79.1",
     "rollup-plugin-node-resolve": "^5.2.0",

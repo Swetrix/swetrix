@@ -27,6 +27,6 @@
     "@modelcontextprotocol/client": "^2.4.0"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=26.15.1"
   }
 }

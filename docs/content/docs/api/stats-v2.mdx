@@ -334,13 +334,13 @@ Bot endpoints have fixed metrics. Omit `metrics`. All four endpoints accept the 
 
 You can also pass the following query parameters. They apply alongside any conditions in `filters`.
 
-| Parameter | Description |
-| --- | --- |
-| `scope` | `all` (default), `ai` (purposes starting with `ai_`), or `blocked` (the **Ignored** tab). |
-| `provider` | Exact provider name. |
-| `purpose` | Exact bot purpose. |
-| `page` | Page path such as `/pricing`, without the domain, query string or fragment. |
-| `country` | Two-letter country code such as `GB`. |
+| Parameter  | Description                                                                               |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| `scope`    | `all` (default), `ai` (purposes starting with `ai_`), or `blocked` (the **Ignored** tab). |
+| `provider` | Exact provider name.                                                                      |
+| `purpose`  | Exact bot purpose.                                                                        |
+| `page`     | Page path such as `/pricing`, without the domain, query string or fragment.               |
+| `country`  | Two-letter country code such as `GB`.                                                     |
 
 ### GET /v2/projects/:pid/bots/summary
 
@@ -772,7 +772,7 @@ Distinct recorded values for a dimension — for filter autocompletion (`?type=t
 | `GET /v1/log/profiles` / `/log/profile` / `/log/profile/sessions`                       | `/profiles` / `/profiles/:profileId` / `/profiles/:profileId/sessions`    |
 | `GET /v1/log/errors` / `/log/get-error` / `/log/error-overview` / `/log/error-sessions` | `/errors` / `/errors/:eid` / `/errors/overview` / `/errors/:eid/sessions` |
 | `GET /v1/log/funnel` / `/log/funnel-sessions`                                           | `/funnel` / `/funnel/sessions`                                            |
-| `GET /v1/log/journeys` / `/log/journey-sessions`                                         | `/journeys` / `/journeys/sessions`                                        |
+| `GET /v1/log/journeys` / `/log/journey-sessions`                                        | `/journeys` / `/journeys/sessions`                                        |
 | `GET /v1/log/live-visitors` + `/log/hb`                                                 | `/live-visitors` (merged)                                                 |
 | `GET /v1/log/filters` / `/log/errors-filters` / `/log/filters/versions`                 | `/dimensions/:dimension/values`                                           |
 | `GET /v1/log/keywords`                                                                  | `/seo/breakdown?dimension=query`                                          |
