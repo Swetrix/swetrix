@@ -11,20 +11,21 @@ To easily open pull requests you should fork the repository. You can do this by 
 
 After you have forked the repository you can clone it to your local machine. You can do this by clicking the "Code" button and copying the URL. Then run the following command in your terminal:
 ```bash
-git clone git@github.com:[YOUR_USERNAME]/swetrix-api.git
+git clone git@github.com:[YOUR_USERNAME]/swetrix.git
+cd swetrix/backend
 ```
 
 ### 2. Install dependencies
-To install the dependencies you need to run the following command in the root of the repository:
+To install the dependencies you need to run the following command from the `backend` directory:
 ```bash
 npm install --legacy-peer-deps
 ```
 
 ### 3. Set up environment variables
-Copy the `.env.example` file and rename it to `.env`. 
+Copy `backend/.env.example` to `backend/.env`.
 
 ### 4. Start the Docker container containing the databases
-To start the Docker container containing the databases you need to run the following command in the root of the repository:
+To start the Docker container containing the databases you need to run the following command from the `backend` directory:
 ```bash
 docker-compose -f ./docker-compose-dev.yml up -d
 ```
@@ -36,13 +37,19 @@ node migrations/clickhouse/initialise_database.js
 ```
 
 ### 6. Start the API
-To start the API you need to run the following command in the root of the repository:
+To start the API you need to run the following command from the `backend` directory:
 ```bash
 npm run start:dev
 ```
 
 ### 7. Start the frontend
-To start the frontend locally you have to fork and clone [the frontend repository](https://github.com/Swetrix/swetrix-fe), install it's dependencies (`npm i`), set up it's `.env` file and start it (`npm run dev:staging`).
+In a second terminal, start from the repository root. The frontend lives in the same checkout:
+```bash
+cd web
+npm install
+cp .env.example .env
+```
+Set the API URL in `.env` for your development environment, then run `npm run dev`. Use `npm run dev:staging` if you need the staging configuration.
 
 ### 8. Creating a Swetrix account for development
 
