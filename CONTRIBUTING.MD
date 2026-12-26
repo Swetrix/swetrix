@@ -11,20 +11,21 @@ To easily open pull requests you should fork the repository. You can do this by 
 
 After you have forked the repository you can clone it to your local machine. You can do this by clicking the "Code" button and copying the URL. Then run the following command in your terminal:
 ```bash
-git clone git@github.com:[YOUR_USERNAME]/swetrix-api.git
+git clone git@github.com:[YOUR_USERNAME]/swetrix.git
+cd swetrix/backend
 ```
 
 ### 2. Install dependencies
-To install the dependencies you need to run the following command in the root of the repository:
+To install the dependencies you need to run the following command from the `backend` directory:
 ```bash
 npm install --legacy-peer-deps
 ```
 
 ### 3. Set up environment variables
-Copy the `.env.example` file and rename it to `.env`. 
+Copy `backend/.env.example` to `backend/.env`. When using `docker-compose-dev.yml`, update `CLICKHOUSE_PORT=8124` and `REDIS_PORT=6378` to match the published host ports.
 
 ### 4. Start the Docker container containing the databases
-To start the Docker container containing the databases you need to run the following command in the root of the repository:
+To start the Docker container containing the databases you need to run the following command from the `backend` directory:
 ```bash
 docker-compose -f ./docker-compose-dev.yml up -d
 ```
@@ -35,24 +36,26 @@ To set up the analytics database and initialise the tables, you should run a scr
 node migrations/clickhouse/initialise_database.js
 ```
 
+Note: The cloud API runs with TypeORM `synchronize: false`, so the fresh MySQL `analytics` database starts without tables. Incremental SQL migrations live under `backend/migrations/mysql/`, though this repository does not include a standalone bootstrap script for a fresh MySQL schema.
+
 ### 6. Start the API
-To start the API you need to run the following command in the root of the repository:
+From the `backend` directory, start the cloud API:
 ```bash
 npm run start:dev
 ```
 
 ### 7. Start the frontend
-To start the frontend locally you have to fork and clone [the frontend repository](https://github.com/Swetrix/swetrix-fe), install it's dependencies (`npm i`), set up it's `.env` file and start it (`npm run dev:staging`).
+In a second terminal, start from the repository root. The frontend lives in the same checkout:
+```bash
+cd web
+npm install
+cp .env.example .env
+```
+Configure the API variable in `.env` for the command you run: `npm run dev` reads `API_URL`, whereas `npm run dev:staging` reads `API_STAGING_URL` (changing `API_URL` alone does not configure `npm run dev:staging`). Then run `npm run dev` or `npm run dev:staging` from `web`.
 
 ### 8. Creating a Swetrix account for development
 
-In this step, go to the Swetrix API specification page by following this link : [Swagger Documentation - AuthController-Register](http://localhost:5005/api#/Auth/AuthController_register). Click on the "try it out" button and then execute the request. After completing this step, take a look at the terminal output where you will find the following object:
-```bash
-"params": {
-"url": "http://localhost: 3000/verify/e1365737-be07-4675-855-901efcd27668"
-}
-```
-Copy the verification token provided and navigate to the "verify email token" method by visiting this link : [Swagger Documentation - AuthController_Verify-mail](http://localhost:5005/api#/Auth/AuthController_verifyEmail). Once this step is done, the account will be successfully created.
+Because `npm run start:dev` starts the cloud API, calling [Swagger Documentation - AuthController-Register](http://localhost:5005/api#/Auth/AuthController_register) creates the user, sends a signup email without verification parameters, and returns JWT tokens directly. It does not emit a verification token for `AuthController_verifyEmail`.
 
 ## Finding a task
 You can find a list of all the tasks in our [roadmap](https://github.com/orgs/Swetrix/projects/2) (here's a [link](https://github.com/Swetrix/roadmap/issues) to the same page but as 'Issues' page).
