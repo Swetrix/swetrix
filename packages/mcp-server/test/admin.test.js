@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
 import test from 'node:test'
 import { registerAdminTools } from '../src/admin.js'
 import { apiBaseUrl, createApi } from '../src/api.js'
@@ -56,6 +57,56 @@ test('project discovery forwards bounded pagination and excludes account and pro
       .success,
     false,
   )
+})
+
+test('list_goals reaches the unversioned goal route with a self-hosted API prefix', async (t) => {
+  const requests = []
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost')
+    requests.push([
+      req.method,
+      url.pathname,
+      req.headers['x-api-key'],
+      Object.fromEntries(url.searchParams),
+    ])
+    res.setHeader('content-type', 'application/json')
+    if (url.pathname !== `/api/goal/project/${projectId}`) {
+      res.statusCode = 404
+      res.end(JSON.stringify({ message: 'Route not found' }))
+      return
+    }
+    res.end(
+      JSON.stringify({
+        results: [
+          { id: 'goal-1', name: 'Shop', value: '/shop', secret: 'not returned' },
+        ],
+        total: 3,
+      }),
+    )
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+  const api = createApi(
+    apiBaseUrl(`http://127.0.0.1:${server.address().port}/api`),
+    'test-key',
+  )
+  const tools = registry(api.request)
+  assert.deepEqual(
+    await tools.get('list_goals').call({ projectId, search: 'Shop', take: 1, skip: 1 }),
+    {
+      results: [{ id: 'goal-1', name: 'Shop', value: '/shop' }],
+      total: 3,
+      nextSkip: 2,
+    },
+  )
+  assert.deepEqual(requests, [
+    [
+      'GET',
+      `/api/goal/project/${projectId}`,
+      'test-key',
+      { search: 'Shop', take: '1', skip: '1' },
+    ],
+  ])
 })
 
 test('list tools paginate collection endpoints that have no upstream pagination', async () => {
