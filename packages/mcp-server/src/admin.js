@@ -98,7 +98,7 @@ export function registerAdminTools(tool, api, { enableWrites }) {
     z.strictObject({ projectId, search, ...page }),
     async ({ projectId, search, take, skip }, { signal }) => {
       const { results, total } = await api.request(
-        `/v1/goal/project/${projectId}`,
+        `/goal/project/${projectId}`,
         { query: { search, take, skip }, signal },
       )
       return pageResult(results, total, skip, [

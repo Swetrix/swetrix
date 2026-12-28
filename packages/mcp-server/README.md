@@ -50,7 +50,7 @@ For questions about custom events, saved funnels or JavaScript errors, grant rea
 
 ## Configuration
 
-**Self-hosted Swetrix.** The server uses Swetrix Cloud by default. For Community Edition, add `SWETRIX_API_URL` to the server environment and set it to your API base URL, for example `https://analytics.example.com/api` if your reverse proxy serves the API under `/api`. The server adds the API version to each request.
+**Self-hosted Swetrix.** The server uses Swetrix Cloud by default. For Community Edition, add `SWETRIX_API_URL` to the server environment and set it to your API base URL, for example `https://analytics.example.com/api` if your reverse proxy serves the API under `/api`. The server selects the versioned or existing unversioned API route as appropriate. The project discovery tools (`list_projects` and `get_project` without `includeSettings`) require a backend with the `/v1/project/directory` endpoint, which is not present in Community Edition v5.5.4. Project discovery requires a newer backend build containing that endpoint; a missing endpoint can manifest as HTTP 403 even with an otherwise valid key.
 
 **Write access.** The default tools are read-only. To let your assistant create projects, funnels or annotations, set `SWETRIX_MCP_ENABLE_WRITES=true`, grant the corresponding write permission on the key, and restart the MCP server. Each create tool takes an `idempotencyKey`. Use a new UUID for each creation and reuse it with the same arguments if you retry within 24 hours.
 

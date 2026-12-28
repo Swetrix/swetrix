@@ -1,3 +1,5 @@
+import { projectId } from './schemas.js'
+
 const MAX_RESPONSE_BYTES = 1024 * 1024
 
 export function apiBaseUrl(value = 'https://api.swetrix.com') {
@@ -71,7 +73,14 @@ export function createApi(baseUrl, apiKey, fetchImpl = fetch) {
       path,
       { method = 'GET', query = {}, body, signal, idempotencyKey } = {},
     ) {
-      if (!/^\/v[12]\//.test(path)) throw new Error('Invalid Swetrix API path.')
+      // The existing goal-list endpoint is unversioned in both editions.
+      const goalListPrefix = '/goal/project/'
+      const isGoalList =
+        method === 'GET' &&
+        path.startsWith(goalListPrefix) &&
+        projectId.safeParse(path.slice(goalListPrefix.length)).success
+      if (!/^\/v[12]\//.test(path) && !isGoalList)
+        throw new Error('Invalid Swetrix API path.')
       const url = new URL(baseUrl + path)
       for (const [key, value] of Object.entries(query)) {
         if (value !== undefined) url.searchParams.set(key, String(value))
