@@ -2,6 +2,8 @@ import { BetaAnalyticsDataClient } from '@google-analytics/data'
 import { OAuth2Client } from 'google-auth-library'
 import * as crypto from 'crypto'
 import dayjs from 'dayjs'
+import dayjsTimezone from 'dayjs/plugin/timezone'
+import utc from 'dayjs/plugin/utc'
 
 import {
   ImportMapper,
@@ -14,6 +16,9 @@ import {
   MOBILE_BROWSER_VARIANTS,
 } from './mapper.utils'
 import { deriveKey } from '../../common/utils'
+
+dayjs.extend(utc)
+dayjs.extend(dayjsTimezone)
 
 const ENCRYPTION_KEY = Buffer.from(deriveKey('ga4-token', 32), 'hex')
 
@@ -121,6 +126,31 @@ interface SourceInfo {
   te: string | null
   co: string | null
   ref: string | null
+}
+
+// GA4 reports dateHour in the property's time zone, `created` is stored in UTC:
+// "2024010115" in Europe/Berlin → "2024-01-01 14:00:00"
+const createDateHourParser = (timeZone?: string | null) => {
+  // A report repeats the same few hundred hours over many rows
+  const cache = new Map<string, string>()
+
+  return (raw: string): string | null => {
+    if (!raw || raw.length < 10) return null
+
+    let created = cache.get(raw)
+    if (!created) {
+      const year = raw.slice(0, 4)
+      const month = raw.slice(4, 6)
+      const day = raw.slice(6, 8)
+      const hour = raw.slice(8, 10)
+      created = dayjs
+        .tz(`${year}-${month}-${day} ${hour}:00:00`, timeZone || 'UTC')
+        .utc()
+        .format('YYYY-MM-DD HH:mm:ss')
+      cache.set(raw, created)
+    }
+    return created
+  }
 }
 
 export class Ga4Mapper implements ImportMapper {
@@ -286,6 +316,8 @@ export class Ga4Mapper implements ImportMapper {
       const rows = report.rows || []
       if (rows.length === 0) break
 
+      const parseDateHour = createDateHourParser(report.metadata?.timeZone)
+
       for (const row of rows) {
         const dims = row.dimensionValues || []
         const metrics = row.metricValues || []
@@ -303,7 +335,7 @@ export class Ga4Mapper implements ImportMapper {
         const count = parseInt(metrics[0]?.value || '0', 10)
         if (count <= 0) continue
 
-        const created = this.parseGA4DateHour(dateHour)
+        const created = parseDateHour(dateHour)
         if (!created) continue
 
         const device = mapDevice(deviceRaw)
@@ -398,6 +430,8 @@ export class Ga4Mapper implements ImportMapper {
       const rows = report.rows || []
       if (rows.length === 0) break
 
+      const parseDateHour = createDateHourParser(report.metadata?.timeZone)
+
       for (const row of rows) {
         const dims = row.dimensionValues || []
         const metrics = row.metricValues || []
@@ -416,7 +450,7 @@ export class Ga4Mapper implements ImportMapper {
         const count = parseInt(metrics[0]?.value || '0', 10)
         if (count <= 0) continue
 
-        const created = this.parseGA4DateHour(dateHour)
+        const created = parseDateHour(dateHour)
         if (!created) continue
 
         const device = mapDevice(deviceRaw)
@@ -472,15 +506,5 @@ export class Ga4Mapper implements ImportMapper {
       if (rows.length < PAGE_SIZE) break
       offset += PAGE_SIZE
     }
-  }
-
-  // GA4 dateHour format: "2024010115" → "2024-01-01 15:00:00"
-  private parseGA4DateHour(raw: string): string | null {
-    if (!raw || raw.length < 10) return null
-    const year = raw.slice(0, 4)
-    const month = raw.slice(4, 6)
-    const day = raw.slice(6, 8)
-    const hour = raw.slice(8, 10)
-    return `${year}-${month}-${day} ${hour}:00:00`
   }
 }
